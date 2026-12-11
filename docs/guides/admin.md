@@ -347,7 +347,9 @@ On Settings → Sign-in, for each grown-up who signs in with a passkey (or OIDC)
 The app always keeps at least one admin who can sign in. Each change is logged, the person is
 always told, and other admins are told unless they switch that off in My notifications. The log
 on Settings → Sign-in also shows PINs set or cleared, people taken off the household, and devices
-signed out.
+signed out. It keeps the last 90 days. Each change is also a line in the app's log
+(`sign_in.event`, with its kind and the people's ids, never a name), so a log server that collects
+the app's log keeps the longer record.
 Microsoft people are added, removed and given roles in Entra, not here: **Change roles in Entra**
 on Settings → Sign-in goes straight to the right page, and changes show here at the next check.
 
@@ -732,7 +734,7 @@ purpose, at least 7 days after a release.
 | Break-glass | `/var/log/familyos-break-glass.log`, `journalctl -t familyos` |
 | Break-glass certificate | `/var/log/familyos-cert.log` |
 | Rotating those logs | Once: `sudo cp /opt/familyos/deploy/logrotate/familyos /etc/logrotate.d/` (weekly, 8 kept). The containers' own logs are capped at 50 MB each already. |
-| Sign-in changes | Settings → Sign-in → Recent changes |
+| Sign-in changes | Settings → Sign-in → Recent changes (90 days); older ones: `sign_in.event` lines in the app's log |
 | Backups and restores | Settings → Data & backups → Backup history |
 | Did the jobs and the nightly backup run? | Settings → Data & backups → System |
 

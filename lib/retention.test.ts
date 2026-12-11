@@ -8,5 +8,7 @@ describe("cleanup cutoffs", () => {
     expect(c.notificationsReadBefore.toISOString()).toBe("2026-08-09T12:00:00.000Z");
     // Phase 67b: unread ones go at 180 days.
     expect(c.notificationsUnreadBefore.toISOString()).toBe("2026-05-11T12:00:00.000Z");
+    // The owner's call: sign-in events at 90 days (a log server keeps the long record).
+    expect(c.signInEventsBefore.toISOString()).toBe("2026-08-09T12:00:00.000Z");
   });
 });
