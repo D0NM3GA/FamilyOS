@@ -2566,4 +2566,22 @@ background work) found nothing critical or high. Fixed:
   sign-in, since any grown-up can edit a People email.
 
 Left for the owner: whether reminders should hide medicine names (lock screens, Teams, email),
-and whether to clear sign-in history after a year.
+and whether to clear sign-in history after a year. Both decided next.
+
+### After Phase 70: medicine names stay in the app, and sign-in history keeps 90 days
+
+The owner's calls on the second review's two open questions:
+
+- **A medicine reminder doesn't name the medicine outside the app.** A reminder can carry
+  `outsideTitle` (`lib/reminders/plan.ts`), stored on `Notification.outsideTitle` and sent by
+  phone, Teams and email in place of the title (`lib/alerts/dispatch.ts`); the bell keeps the
+  title. A dose due or missed says whose and when ("Ivy's 8:00 AM dose wasn't marked"), running
+  low says "A medicine is running low" with what's left. Applied to Teams and email as well as
+  phones, since their previews show on a lock screen too. A phone alert's replace tag still hashes
+  the full title, so two medicines due at once don't replace each other. The morning summary only
+  counted doses already.
+- **Sign-in history keeps 90 days** (the owner plans a log server for the long record). The
+  cleanup job (`lib/retention.ts`) drops `SignInEvent` rows older than that, in batches like the
+  rest, and each event is also a `sign_in.event` log line (kind, household and the two people's
+  ids, no names or detail) so a collector of the app's stdout keeps them. Recent changes on
+  Settings → Sign-in and My passkeys says "From the last 90 days."
