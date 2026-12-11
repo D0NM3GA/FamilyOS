@@ -69,8 +69,8 @@ function jobs(): Job[] {
     {
       name: "cleanup",
       run: async () => {
-        const { sessions, notifications } = await (await import("@/lib/retention")).runCleanup();
-        return `${sessions} old sessions, ${notifications} old notifications`;
+        const { sessions, notifications, signInEvents } = await (await import("@/lib/retention")).runCleanup();
+        return `${sessions} old sessions, ${notifications} old notifications, ${signInEvents} old sign-in events`;
       },
     },
     // Phase 62 (last since Phase 67b, so its system reminder sees this tick's other jobs): doses, meds running low, school due, birthdays (lib/reminders).

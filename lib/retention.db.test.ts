@@ -43,8 +43,17 @@ describe.skipIf(!RUN)("cleanup and heartbeats (database)", { timeout: 60_000 }, 
         { ...base, title: "recent unread", createdAt: new Date(now.getTime() - 100 * day) },
       ],
     });
+    const who = { householdId: ids.h, kind: "PASSKEY_ADDED" as const, actorId: ids.person, actorName: "Dad", subjectId: ids.person, subjectName: "Dad" };
+    await prisma.signInEvent.createMany({
+      data: [
+        { ...who, detail: "old", createdAt: new Date(now.getTime() - 91 * day) },
+        { ...who, detail: "recent", createdAt: new Date(now.getTime() - 89 * day) },
+      ],
+    });
     const result = await runCleanup(now);
     expect(result.sessions).toBeGreaterThanOrEqual(1);
+    expect(result.signInEvents).toBeGreaterThanOrEqual(1);
+    expect((await prisma.signInEvent.findMany({ where: { householdId: ids.h }, select: { detail: true } })).map((e) => e.detail)).toEqual(["recent"]);
     expect((await prisma.session.findMany({ where: { userId: ids.user }, select: { token: true } })).map((s) => s.token).sort()).toEqual([`live-${t}`, `recent-${t}`]);
     expect((await prisma.notification.findMany({ where: { recipientId: ids.person }, select: { title: true } })).map((n) => n.title).sort()).toEqual(["recent read", "recent unread"]);
   });

@@ -32,7 +32,7 @@ describe("planDosesDue", () => {
   it("a kid's dose to who opted in and the kid; a grown-up's own to them only", () => {
     const [kid] = planDosesDue([dose({})], [{ id: "mom" }, { id: "dad" }], NOW);
     expect(kid.recipients.sort()).toEqual(["dad", "ivy", "mom"]);
-    expect(kid).toMatchObject({ kind: "REMINDER_DOSE_DUE", title: "Time for Ivy's 8:10 AM dose of Amoxicillin", urgent: false });
+    expect(kid).toMatchObject({ kind: "REMINDER_DOSE_DUE", title: "Time for Ivy's 8:10 AM dose of Amoxicillin", outsideTitle: "Time for Ivy's 8:10 AM dose", urgent: false });
     expect(kid.key).toBe("dose-due:amox:2026-11-08:0810");
     const [own] = planDosesDue([dose({ assignedTo: { id: "dad", firstName: "Dad", adult: true } })], [{ id: "mom" }], NOW);
     expect(own.recipients).toEqual(["dad"]);

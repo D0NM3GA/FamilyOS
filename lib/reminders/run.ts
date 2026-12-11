@@ -163,7 +163,7 @@ async function claim(householdId: string, personId: string, r: Reminder): Promis
     return await prisma.$transaction(async (tx) => {
       await tx.reminderSent.create({ data: { personId, key: r.key } });
       const n = await tx.notification.create({
-        data: { householdId, recipientId: personId, kind: r.kind as NotificationKind, title: r.title, href: r.href },
+        data: { householdId, recipientId: personId, kind: r.kind as NotificationKind, title: r.title, outsideTitle: r.outsideTitle ?? null, href: r.href },
         select: { id: true },
       });
       return n.id;

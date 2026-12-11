@@ -231,7 +231,11 @@ test("an egg is tapped open in the pet room, and the room and its panels are acc
     for (let left = 5; left > 0; left--) {
       await page.getByRole("button", { name: `Tap the egg to help it hatch, ${left} more` }).click();
     }
+    // "Yay!" closes the reveal at once and saves it as seen in the background: wait for that save,
+    // or the reload below can beat it and bring the reveal back over the room.
+    const seen = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/pet");
     await page.getByRole("button", { name: "Yay!" }).click();
+    await seen;
     await expect(page.getByRole("img", { name: /^Pip the / })).toBeVisible();
     // The same two passes as every page above: light at desktop width, dark at phone width.
     for (const [scheme, size] of [

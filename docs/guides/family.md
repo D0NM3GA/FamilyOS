@@ -608,6 +608,9 @@ homework, a quiz, a test or a project due tomorrow (from 3 pm), kids still have 
 or anniversary is coming up this week (not your own), car work is due within a week, or paperwork within two (or overdue),
 and a new safety recall is listed for one of the cars. Each goes once, in the bell and on your
 phones; tick **In Teams** or **By email** to get them there too, where the family has those set up.
+On a phone, in Teams and by email a medicine reminder doesn't name the medicine ("Ivy's 8:00 AM
+dose wasn't marked", "A medicine is running low"), since those show on a lock screen; the bell in
+the app does.
 Untick any kind you don't want. **Quiet hours** (say 9:00 pm to 7:00 am) hold reminders until
 they're over, except a missed dose, which comes straight away. A running-low medicine still goes
 on the shopping list as before.

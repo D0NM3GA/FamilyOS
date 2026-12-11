@@ -244,7 +244,7 @@ export async function deliverNotifications(where: Prisma.NotificationWhereInput,
   try {
     const notes = await prisma.notification.findMany({
       where,
-      select: { householdId: true, kind: true, title: true, href: true, recipient: { select: recipientSelect } },
+      select: { householdId: true, kind: true, title: true, outsideTitle: true, href: true, recipient: { select: recipientSelect } },
     });
     if (notes.length === 0) return;
 
@@ -273,7 +273,7 @@ export async function deliverNotifications(where: Prisma.NotificationWhereInput,
         if (wantsEmail || (opts.alsoEmail && mailbox !== null)) channels.push("email");
         if (hasPhones && keys.ok) channels.push("push");
         if (channels.length === 0) return Promise.resolve();
-        return sendToPerson(n.recipient, channels, teamsAppId, mailbox, n.title, n.href, appName, senders, opts.card, pushTag(n.kind, n.href, n.title));
+        return sendToPerson(n.recipient, channels, teamsAppId, mailbox, n.outsideTitle ?? n.title, n.href, appName, senders, opts.card, pushTag(n.kind, n.href, n.title));
       }),
     );
   } catch {

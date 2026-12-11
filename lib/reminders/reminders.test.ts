@@ -27,6 +27,8 @@ describe("missed doses", () => {
     const [r] = planDoses([dose()], grownUps, NOW);
     expect(r).toMatchObject({ kind: "REMINDER_DOSE", recipients: ["ivy", "dad", "mom"], urgent: true, href: "/meds" });
     expect(r.title).toBe("Ivy's 8:00 AM dose of Amoxicillin wasn't marked");
+    // The medicine's name stays in the app: phones, Teams and email show on a lock screen.
+    expect(r.outsideTitle).toBe("Ivy's 8:00 AM dose wasn't marked");
     expect(r.key).toBe("dose:def1:2026-11-07:0800");
   });
 
@@ -40,6 +42,7 @@ describe("missed doses", () => {
     const [r] = planDoses([dose({ assignedTo: null })], grownUps, NOW);
     expect(r.recipients).toEqual(["dad", "mom"]);
     expect(r.title).toBe("The 8:00 AM dose of Amoxicillin wasn't marked");
+    expect(r.outsideTitle).toBe("The 8:00 AM dose wasn't marked");
   });
 });
 
@@ -67,7 +70,7 @@ describe("days of supply", () => {
   it("plans one per low med and lists the rest to forget", () => {
     const { reminders, notLow } = planMedLow([med({ quantityOnHand: 9 }), med({ medicationId: "m2", quantityOnHand: 60 }), med({ medicationId: "m3", active: false })], grownUps);
     expect(reminders).toHaveLength(1);
-    expect(reminders[0]).toMatchObject({ key: "med:m1", recipients: ["dad", "mom"], title: "Vitamin D is running low (about 4 days left)" });
+    expect(reminders[0]).toMatchObject({ key: "med:m1", recipients: ["dad", "mom"], title: "Vitamin D is running low (about 4 days left)", outsideTitle: "A medicine is running low (about 4 days left)" });
     expect(notLow).toEqual(["m2", "m3"]);
   });
 
@@ -75,7 +78,9 @@ describe("days of supply", () => {
     const prn = (quantityOnHand: number) => med({ frequencyType: "AS_NEEDED", timesOfDay: [], quantityOnHand, doseAmount: 2 });
     expect(isMedLow(prn(10))).toEqual({ low: true, days: null, doses: 5 });
     expect(isMedLow(prn(12)).low).toBe(false);
-    expect(planMedLow([prn(6)], grownUps).reminders[0].title).toBe("Vitamin D is running low (about 3 doses left)");
+    expect(planMedLow([prn(6)], grownUps).reminders[0]).toMatchObject({ title: "Vitamin D is running low (about 3 doses left)", outsideTitle: "A medicine is running low (about 3 doses left)" });
+    // No count to go by: no amount in either.
+    expect(planMedLow([med({ quantityOnHand: 3, doseAmount: null, refillThresholdQuantity: 5 })], grownUps).reminders[0]).toMatchObject({ title: "Vitamin D is running low", outsideTitle: "A medicine is running low" });
     expect(daysLeftLabel({ ...base, frequencyType: "AS_NEEDED", quantityOnHand: 7, doseAmount: 2 })).toBe("3 doses left");
     expect(daysLeftLabel({ ...base, frequencyType: "AS_NEEDED", quantityOnHand: 1, doseAmount: 1 })).toBe("1 dose left");
     expect(daysLeftLabel({ ...base, frequencyType: "AS_NEEDED", quantityOnHand: 0.5, doseAmount: 1 })).toBeNull();

@@ -1,12 +1,14 @@
 import type { Prisma } from "@/app/generated/prisma/client";
 import type { SignInEventKind } from "@/app/generated/prisma/enums";
+import { log } from "@/lib/observability/log";
 import { prisma } from "@/lib/prisma";
 
 /**
  * Phase 40.2: the sign-in audit log (the owner's call). One entry for every change to how
  * someone gets in: a passkey added or removed, and (40.2b/c) invites, resets, a sign-in taken
- * away, a role changed. Append-only: nothing in the app edits or deletes an entry. Each keeps
- * the first names as they were, so it still reads right once a person is gone.
+ * away, a role changed. Nothing in the app edits an entry; the cleanup (lib/retention.ts) drops
+ * them after 90 days. Each keeps the first names as they were, so it still reads right once a
+ * person is gone. Each is also a log line, ids and kind only, so a log server can keep them longer.
  */
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -30,6 +32,9 @@ export async function recordSignInEvent(db: Db, e: SignInEventInput): Promise<vo
       detail: e.detail?.slice(0, 60) || null,
     },
   });
+  // No names or detail (the log rule: ids and fixed words). Inside a transaction that later rolls
+  // back, the line stays: the log can hold an entry the table doesn't, never the reverse.
+  log.info("sign_in.event", { kind: e.kind, householdId: e.householdId, actorId: e.actor.id, subjectId: e.subject.id });
 }
 
 export type SignInEventRow = {

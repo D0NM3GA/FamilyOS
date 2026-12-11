@@ -119,6 +119,7 @@ export default async function MyPasskeysPage({ searchParams }: { searchParams: P
       {history.length > 0 && (
         <section className="space-y-2 rounded-lg bg-card p-4 shadow-sm ring-1 ring-border">
           <h2 className="text-base font-semibold">Recent changes</h2>
+          <p className="text-xs text-muted-foreground">From the last 90 days.</p>
           <ul className="space-y-1">
             {history.map((e) => (
               <li key={e.id} className="text-sm text-foreground">
