@@ -120,6 +120,17 @@ describe.skipIf(!RUN)("alert delivery (database)", () => {
     expect(g.lastErrorTeams).toBe("Grandma needs to sign in here with Microsoft once before Teams can reach them.");
   });
 
+  test("a reminder that names a medicine sends its outside words, and the bell keeps the name", async () => {
+    const note = await prisma.notification.create({
+      data: { householdId: ids.h, recipientId: ids.mom, kind: "REMINDER_DOSE", title: "Ivy's 8:00 AM dose of Amoxicillin wasn't marked", outsideTitle: "Ivy's 8:00 AM dose wasn't marked", href: "/meds" },
+    });
+    const senders = fakes();
+    await deliverNotifications({ id: note.id }, { channels: "teams-first", alsoEmail: true }, senders);
+    expect((senders.teams.mock.calls[0] as unknown[])[2]).toBe("Ivy's 8:00 AM dose wasn't marked");
+    expect((senders.email.mock.calls[0] as unknown[])[1]).toBe("Ivy's 8:00 AM dose wasn't marked");
+    expect((await prisma.notification.findUniqueOrThrow({ where: { id: note.id } })).title).toContain("Amoxicillin");
+  });
+
   test("a failing channel doesn't stop the others and keeps its error as fixed text", async () => {
     const placed = await placeOrder();
     const senders = fakes();

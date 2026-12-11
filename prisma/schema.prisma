@@ -904,6 +904,9 @@ model Notification {
   recipient   Person           @relation(fields: [recipientId], references: [id], onDelete: Cascade)
   kind        NotificationKind
   title       String
+  /// Owner's call: the words that leave the app (phone, Teams, email) when the bell's name a
+  /// medicine, since those show on a lock screen. Null sends the title.
+  outsideTitle String?
   href        String
   orderId     String?
   order       RewardOrder?     @relation(fields: [orderId], references: [id], onDelete: SetNull)

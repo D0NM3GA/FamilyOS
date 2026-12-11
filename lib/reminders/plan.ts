@@ -30,6 +30,11 @@ export type Reminder = {
   /** Person ids. Kids among them get the bell only (run.ts). */
   recipients: string[];
   title: string;
+  /**
+   * What goes out by phone, Teams and email instead of `title` (the owner's call): a medicine's
+   * name stays in the app, since those show on a lock screen. The bell keeps `title`.
+   */
+  outsideTitle?: string;
   href: string;
   /** Through quiet hours (a missed dose). */
   urgent: boolean;
@@ -90,6 +95,7 @@ export function planDosesDue(rows: DoseRow[], optedIn: GrownUp[], now: Date): Re
       key: `dose-due:${r.definitionId}:${doseKey(r)}`,
       recipients: r.assignedTo?.adult ? [r.assignedTo.id] : unique([...(r.assignedTo ? [r.assignedTo.id] : []), ...grownUps]),
       title: r.assignedTo ? `Time for ${r.assignedTo.firstName}'s ${r.timeLabel} dose of ${r.title}` : `Time for the ${r.timeLabel} dose of ${r.title}`,
+      outsideTitle: r.assignedTo ? `Time for ${r.assignedTo.firstName}'s ${r.timeLabel} dose` : `Time for the ${r.timeLabel} dose`,
       href: "/meds",
       urgent: false,
     }))
@@ -111,6 +117,7 @@ export function planDoses(rows: DoseRow[], grownUps: GrownUp[], now: Date): Remi
       key: `dose:${r.definitionId}:${doseKey(r)}`,
       recipients: unique([...(r.assignedTo ? [r.assignedTo.id] : []), ...grownUps.map((g) => g.id)]),
       title: r.assignedTo ? `${r.assignedTo.firstName}'s ${r.timeLabel} dose of ${r.title} wasn't marked` : `The ${r.timeLabel} dose of ${r.title} wasn't marked`,
+      outsideTitle: r.assignedTo ? `${r.assignedTo.firstName}'s ${r.timeLabel} dose wasn't marked` : `The ${r.timeLabel} dose wasn't marked`,
       href: "/meds",
       urgent: true,
     }));
@@ -141,16 +148,16 @@ export function planMedLow(meds: MedRow[], grownUps: GrownUp[]): { reminders: Re
       notLow.push(m.medicationId);
       continue;
     }
+    const whole = days == null ? null : Math.max(0, Math.floor(days));
+    const left =
+      doses != null ? ` (about ${doses} ${doses === 1 ? "dose" : "doses"} left)` : whole != null ? ` (about ${whole} ${whole === 1 ? "day" : "days"} left)` : "";
     reminders.push({
       kind: "REMINDER_MED_LOW",
       // One per med while it stays low; run.ts clears it once it isn't, so the next time reminds.
       key: `med:${m.medicationId}`,
       recipients: grownUps.map((g) => g.id),
-      title:
-        doses != null
-          ? `${m.title} is running low (about ${doses} ${doses === 1 ? "dose" : "doses"} left)`
-          : days != null
-            ? `${m.title} is running low (about ${Math.max(0, Math.floor(days))} ${Math.floor(days) === 1 ? "day" : "days"} left)` : `${m.title} is running low`,
+      title: `${m.title} is running low${left}`,
+      outsideTitle: `A medicine is running low${left}`,
       href: "/meds/manage",
       urgent: false,
     });
