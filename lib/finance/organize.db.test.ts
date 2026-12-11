@@ -151,20 +151,23 @@ describe.skipIf(!RUN)("categories, budget data and grocery links (database)", { 
     const { dedupeAccount } = await import("./sync");
     who.profile = await prisma.person.findUniqueOrThrow({ where: { id: ids.dad }, omit: { photo: true } });
     const groceries = await catId(ids.jar, "groceries");
-    const trip = await prisma.purchase.create({ data: { householdId: ids.h, purchasedById: ids.dad, purchasedAt: new Date("2026-10-07T18:00:00") } });
-    await importRows(ids.jar, ids.account, [{ externalId: "w1", postedOn: "2026-10-08", amountCents: -6100, description: "MEIJER 7", memo: null }]);
+    // Relative to today: importing links trips within the last 60 days of the real clock.
+    const now = new Date();
+    const posted = new Date(now.getTime() - 2 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+    const trip = await prisma.purchase.create({ data: { householdId: ids.h, purchasedById: ids.dad, purchasedAt: new Date(`${new Date(now.getTime() - 3 * 24 * 60 * 60_000).toISOString().slice(0, 10)}T18:00:00`) } });
+    await importRows(ids.jar, ids.account, [{ externalId: "w1", postedOn: posted, amountCents: -6100, description: "MEIJER 7", memo: null }]);
     const w1 = await prisma.finTransaction.findFirstOrThrow({ where: { jarId: ids.jar, externalId: "w1" } });
     expect(w1).toMatchObject({ categoryId: groceries, purchaseId: trip.id });
 
     await unlinkTrip(ids.jar, w1.id);
-    await linkGroceries(prisma, ids.jar, NOW);
+    await linkGroceries(prisma, ids.jar, now);
     expect((await prisma.finTransaction.findUniqueOrThrow({ where: { id: w1.id } })).purchaseId).toBeNull();
 
     // Re-link by hand, then the bank feed's copy arrives and the statement row folds into it.
     await prisma.finTransaction.update({ where: { id: w1.id }, data: { purchaseId: trip.id, purchaseLinkedBy: "PERSON" } });
     const feed = await prisma.finAccount.update({ where: { id: ids.account }, data: {} });
     const bank = await prisma.finTransaction.create({
-      data: { jarId: ids.jar, accountId: feed.id, source: "SIMPLEFIN", externalId: "bank-w1", postedOn: new Date("2026-10-08T00:00:00Z"), amountCents: -6100, description: "MEIJER 7", merchantKey: "meijer" },
+      data: { jarId: ids.jar, accountId: feed.id, source: "SIMPLEFIN", externalId: "bank-w1", postedOn: new Date(`${posted}T00:00:00Z`), amountCents: -6100, description: "MEIJER 7", merchantKey: "meijer" },
     });
     await prisma.$transaction((tx) => dedupeAccount(tx, ids.jar, ids.account));
     expect(await prisma.finTransaction.findUniqueOrThrow({ where: { id: bank.id } })).toMatchObject({ purchaseId: trip.id, purchaseLinkedBy: "PERSON" });
