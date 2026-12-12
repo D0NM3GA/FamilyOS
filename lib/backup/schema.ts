@@ -260,6 +260,8 @@ const medication = z.object({
   maxPerDay: z.number().int().nullable().default(null),
   prescriberId: nullableId,
   pharmacyId: nullableId,
+  // v19 (after Phase 70): "only me and the admins"; older files have it off.
+  private: z.boolean().default(false),
 });
 
 const vehicle = z.object({
@@ -538,12 +540,13 @@ export const BACKUP_FORMAT = "familyos-household-backup";
  * "We always have it" (off in older files); v17 (Phase 70c) a chore's grown-up check and a tick
  * waiting for it (off in older files); v18 (Phase 70d) gift ideas (none in older files, so restoring
  * one removes them, except the restorer's own, which no file they take can hold) and the pet's
- * no-school days switch. Older
+ * no-school days switch; v19 (after Phase 70) a medicine's "only me and the admins" (off in older
+ * files). Older
  * files still restore with the arrays they lack defaulting to empty, so restoring one
  * removes that data here (the restore preview shows those delete counts). A v1 file still restores: those arrays
  * default to empty (and the restore preview says existing supplies will be removed).
  */
-export const BACKUP_SCHEMA_VERSION = 18;
+export const BACKUP_SCHEMA_VERSION = 19;
 
 /**
  * Phase 28 (v7): the household's money jars, sealed (AES-256-GCM over gzipped JSON, see
@@ -566,7 +569,7 @@ export type SealedMoney = z.infer<typeof sealedMoneySchema>;
 export const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
   // Every version this file format has had: older files restore with what they lack defaulted.
-  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, BACKUP_SCHEMA_VERSION]),
+  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, BACKUP_SCHEMA_VERSION]),
   exportedAt: iso,
   /**
    * Chore/med due dates and vehicle log dates are stored as the SERVER's local midnight.
