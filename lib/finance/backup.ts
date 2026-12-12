@@ -57,6 +57,8 @@ export const moneySectionSchema = z.object({
       cushionCents: z.number().int().nullable().default(null),
       // Phase 63b: older files count no school fees.
       countSchoolFees: z.boolean().default(false),
+      // 2026-12; older files ask no one.
+      deleteNeedsApproval: z.boolean().default(false),
       createdAt: iso,
       members: z.array(
         z.object({
@@ -196,6 +198,7 @@ export async function readHouseholdMoney(tx: Tx | typeof prisma, householdId: st
       emoji: true,
       cushionCents: true,
       countSchoolFees: true,
+      deleteNeedsApproval: true,
       createdAt: true,
       members: {
         select: {
@@ -271,6 +274,7 @@ export async function readHouseholdMoney(tx: Tx | typeof prisma, householdId: st
       emoji: j.emoji,
       cushionCents: j.cushionCents,
       countSchoolFees: j.countSchoolFees,
+      deleteNeedsApproval: j.deleteNeedsApproval,
       createdAt: isoOf(j.createdAt),
       members: j.members.map(({ person, ...m }) => ({ ...m, signInEmail: normEmail(person.authUser?.email ?? person.email), createdAt: isoOf(m.createdAt) })),
       accounts: j.accounts.map((a) => ({ ...a, balanceAt: isoOrNull(a.balanceAt), createdAt: isoOf(a.createdAt) })),
@@ -505,7 +509,7 @@ export function planMoneyRestore(section: MoneySection, ctx: MoneyRestoreContext
 
   const counts: MoneyRestoreCounts = { jars: 0, jarsSkipped: 0, membersKept: 0, membersWaiting: 0, membersDropped: 0 };
   const rows = {
-    jars: [] as { id: string; householdId: string; name: string; emoji: string | null; cushionCents: number | null; countSchoolFees: boolean; createdAt: Date }[],
+    jars: [] as { id: string; householdId: string; name: string; emoji: string | null; cushionCents: number | null; countSchoolFees: boolean; deleteNeedsApproval: boolean; createdAt: Date }[],
     members: [] as { jarId: string; personId: string; createdAt: Date; alertBills: boolean; alertSync: boolean; alertOverBudget: boolean; alertLowBalance: boolean }[],
     accounts: [] as Record<string, unknown>[],
     categories: [] as Record<string, unknown>[],
@@ -538,7 +542,7 @@ export function planMoneyRestore(section: MoneySection, ctx: MoneyRestoreContext
     counts.membersWaiting += kept.filter((x) => x.r.waiting).length;
     const jarPeople = new Map(kept.map((x) => [x.m.personId, x.r.id]));
     const jarId = newId();
-    rows.jars.push({ id: jarId, householdId: opts.householdId, name: jar.name, emoji: jar.emoji, cushionCents: jar.cushionCents, countSchoolFees: jar.countSchoolFees, createdAt: new Date(jar.createdAt) });
+    rows.jars.push({ id: jarId, householdId: opts.householdId, name: jar.name, emoji: jar.emoji, cushionCents: jar.cushionCents, countSchoolFees: jar.countSchoolFees, deleteNeedsApproval: jar.deleteNeedsApproval, createdAt: new Date(jar.createdAt) });
     for (const { m, r } of kept) {
       rows.members.push({
         jarId,

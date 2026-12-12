@@ -2641,3 +2641,25 @@ The owner's calls after the 2026-12 review:
   the way a chore is moved, so the planner skips both. The answer carries the question it
   answers, so times changed again before saving ask again. Only taken doses whose time is gone
   are asked about; a new time added beside them is a new dose.
+
+### After Phase 70: asking before a jar is deleted
+
+The owner asked for deleting a jar to be able to need an OK, as an option rather than always, with
+a clear warning of what goes. Choices made here:
+
+- **The members set it, not an admin.** A jar is private to its members, and an admin outside it
+  can't see it, so the OK comes from another member (a grown-up with their own sign-in, the only
+  people a jar can have). Any member turns it on; turning it off needs an OK like deleting does,
+  so one person can't switch it off and delete.
+- **One open ask of each kind** (`jar_request`, unique per jar and kind). The asker can take it
+  back but not OK it; a yes or no removes it from everyone's bell and tells the asker. Answers run
+  serializable, so two at once can't both act. OK'ing "stop asking" drops a waiting delete rather
+  than carrying it out.
+- **The jar keeps two people while it's on**: removing someone else down to one is refused (that
+  one could then delete alone). Leaving yourself is allowed; with no one else left there's no one
+  to ask, and the page says so.
+- **The warning counts what goes** (accounts, transactions, connections, imports, bills, Net worth
+  items, orders, categories), leaving out the kinds the jar doesn't have, and says only a
+  household backup from before can bring it back.
+- The setting rides in the sealed money backup. Asks and answers are in the jar's Activity and
+  the change record.

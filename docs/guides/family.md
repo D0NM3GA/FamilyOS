@@ -551,6 +551,14 @@ they'd see the alerts too.
 
 **🗄️ Keep a copy** on the Money page downloads your own jars (it asks you to sign in again first).
 
+**Deleting a jar** (its Settings, at the bottom) lists what goes with it first: its accounts,
+transactions, connections, bills, categories and history, for everyone in it. Type the jar's name
+to delete it. **🤝 Ask before deleting** (optional, any member turns it on) makes deleting need an OK
+from someone else in the jar: **Ask to delete** puts the question in their bell and on the same
+page, where they **OK it** or **Say no**, and you can **Take it back**. Turning it off asks too, and
+while it's on the jar keeps at least two people (leaving yourself is fine). Every ask and answer
+is in the jar's Activity.
+
 <!-- screenshot: a jar's Activity -->
 
 ## Cars and the Garage (grown-ups)

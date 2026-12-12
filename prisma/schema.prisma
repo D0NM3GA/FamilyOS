@@ -234,6 +234,7 @@ model Person {
   assignableTasks       TaskDefinition[] @relation("TaskAssignees")
   assignedInstances     TaskInstance[]   @relation("AssignedInstances")
   completedInstances    TaskInstance[]   @relation("CompletedInstances")
+  jarRequests           JarRequest[]
   dosesTakenUndone      DoseUndo[]       @relation("DoseUndoTakenBy")
   dosesUndone           DoseUndo[]       @relation("DoseUndoUndoneBy")
   pointsLedger          PointsLedger[]
@@ -730,6 +731,8 @@ enum NotificationKind {
   MONEY_PRICE_UP
   /// Phase 32: Safe to spend projects the spending accounts below the cushion before payday.
   MONEY_LOW_BALANCE
+  /// A jar member asked to delete the jar or to stop asking (JarRequest); the others decide.
+  MONEY_APPROVAL_ASKED
   /// Phase 28: someone made or restored a backup that includes you (lib/backup/audit.ts).
   BACKUP_MADE
   BACKUP_RESTORED
@@ -2077,6 +2080,11 @@ model MoneyJar {
   chatAlerts   JarChatAlertSent[]
   manualBills  ManualBill[]
   holdings     FinHolding[]
+  requests     JarRequest[]
+
+  /// Owner's call, 2026-12: deleting this jar needs another member's yes. Off unless a member
+  /// turns it on; turning it off needs a yes too.
+  deleteNeedsApproval Boolean @default(false)
 
   /// Phase 30: one Teams group chat (a 19:…@thread.v2 conversation id) that gets this jar's
   /// money alerts once, instead of a message to each member. Not a secret; not in backups (pick
@@ -2563,6 +2571,11 @@ enum JarEventKind {
   CATEGORY_REMOVED
   /// Phase 70e: a statement account merged into a bank-feed account.
   ACCOUNTS_MERGED
+  /// 2026-12: approval to delete the jar turned on or off.
+  APPROVAL_SET
+  /// 2026-12: someone asked to delete the jar or to stop asking, and how it was answered.
+  APPROVAL_ASKED
+  APPROVAL_ANSWERED
 }
 
 /// Phase 30: who changed what in a jar (lib/finance/history.ts). Person actions only, never
@@ -2990,5 +3003,26 @@ model DoseUndo {
 
   @@index([definitionId, dueDate])
   @@map("dose_undo")
+}
+
+enum JarRequestKind {
+  DELETE
+  STOP_APPROVALS
+}
+
+/// Something a jar member asked for that another member has to OK, while the jar's
+/// deleteNeedsApproval is on (lib/finance/approvals.ts). One of each kind at a time; answered,
+/// it's gone (the jar's history and the change record keep it).
+model JarRequest {
+  id            String         @id @default(cuid())
+  jarId         String
+  jar           MoneyJar       @relation(fields: [jarId], references: [id], onDelete: Cascade)
+  kind          JarRequestKind
+  requestedById String
+  requestedBy   Person         @relation(fields: [requestedById], references: [id], onDelete: Cascade)
+  createdAt     DateTime       @default(now())
+
+  @@unique([jarId, kind])
+  @@map("jar_request")
 }
 
