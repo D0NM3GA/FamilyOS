@@ -63,15 +63,15 @@ describe.skipIf(!RUN)("connections and search (database)", { timeout: 60_000 }, 
   });
 
   test("a doctor prescribes, a teacher teaches, and nothing shows for an app that's off", async () => {
-    const doc = await personConnections(ids.doctor, ids.h, { meds: true, school: true });
+    const doc = await personConnections(ids.doctor, ids.h, { meds: true, school: true }, { id: "", role: "ADMIN" });
     expect(doc.meds.map((m) => [m.title, m.as]).sort()).toEqual([
       ["Ear drops", "fills"],
       ["Inhaler", "prescribes"],
     ]);
     expect(doc.meds.find((m) => m.title === "Inhaler")).toEqual({ definitionId: ids.def, title: "Inhaler", as: "prescribes", whose: ["Ivy"] });
     expect(doc.school).toEqual([]);
-    expect((await personConnections(ids.teacher, ids.h, { meds: true, school: true })).school).toEqual([{ role: "Homeroom teacher", studentId: ids.ivy, studentName: "Ivy" }]);
-    expect(await personConnections(ids.doctor, ids.h, { meds: false, school: false })).toEqual({ meds: [], school: [] });
+    expect((await personConnections(ids.teacher, ids.h, { meds: true, school: true }, { id: "", role: "ADMIN" })).school).toEqual([{ role: "Homeroom teacher", studentId: ids.ivy, studentName: "Ivy" }]);
+    expect(await personConnections(ids.doctor, ids.h, { meds: false, school: false }, { id: "", role: "ADMIN" })).toEqual({ meds: [], school: [] });
   });
 
   test("search: the to-do opens in its panel; a kid finds only their own and the family's events", async () => {

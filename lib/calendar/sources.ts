@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { FEED_WHO, feedKids, feedScope } from "@/lib/school/feeds/scope";
 import { foldFeedEvents } from "@/lib/school/feeds/fold";
 import { isAdult } from "@/lib/authz";
+import { sharedMedsOnly, visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 import { getVehiclesWithStatus } from "@/lib/vehicles/queries";
 import { wallClockToInstant } from "@/lib/school/feeds/parse";
 
@@ -84,7 +85,11 @@ export type TaskRow = {
  */
 export async function loadTaskInstances(
   householdId: string,
-  opts: { domains: readonly TaskDomainRow[]; from: Date; until: Date; pendingOnly?: boolean; activeOnly?: boolean; dosesFor?: string },
+  /**
+   * `seenBy`: whose calendar, so a medicine private to someone else stays off it; `"shared"` for
+   * the family's Outlook copy, which shows no private medicine at all.
+   */
+  opts: { domains: readonly TaskDomainRow[]; from: Date; until: Date; pendingOnly?: boolean; activeOnly?: boolean; dosesFor?: string; seenBy: MedViewer | "shared" },
 ): Promise<TaskRow[]> {
   if (opts.domains.length === 0 || !(opts.until > opts.from)) return [];
   const tasks = await prisma.taskInstance.findMany({
@@ -92,7 +97,13 @@ export async function loadTaskInstances(
       ...(opts.pendingOnly ? { status: "PENDING" as const } : {}),
       dueDate: { gte: opts.from, lt: opts.until },
       // Phase 65a: an as-needed dose isn't a calendar item.
-      definition: { householdId, ...(opts.activeOnly ? { active: true } : {}), domain: { in: [...opts.domains] }, frequencyType: { not: "AS_NEEDED" } },
+      definition: {
+        householdId,
+        ...(opts.activeOnly ? { active: true } : {}),
+        domain: { in: [...opts.domains] },
+        frequencyType: { not: "AS_NEEDED" },
+        ...(opts.seenBy === "shared" ? sharedMedsOnly : visibleMeds(opts.seenBy)),
+      },
       ...(opts.dosesFor ? { OR: [{ definition: { domain: { not: "MED" as const } } }, { assignedToId: opts.dosesFor }] } : {}),
     },
     select: {

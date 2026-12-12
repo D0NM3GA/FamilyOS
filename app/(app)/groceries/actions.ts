@@ -302,6 +302,11 @@ export async function completeTrip(restock: Restock = []): Promise<{ saved: fals
   // thinks the count went up when it didn't. Kids save the trip as before, restocking nothing:
   // medicine and Garage counts are grown-ups' to change.
   const amounts = isAdult(profile) ? cleanRestock(restockSchema.parse(restock)) : new Map<string, number>();
+  // Only what they were asked about: not the count of a medicine private to someone else.
+  if (amounts.size > 0) {
+    const asked = new Set((await restockQuestions(list.id, profile.householdId, profile)).map((q) => q.itemId));
+    for (const itemId of [...amounts.keys()]) if (!asked.has(itemId)) amounts.delete(itemId);
+  }
 
   const doneItems = await prisma.shoppingListItem.findMany({
     where: { listId: list.id, done: true },
@@ -359,7 +364,7 @@ export async function tripRestockQuestions(): Promise<RestockQuestion[]> {
   await assertAppOn(profile.householdId, "groceries");
   if (!isAdult(profile)) return [];
   const list = await getOrCreateActiveList(profile.householdId);
-  return restockQuestions(list.id, profile.householdId);
+  return restockQuestions(list.id, profile.householdId, profile);
 }
 
 /** The /groceries Finish trip form (form actions return nothing), landing where the Shop view does. */

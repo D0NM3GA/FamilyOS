@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { fullName } from "@/lib/people";
 import { isLinkOn } from "@/lib/apps";
+import { visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 
 export type ActivityEntry = { id: string; timestamp: Date; text: string; href: string };
 
@@ -12,11 +13,14 @@ const INTERACTION_PHRASE: Record<string, string> = {
   NOTE: "a note",
 };
 
-/** What a kid may see: everyone's chores, but only their own doses (as on Meds, after the 2026-11-11 review). */
-async function choreAndMedCompletions(householdId: string, take: number, kidId: string | null): Promise<ActivityEntry[]> {
+/**
+ * What a kid may see: everyone's chores, but only their own doses (as on Meds, after the 2026-11-11
+ * review). Nobody but its person and the admins sees a private medicine's doses.
+ */
+async function choreAndMedCompletions(householdId: string, take: number, kidId: string | null, seenBy: MedViewer): Promise<ActivityEntry[]> {
   const instances = await prisma.taskInstance.findMany({
     where: {
-      definition: { householdId },
+      definition: { householdId, ...visibleMeds(seenBy) },
       status: "DONE",
       completedAt: { not: null },
       ...(kidId ? { OR: [{ definition: { domain: { not: "MED" } } }, { assignedToId: kidId }, { completedById: kidId }] } : {}),
@@ -182,12 +186,13 @@ async function schoolCompletions(householdId: string, take: number, kidId: strin
 export async function getHouseholdActivity(
   householdId: string,
   limit = 20,
-  opts: { viewerId: string; viewerIsAdult: boolean; disabledApps?: readonly string[] },
+  /** `viewerRole`: an admin sees every medicine's doses; anyone else not one private to someone else. */
+  opts: { viewerId: string; viewerIsAdult: boolean; viewerRole?: MedViewer["role"]; disabledApps?: readonly string[] },
 ): Promise<ActivityEntry[]> {
   const disabled = opts.disabledApps ?? [];
   const kidId = opts.viewerIsAdult ? null : opts.viewerId;
   const sources = await Promise.all([
-    choreAndMedCompletions(householdId, limit, kidId),
+    choreAndMedCompletions(householdId, limit, kidId, { id: opts.viewerId, role: opts.viewerRole ?? null }),
     interactions(householdId, limit, opts.viewerIsAdult),
     vehicleServiceEntries(householdId, limit),
     vehicleFuelEntries(householdId, limit),

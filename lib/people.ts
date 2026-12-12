@@ -2,6 +2,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { RelationshipType } from "@/app/generated/prisma/enums";
+import { visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 
 /**
  * Lives here (not in the "use server" app/(app)/people/[id]/actions.ts that uses it) so it's
@@ -400,11 +401,12 @@ export async function isDeletableContact(personId: string, householdId: string):
  * Each only while that app is on. Queried here (a kernel) because the People zone can't import
  * Meds' or School's modules.
  */
-export async function personConnections(personId: string, householdId: string, apps: { meds: boolean; school: boolean }) {
+export async function personConnections(personId: string, householdId: string, apps: { meds: boolean; school: boolean }, viewer: MedViewer) {
   const [meds, school] = await Promise.all([
     apps.meds
       ? prisma.medication.findMany({
-          where: { OR: [{ prescriberId: personId }, { pharmacyId: personId }], taskDefinition: { householdId, active: true } },
+          // A medicine private to someone else isn't listed under its doctor either.
+          where: { OR: [{ prescriberId: personId }, { pharmacyId: personId }], taskDefinition: { householdId, active: true, ...visibleMeds(viewer) } },
           select: {
             prescriberId: true,
             taskDefinition: { select: { id: true, title: true, assignees: { select: { firstName: true } } } },

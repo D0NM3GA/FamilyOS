@@ -1,5 +1,6 @@
 import { productNameKey } from "@/lib/product-name";
 import { prisma } from "@/lib/prisma";
+import { canSeeMedicine, type MedViewer } from "@/lib/tasks/med-visibility";
 import { computePantrySuggestions, type PurchaseHistoryRow } from "./pantry";
 import { STARTING_SECTIONS } from "./sections";
 import { usualFor, type Usual } from "./usual";
@@ -51,14 +52,15 @@ const productForList = {
 } as const;
 
 /**
- * `withMedicine`: a refill row is a generic "Pharmacy pickup" (lib/shopping-list.ts); grown-ups
- * also get which medicine it's for. Kids' pages never ask, so the name never reaches them.
+ * `medicineFor`: a refill row is a generic "Pharmacy pickup" (lib/shopping-list.ts); a grown-up
+ * passed here also gets which medicine it's for, unless it's private to someone else. Kids'
+ * pages never pass one, so the name never reaches them.
  */
-export async function getListItems(listId: string, opts: { withMedicine?: boolean } = {}) {
+export async function getListItems(listId: string, opts: { medicineFor?: MedViewer } = {}) {
   const rows = await prisma.shoppingListItem.findMany({
     where: { listId },
     select: {
-      medication: { select: { taskDefinition: { select: { title: true } } } },
+      medication: { select: { private: true, taskDefinition: { select: { title: true, assignees: { select: { id: true } } } } } },
       id: true,
       productId: true,
       quantity: true,
@@ -72,7 +74,9 @@ export async function getListItems(listId: string, opts: { withMedicine?: boolea
     },
     orderBy: [{ done: "asc" }, { createdAt: "asc" }],
   });
-  return rows.map(({ medication, ...row }) => ({ ...row, medicine: opts.withMedicine ? (medication?.taskDefinition.title ?? null) : null }));
+  const nameFor = (m: (typeof rows)[number]["medication"]) =>
+    m && opts.medicineFor && canSeeMedicine(opts.medicineFor, { medication: m, assignees: m.taskDefinition.assignees }) ? m.taskDefinition.title : null;
+  return rows.map(({ medication, ...row }) => ({ ...row, medicine: nameFor(medication) }));
 }
 
 /** The minimal shape groupItemsByStore actually reads — generic over this (like

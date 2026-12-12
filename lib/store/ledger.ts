@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isAdult } from "@/lib/authz";
 import { getRewardWords } from "@/lib/household-settings";
 import { capitalized, DEFAULT_REWARD_WORDS, rewardCount, type RewardWords } from "@/lib/reward-words";
+import { canSeeMedicine, type MedViewer } from "@/lib/tasks/med-visibility";
 
 /**
  * A person's sticker history: every row of their ledger, read back as what happened. The
@@ -39,7 +40,11 @@ export function describeLedgerRow(row: RawRow, words: RewardWords = DEFAULT_REWA
   return { id: row.id, delta: row.delta, kind, label, createdAt: row.createdAt };
 }
 
-export async function getStickerHistory(personId: string, words: RewardWords = DEFAULT_REWARD_WORDS, take = 100): Promise<LedgerRow[]> {
+/**
+ * A row's reason is the chore's or medicine's title, so a medicine private to someone else
+ * reads just "Medicine" to `viewer` (kept, so the history still adds up to the balance).
+ */
+export async function getStickerHistory(personId: string, viewer: MedViewer, words: RewardWords = DEFAULT_REWARD_WORDS, take = 100): Promise<LedgerRow[]> {
   const rows = await prisma.pointsLedger.findMany({
     where: { personId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -50,10 +55,13 @@ export async function getStickerHistory(personId: string, words: RewardWords = D
       reason: true,
       createdAt: true,
       orderId: true,
-      instance: { select: { definition: { select: { domain: true } } } },
+      instance: { select: { definition: { select: { domain: true, medication: { select: { private: true } }, assignees: { select: { id: true } } } } } },
     },
   });
-  return rows.map((row) => describeLedgerRow(row, words));
+  return rows.map((row) => {
+    const hidden = row.instance && !canSeeMedicine(viewer, row.instance.definition);
+    return describeLedgerRow(hidden ? { ...row, reason: "Medicine" } : row, words);
+  });
 }
 
 /** Biggest single bonus or take-back: a typo shouldn't wipe out a month of chores. */

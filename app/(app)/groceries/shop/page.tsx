@@ -24,7 +24,7 @@ export default async function ShopPage() {
   await requireAppOn("groceries");
   const profile = await requireActiveProfile();
   const list = await getOrCreateActiveList(profile.householdId);
-  const items = await getListItems(list.id, { withMedicine: isAdult(profile) });
+  const items = await getListItems(list.id, { medicineFor: isAdult(profile) ? profile : undefined });
 
   const rows: ShopRow[] = items.map((i) => ({
     id: i.id,

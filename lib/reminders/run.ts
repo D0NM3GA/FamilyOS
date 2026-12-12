@@ -17,6 +17,7 @@ import { inQuietHours } from "./quiet";
 import { grownUpsOf } from "./people";
 import { kindOff } from "./prefs";
 import { sendDigests } from "./digest";
+import { audienceFor, privateTo } from "@/lib/tasks/med-visibility";
 
 /**
  * Phase 62: the reminders job on the background tick (lib/background.ts). For each household:
@@ -193,10 +194,11 @@ async function doseReminders(householdId: string, people: Person[], now: Date): 
       dueDate: true,
       status: true,
       assignedTo: { select: { id: true, firstName: true } },
-      definition: { select: { title: true, timesOfDay: true, active: true } },
+      definition: { select: { title: true, timesOfDay: true, active: true, medication: { select: { private: true } }, assignees: { select: { id: true } } } },
     },
   });
   const doses = rows.map((r) => ({
+    privateTo: privateTo(r.definition),
     definitionId: r.definitionId,
     dueDate: r.dueDate,
     title: r.definition.title,
@@ -207,7 +209,19 @@ async function doseReminders(householdId: string, people: Person[], now: Date): 
     assignedTo: r.assignedTo ? { ...r.assignedTo, adult: adults.has(r.assignedTo.id) } : null,
   }));
   const optedIn = grownUps.filter((g) => g.optIn.includes("REMINDER_DOSE_DUE"));
-  return [...planDoses(doses, grownUps, now), ...planDosesDue(doses, optedIn, now)];
+  // A private medicine's doses are planned on their own, for its person and the admins only.
+  const reminders: Reminder[] = [];
+  for (const [owner, group] of groupByPrivacy(doses)) {
+    reminders.push(...planDoses(group, audienceFor(grownUps, owner), now), ...planDosesDue(group, audienceFor(optedIn, owner), now));
+  }
+  return reminders;
+}
+
+/** Rows by whom they're private to (null: shared with every grown-up). */
+function groupByPrivacy<T extends { privateTo: string | null }>(rows: T[]): Map<string | null, T[]> {
+  const groups = new Map<string | null, T[]>();
+  for (const r of rows) groups.set(r.privateTo, [...(groups.get(r.privateTo) ?? []), r]);
+  return groups;
 }
 
 /**
@@ -225,7 +239,7 @@ export async function endFinishedCourses(householdId: string, now: Date): Promis
   return count;
 }
 
-async function medLowReminders(householdId: string, grownUps: { id: string }[]): Promise<Reminder[]> {
+async function medLowReminders(householdId: string, grownUps: Person[]): Promise<Reminder[]> {
   const meds = await prisma.medication.findMany({
     where: { taskDefinition: { householdId, domain: "MED" } },
     select: {
@@ -233,24 +247,31 @@ async function medLowReminders(householdId: string, grownUps: { id: string }[]):
       quantityOnHand: true,
       doseAmount: true,
       refillThresholdQuantity: true,
-      taskDefinition: { select: { title: true, active: true, frequencyType: true, interval: true, daysOfWeek: true, timesOfDay: true } },
+      private: true,
+      taskDefinition: { select: { title: true, active: true, frequencyType: true, interval: true, daysOfWeek: true, timesOfDay: true, assignees: { select: { id: true } } } },
     },
   });
-  const { reminders, notLow } = planMedLow(
-    meds.map((m) => ({
-      medicationId: m.id,
-      title: m.taskDefinition.title,
-      active: m.taskDefinition.active,
-      quantityOnHand: m.quantityOnHand,
-      doseAmount: m.doseAmount,
-      refillThresholdQuantity: m.refillThresholdQuantity,
-      frequencyType: m.taskDefinition.frequencyType,
-      interval: m.taskDefinition.interval ?? 1,
-      daysOfWeek: m.taskDefinition.daysOfWeek,
-      timesOfDay: m.taskDefinition.timesOfDay,
-    })),
-    grownUps,
-  );
+  const rows = meds.map((m) => ({
+    privateTo: privateTo({ medication: m, assignees: m.taskDefinition.assignees }),
+    medicationId: m.id,
+    title: m.taskDefinition.title,
+    active: m.taskDefinition.active,
+    quantityOnHand: m.quantityOnHand,
+    doseAmount: m.doseAmount,
+    refillThresholdQuantity: m.refillThresholdQuantity,
+    frequencyType: m.taskDefinition.frequencyType,
+    interval: m.taskDefinition.interval ?? 1,
+    daysOfWeek: m.taskDefinition.daysOfWeek,
+    timesOfDay: m.taskDefinition.timesOfDay,
+  }));
+  const reminders: Reminder[] = [];
+  const notLow: string[] = [];
+  // A private medicine's running low goes to its person and the admins only.
+  for (const [owner, group] of groupByPrivacy(rows)) {
+    const planned = planMedLow(group, audienceFor(grownUps, owner));
+    reminders.push(...planned.reminders);
+    notLow.push(...planned.notLow);
+  }
   // Restocked (or stopped): forget it, so the next time it runs low reminds again.
   if (notLow.length) await prisma.reminderSent.deleteMany({ where: { key: { in: notLow.map((id) => `med:${id}`) }, person: { householdId } } });
   return reminders;

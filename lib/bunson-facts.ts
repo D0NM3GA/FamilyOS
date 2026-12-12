@@ -7,6 +7,7 @@ import { addDays } from "@/lib/tasks/schedule";
 import { personalChoreFact, type ChoreProgress } from "@/lib/bunson-moments";
 import { captureError } from "@/lib/observability";
 import { overdueSince } from "@/lib/tasks/skip";
+import { visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 import { isAppOn } from "@/lib/apps";
 
 // Tighter than Home's 30-day "Upcoming dates" card — a bubble line is only worth surfacing
@@ -43,10 +44,10 @@ async function staleContactFact(householdId: string, excludeId: string, viewerIs
  * the right shape for an actual board but wasteful to run a second time, on every single
  * page load, just to know a number.
  */
-async function overdueTaskCount(householdId: string, domain: "CHORE" | "MED", onlyFor?: string): Promise<number> {
+async function overdueTaskCount(householdId: string, domain: "CHORE" | "MED", onlyFor?: string, seenBy?: MedViewer): Promise<number> {
   return prisma.taskInstance.count({
     where: {
-      definition: { householdId, domain },
+      definition: { householdId, domain, ...(seenBy ? visibleMeds(seenBy) : {}) },
       ...(onlyFor ? { assignedToId: onlyFor } : {}),
       status: "PENDING",
       // The same window the boards show as overdue.
@@ -95,7 +96,7 @@ export async function viewerChoreProgress(viewerId: string): Promise<ChoreProgre
  */
 export async function getBunsonFacts(
   householdId: string,
-  viewer: { id: string; firstName: string; role?: string | null },
+  viewer: { id: string; firstName: string; role?: MedViewer["role"] },
   /** Phase 36: the family's turned-off apps. He doesn't bring them up (or look them up). */
   disabledApps: readonly string[],
 ): Promise<string[]> {
@@ -109,7 +110,7 @@ export async function getBunsonFacts(
       upcomingImportantDates(householdId, UPCOMING_DATE_WINDOW_DAYS),
       staleContactFact(householdId, viewerId, !kid),
       on("chores") ? overdueTaskCount(householdId, "CHORE") : 0,
-      on("meds") ? overdueTaskCount(householdId, "MED", kid ? viewerId : undefined) : 0,
+      on("meds") ? overdueTaskCount(householdId, "MED", kid ? viewerId : undefined, { id: viewerId, role: viewer.role ?? null }) : 0,
       on("cars") ? getVehiclesWithStatus(householdId) : [],
       on("school") && !kid
         ? prisma.schoolTask.count({

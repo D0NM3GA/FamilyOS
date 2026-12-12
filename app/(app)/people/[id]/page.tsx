@@ -98,7 +98,7 @@ export default async function PersonRecordPage({
           .map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName })),
       ),
       choresHere ? getBoardInstances(profile.householdId, { personId: person.id, domain: "CHORE", horizonDays: 7 }) : null,
-      medsHere ? getBoardInstances(profile.householdId, { personId: person.id, domain: "MED", horizonDays: 7 }) : null,
+      medsHere ? getBoardInstances(profile.householdId, { personId: person.id, domain: "MED", horizonDays: 7, seenBy: profile }) : null,
       choresHere ? getPointsTally(profile.householdId, { domain: "CHORE" }) : null,
       medsHere ? getPointsTally(profile.householdId, { domain: "MED" }) : null,
       // A wallet and a school tab are the person's own and the grown-ups' (the Store shows
@@ -108,7 +108,7 @@ export default async function PersonRecordPage({
 
   const chorePoints = choreTally?.find((t) => t.person.id === person.id)?.points ?? 0;
   // Phase 63c: what this person is to the family elsewhere (a doctor, a pharmacy, a teacher), for grown-ups.
-  const connections = viewerIsAdult ? await personConnections(person.id, profile.householdId, { meds: on("meds"), school: on("school") }) : null;
+  const connections = viewerIsAdult ? await personConnections(person.id, profile.householdId, { meds: on("meds"), school: on("school") }, profile) : null;
 
   // Phase 59.4b: everything open for this person, each with its pill and its side panel. Homework
   // only for whoever can see it (grades are personal); forms they're handling, for grown-ups.

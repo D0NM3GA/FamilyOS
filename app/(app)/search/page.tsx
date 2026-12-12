@@ -26,6 +26,7 @@ export default async function SearchPage({
         searchHousehold(profile.householdId, query, {
           viewerIsAdult: isAdult(profile),
           viewerId: profile.id,
+          viewerRole: profile.role,
           disabledApps: appsOffFor(isAdult(profile), await getDisabledApps(profile.householdId)),
         }),
         searchMoney(profile, query),

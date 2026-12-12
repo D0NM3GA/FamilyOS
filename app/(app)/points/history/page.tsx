@@ -45,7 +45,7 @@ export default async function StickerHistoryPage({ searchParams }: { searchParam
   const firstName = who?.firstName ?? profile.firstName;
   const mine = personId === profile.id;
 
-  const [balance, rows] = await Promise.all([getPointsBalance(personId), getStickerHistory(personId, words)]);
+  const [balance, rows] = await Promise.all([getPointsBalance(personId), getStickerHistory(personId, profile, words)]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
