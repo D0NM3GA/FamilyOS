@@ -13,6 +13,7 @@ import { SYSTEM_PREFIX, type Reminder } from "./plan";
 import { loadSchoolEvents } from "@/lib/calendar/sources";
 import { getTodaysDinner } from "@/lib/groceries/meals";
 import { processZone } from "@/lib/household-zone";
+import { canSeeMedicine } from "@/lib/tasks/med-visibility";
 
 /**
  * Phase 62c: the morning summary, opt-in per grown-up by email and/or Teams (the owner's call),
@@ -80,7 +81,7 @@ export async function sendDigests(householdId: string, grownUpIds: string[], pla
       quietStart: true,
       quietEnd: true,
       off: true,
-      person: { select: { id: true, firstName: true, email: true, authUser: { select: { email: true, accounts: MICROSOFT_ACCOUNTS } } } },
+      person: { select: { id: true, firstName: true, role: true, email: true, authUser: { select: { email: true, accounts: MICROSOFT_ACCOUNTS } } } },
     },
   });
   const due = wanting.filter((p) => digestDue(p, today, now));
@@ -94,9 +95,9 @@ export async function sendDigests(householdId: string, grownUpIds: string[], pla
   const todays = (domain: "CHORE" | "MED") =>
     prisma.taskInstance.findMany({
       where: { status: "PENDING", dueDate: { gte: start, lt: end }, definition: { householdId, domain, active: true } },
-      select: { assignedToId: true },
+      select: { assignedToId: true, definition: { select: { medication: { select: { private: true } }, assignees: { select: { id: true } } } } },
     });
-  const [chores, doses] = await Promise.all([choresOn ? todays("CHORE") : [], medsOn ? todays("MED") : []]);
+  const [chores, allDoses] = await Promise.all([choresOn ? todays("CHORE") : [], medsOn ? todays("MED") : []]);
   const extra = await morningExtras(householdId, now);
   const titles = (kind: Reminder["kind"]) => [...new Set(planned.filter((r) => r.kind === kind).map((r) => r.title))];
 
@@ -110,6 +111,8 @@ export async function sendDigests(householdId: string, grownUpIds: string[], pla
       data: { digestLastOn: today },
     });
     if (count === 0) continue;
+    // Not even a count of someone else's private medicine's doses.
+    const doses = allDoses.filter((d) => canSeeMedicine(p.person, d.definition));
     const lines = digestLines({
       choresMine: chores.filter((c) => c.assignedToId === p.personId).length,
       choresAll: chores.length,

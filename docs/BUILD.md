@@ -2750,3 +2750,39 @@ From the private money and medicine review (2026-12):
   filter. The first order-mail migration still holds the old value's name; migrations can't be
   edited once applied.
 - Left as is on purpose (owner's call): restore keeps putting jars back as they were in the backup.
+
+### After Phase 70: private medicines
+
+Every grown-up used to see, edit and export every other grown-up's medicines. The owner asked for
+an optional "only me and the admins" switch per medicine, off by default. Choices made here:
+
+- **One flag, on the medicine row** (`Medication.private`, default off), and **one rule in one
+  place**: `lib/tasks/med-visibility.ts` gives a Prisma `where` fragment (`visibleMeds`), a check
+  for a loaded row (`canSeeMedicine`) and the reminder audience (`audienceFor`). It lives in the
+  tasks kernel, not `lib/meds`, because the boards, search, the calendar, groceries and the
+  sticker history read medicines too and lint keeps them out of Meds. Kids keep their own rule
+  (only their own medicines) on top.
+- **Who sees it:** its person and the household's admins (role ADMIN), everywhere: the boards
+  (`getBoardInstances` throws for a medicine board without `seenBy`), as-needed rows, Manage, the
+  edit form, history and its printout, the print list, search, Home's Today and Activity, the
+  calendar, a doctor's "Connected to", the mascot's overdue count, the morning summary's dose count,
+  the spreadsheets, and the grocery list's medicine name.
+- **The Outlook copy leaves it out entirely** (`seenBy: "shared"`), since others can see that
+  calendar; the next sync takes off any it already had.
+- **Anyone else gets "not found"**: every Meds action (edit, stop, restock, take, undo, skip,
+  mark older missed) filters by the same rule, so a stale page or a crafted request does nothing.
+- **Reminders** about it (missed dose, dose due, running low) are planned for its person and the
+  admins only. Notifications already sent before it was made private stay where they went.
+- **Only an adult's own medicine can be private**, set by that adult or an admin, checked on the
+  server too. A kid's can't (the grown-ups must see it). Moving a private medicine to someone
+  else is refused unless the mover is an admin or that person.
+- **Finishing a grocery trip** doesn't ask someone else to count a private medicine's pickup:
+  its person adds the stock on Manage.
+- **Stickers** from a private medicine read "Medicine" in the sticker history to anyone else,
+  kept so the history still adds up to the balance. The Meds board's per-person sticker totals
+  still count them: a total names nothing.
+- **Backups** carry the flag (format v19; older files restore with it off). The whole-household
+  backup is the admins', so it holds every medicine.
+- `lib/meds/private-guard.test.ts` fails when a file that reads medicines doesn't use the helper
+  (or pass `seenBy`), with a short exempt list saying why; `lib/meds/private.db.test.ts` walks
+  Grandma's private medicine through every surface as Mom, Grandma and Dad.

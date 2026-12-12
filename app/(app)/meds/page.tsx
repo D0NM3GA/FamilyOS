@@ -46,13 +46,13 @@ export default async function MedsPage({
   await ensureInstancesGenerated(profile.householdId, horizon, "MED");
 
   const [{ overdue, dueToday, upcoming, olderMissed }, tally, members, asNeeded] = await Promise.all([
-    getBoardInstances(profile.householdId, { personId: personFilter, domain: "MED" }),
+    getBoardInstances(profile.householdId, { personId: personFilter, domain: "MED", seenBy: profile }),
     getPointsTally(profile.householdId, { domain: "MED" }),
     getHouseholdMembers(profile.householdId),
-    getAsNeeded(profile.householdId, { personId: personFilter }),
+    getAsNeeded(profile.householdId, { personId: personFilter, seenBy: profile }),
   ]);
   // Phase 62c: grown-ups see about how long each medicine's stock lasts (Manage shows the count).
-  const daysLeft = viewerIsAdult ? await medicationDaysLeft(profile.householdId) : new Map<string, string | null>();
+  const daysLeft = viewerIsAdult ? await medicationDaysLeft(profile.householdId, profile) : new Map<string, string | null>();
   // Phase 68a: a course says its last day.
   const lastDay = (d: { endDate?: Date | null; frequencyType?: string }) =>
     d.endDate && d.frequencyType !== "AS_NEEDED" ? `Last day ${courseDay(d.endDate)}` : null;

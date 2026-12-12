@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { canSeeMedicine, type MedViewer } from "@/lib/tasks/med-visibility";
 
 /**
  * Phase 63a: finishing a trip asks how many were picked up of a list item that a medicine or a
@@ -9,19 +10,23 @@ import { prisma } from "@/lib/prisma";
 
 export type RestockQuestion = { itemId: string; name: string; onHand: number; unit: string | null };
 
-/** What to ask about: done items on the active list with a source whose stock is counted. */
-export async function restockQuestions(listId: string, householdId: string): Promise<RestockQuestion[]> {
+/**
+ * What to ask about: done items on the active list with a source whose stock is counted. Not a
+ * medicine private to someone other than `viewer`: its count is theirs (they add it on Manage).
+ */
+export async function restockQuestions(listId: string, householdId: string, viewer: MedViewer): Promise<RestockQuestion[]> {
   const rows = await prisma.shoppingListItem.findMany({
     where: { listId, done: true, OR: [{ medicationId: { not: null } }, { vehicleSupplyId: { not: null } }] },
     select: {
       id: true,
       product: { select: { name: true } },
-      medication: { select: { quantityOnHand: true, taskDefinition: { select: { householdId: true } } } },
+      medication: { select: { quantityOnHand: true, private: true, taskDefinition: { select: { householdId: true, assignees: { select: { id: true } } } } } },
       vehicleSupply: { select: { quantityOnHand: true, unit: true, householdId: true, active: true } },
     },
     orderBy: { createdAt: "asc" },
   });
   return rows.flatMap((r): RestockQuestion[] => {
+    if (r.medication && !canSeeMedicine(viewer, { medication: r.medication, assignees: r.medication.taskDefinition.assignees })) return [];
     if (r.medication && r.medication.taskDefinition.householdId === householdId && r.medication.quantityOnHand != null) {
       return [{ itemId: r.id, name: r.product.name, onHand: r.medication.quantityOnHand, unit: null }];
     }

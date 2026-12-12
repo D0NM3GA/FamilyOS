@@ -74,7 +74,7 @@ function fixture(): Backup {
       { id: "ro1", rewardId: "rw1", personId: "Kid", placedById: "Kid", title: "Ice cream", emoji: "🍦", cost: 3, status: "DELIVERED",
         note: null, decidedAt: T2, decidedById: "Mom", closedAt: T2, closedById: "Mom", createdAt: T2 },
     ],
-    medications: [{ id: "m1", taskDefinitionId: "def2", quantityOnHand: 28.5, doseAmount: 1.5, refillThresholdQuantity: 5, minGapHours: 4, maxPerDay: 3, prescriberId: "Doc", pharmacyId: "Pharm" }],
+    medications: [{ id: "m1", taskDefinitionId: "def2", quantityOnHand: 28.5, doseAmount: 1.5, refillThresholdQuantity: 5, minGapHours: 4, maxPerDay: 3, prescriberId: "Doc", pharmacyId: "Pharm", private: true }],
     vehicles: [{ id: "v1", name: "Van", make: "Honda", model: "Odyssey", year: 2019, vin: "1EXAMPLE0PARKER17", currentMileage: 50000, mileageUpdatedAt: T2, active: true, createdAt: T }],
     maintenanceItems: [{ id: "mi1", vehicleId: "v1", title: "Registration", notes: null, intervalMiles: null, intervalMonths: 12, lastDoneMileage: 48000, lastDoneAt: T, kind: "PAPERWORK", nextDueAt: T, active: true, createdAt: T }],
     serviceLogs: [{ id: "sl1", itemId: "mi1", doneAt: T, mileage: 48000, title: "Renewed early", dueAtBefore: T, notes: "Parker Auto", costCents: 5999, loggedById: "Mom", createdAt: T }],

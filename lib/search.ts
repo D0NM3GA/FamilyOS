@@ -7,6 +7,7 @@ import { searchProductsLocal } from "@/lib/groceries/queries";
 import { formatMonthDay, toISODate, formatEventWhen } from "@/lib/format";
 import { isAppOn } from "@/lib/apps";
 import { getRewardWords } from "@/lib/household-settings";
+import { visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 
 export type SearchResultItem = { id: string; label: string; sublabel?: string; href: string };
 export type SearchGroup = { title: string; items: SearchResultItem[] };
@@ -29,7 +30,8 @@ export async function searchHousehold(
   householdId: string,
   query: string,
   /** Phase 36: `disabledApps` (the family's turned-off apps) aren't searched at all. */
-  opts: { viewerIsAdult: boolean; disabledApps: readonly string[]; viewerId?: string; now?: Date },
+  /** `viewerRole`: an admin finds every medicine; anyone else not one private to someone else. */
+  opts: { viewerIsAdult: boolean; disabledApps: readonly string[]; viewerId?: string; viewerRole?: MedViewer["role"]; now?: Date },
 ): Promise<SearchGroup[]> {
   const term = query.trim();
   if (!term) return [];
@@ -58,6 +60,7 @@ export async function searchHousehold(
             title: { contains: term, mode: "insensitive" },
             // Phase 66a: a kid finds only their own medicines (none without an id to go by).
             ...(opts.viewerIsAdult ? {} : { assignees: { some: { id: opts.viewerId ?? "" } } }),
+            ...visibleMeds({ id: opts.viewerId ?? "", role: opts.viewerRole ?? null }),
           },
           take: RESULTS_PER_GROUP,
           orderBy: { title: "asc" },

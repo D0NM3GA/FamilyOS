@@ -21,6 +21,7 @@ import { captureError } from "@/lib/observability";
 import { markOlderMissed as markOlderTasksMissed, skipInstance as skipTask, unskipInstance as unskipTask } from "@/lib/tasks/skip";
 import { changeKey, rescheduleToday } from "@/lib/meds/reschedule";
 import { formatTimeOfDay } from "@/lib/format";
+import { canSeeMedicine, privacyRefusal, visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 
 /**
  * `confirmToday`: the times changed after today's dose was taken, so the form asks whether it's
@@ -65,6 +66,7 @@ function parseMedForm(formData: FormData) {
     endDays: numOrUndefined("endDays"),
     endDate: idOrUndefined("endDate"),
   };
+  const wantsPrivate = formData.get("private") === "on";
 
   const parsed = medFormSchema.safeParse(raw);
   if (!parsed.success) {
@@ -105,8 +107,19 @@ function parseMedForm(formData: FormData) {
       maxPerDay: asNeeded ? (maxPerDay ?? null) : null,
       prescriberId: prescriberId ?? null,
       pharmacyId: pharmacyId ?? null,
+      private: wantsPrivate,
     },
   } as const;
+}
+
+/**
+ * After Phase 70: "only me and the admins" only for a grown-up's own medicine, set by them or an
+ * admin. Checked here as well as in the form, which only offers it then.
+ */
+async function privateRefusal(editor: MedViewer, wantsPrivate: boolean, personId: string, householdId: string) {
+  if (!wantsPrivate) return null;
+  const person = await prisma.person.findFirst({ where: { id: personId, householdId }, select: { id: true, role: true } });
+  return privacyRefusal({ wantsPrivate, editor, person });
 }
 
 /**
@@ -136,6 +149,8 @@ export async function createTaskDefinition(
   if ("error" in result) return { error: result.error };
 
   if (!(await allHouseholdMembers(result.assigneeIds, profile.householdId))) return { error: "Pick people from the household." };
+  const refused = await privateRefusal(profile, result.medFields.private, result.assigneeIds[0], profile.householdId);
+  if (refused) return { error: refused };
   await Promise.all([
     assertPersonInHousehold(result.medFields.prescriberId, profile.householdId),
     assertPersonInHousehold(result.medFields.pharmacyId, profile.householdId),
@@ -167,12 +182,15 @@ export async function updateTaskDefinition(
   const result = parseMedForm(formData);
   if ("error" in result) return { error: result.error };
 
+  // Someone else's private medicine is "not found", as everywhere.
   const existing = await prisma.taskDefinition.findFirst({
-    where: { id: definitionId, householdId: profile.householdId, domain: "MED" },
+    where: { id: definitionId, householdId: profile.householdId, domain: "MED", ...visibleMeds(profile) },
   });
   if (!existing) return { error: "Medication not found." };
 
   if (!(await allHouseholdMembers(result.assigneeIds, profile.householdId))) return { error: "Pick people from the household." };
+  const refused = await privateRefusal(profile, result.medFields.private, result.assigneeIds[0], profile.householdId);
+  if (refused) return { error: refused };
   await Promise.all([
     assertPersonInHousehold(result.medFields.prescriberId, profile.householdId),
     assertPersonInHousehold(result.medFields.pharmacyId, profile.householdId),
@@ -245,12 +263,12 @@ export async function setDefinitionActive(definitionId: string, active: boolean)
   await assertAppOn(profile.householdId, "meds");
 
   const updated = await prisma.taskDefinition.updateMany({
-    where: { id: definitionId, householdId: profile.householdId, domain: "MED" },
+    where: { id: definitionId, householdId: profile.householdId, domain: "MED", ...visibleMeds(profile) },
     data: { active },
   });
   // Phase 68a: turning a finished course back on means it goes on: its past end day goes too, or
   // the next tick would switch it off again. A course whose end is still ahead keeps it.
-  if (active) {
+  if (updated.count > 0 && active) {
     await prisma.taskDefinition.updateMany({
       where: { id: definitionId, householdId: profile.householdId, domain: "MED", endDate: { lt: atMidnight(new Date()) } },
       data: { endDate: null },
@@ -290,7 +308,7 @@ export async function addStock(definitionId: string, formData: FormData) {
   if (!Number.isFinite(amount) || amount <= 0) return;
 
   const definition = await prisma.taskDefinition.findFirst({
-    where: { id: definitionId, householdId: profile.householdId, domain: "MED" },
+    where: { id: definitionId, householdId: profile.householdId, domain: "MED", ...visibleMeds(profile) },
     select: { medication: { select: { id: true } } },
   });
   if (!definition?.medication) return;
@@ -320,9 +338,9 @@ export async function completeInstance(instanceId: string) {
 
   const instance = await prisma.taskInstance.findUnique({
     where: { id: instanceId },
-    include: { definition: { include: { medication: true } } },
+    include: { definition: { include: { medication: true, assignees: { select: { id: true } } } } },
   });
-  if (!instance || instance.definition.householdId !== profile.householdId || instance.definition.domain !== "MED") {
+  if (!instance || instance.definition.householdId !== profile.householdId || instance.definition.domain !== "MED" || !canSeeMedicine(profile, instance.definition)) {
     throw new Error("Medication dose not found");
   }
   // Phase 65a: an as-needed dose is taken and undone by its own actions (undo deletes it).
@@ -455,7 +473,7 @@ export async function takeAsNeeded(definitionId: string): Promise<DoseState> {
   await assertAppOn(profile.householdId, "meds");
   if (typeof definitionId !== "string" || definitionId.length > 64) return { error: "That medicine isn't here anymore." };
   const definition = await prisma.taskDefinition.findFirst({
-    where: { id: definitionId, householdId: profile.householdId, domain: "MED", frequencyType: "AS_NEEDED", active: true },
+    where: { id: definitionId, householdId: profile.householdId, domain: "MED", frequencyType: "AS_NEEDED", active: true, ...visibleMeds(profile) },
     include: { medication: true, assignees: { select: { id: true } } },
   });
   if (!definition) return { error: "That medicine isn't here anymore." };
@@ -511,8 +529,8 @@ export async function takeAsNeeded(definitionId: string): Promise<DoseState> {
 export async function undoAsNeeded(instanceId: string) {
   const profile = await requireAdult();
   await assertAppOn(profile.householdId, "meds");
-  const instance = await prisma.taskInstance.findUnique({ where: { id: instanceId }, include: { definition: { include: { medication: true } } } });
-  if (!instance || instance.definition.householdId !== profile.householdId || instance.definition.domain !== "MED" || instance.definition.frequencyType !== "AS_NEEDED") {
+  const instance = await prisma.taskInstance.findUnique({ where: { id: instanceId }, include: { definition: { include: { medication: true, assignees: { select: { id: true } } } } } });
+  if (!instance || instance.definition.householdId !== profile.householdId || instance.definition.domain !== "MED" || instance.definition.frequencyType !== "AS_NEEDED" || !canSeeMedicine(profile, instance.definition)) {
     throw new Error("Medication dose not found");
   }
   const medication = instance.definition.medication;
@@ -539,9 +557,9 @@ export async function uncompleteInstance(instanceId: string) {
 
   const instance = await prisma.taskInstance.findUnique({
     where: { id: instanceId },
-    include: { definition: { include: { medication: true } } },
+    include: { definition: { include: { medication: true, assignees: { select: { id: true } } } } },
   });
-  if (!instance || instance.definition.householdId !== profile.householdId || instance.definition.domain !== "MED") {
+  if (!instance || instance.definition.householdId !== profile.householdId || instance.definition.domain !== "MED" || !canSeeMedicine(profile, instance.definition)) {
     throw new Error("Medication dose not found");
   }
   if (instance.definition.frequencyType === "AS_NEEDED") throw new Error("Use the as-needed actions");
@@ -604,13 +622,13 @@ export async function searchMedicationNames(query: string): Promise<string[]> {
 export async function skipInstance(instanceId: string) {
   const profile = await requireAdult();
   await assertAppOn(profile.householdId, "meds");
-  if (await skipTask({ householdId: profile.householdId, domain: "MED", instanceId, byId: profile.id })) revalidateBoard();
+  if (await skipTask({ householdId: profile.householdId, domain: "MED", instanceId, byId: profile.id, visible: visibleMeds(profile) })) revalidateBoard();
 }
 
 export async function unskipInstance(instanceId: string) {
   const profile = await requireAdult();
   await assertAppOn(profile.householdId, "meds");
-  if (await unskipTask({ householdId: profile.householdId, domain: "MED", instanceId })) revalidateBoard();
+  if (await unskipTask({ householdId: profile.householdId, domain: "MED", instanceId, visible: visibleMeds(profile) })) revalidateBoard();
 }
 
 /**
@@ -624,7 +642,7 @@ export async function markOlderMissed(personId: string | null) {
   // A malformed id does nothing, rather than falling back to everyone.
   if (personId !== null && (typeof personId !== "string" || personId.length === 0 || personId.length > 64)) return;
   const who = personId;
-  if (await markOlderTasksMissed({ householdId: profile.householdId, domain: "MED", byId: profile.id, personId: who })) revalidateBoard();
+  if (await markOlderTasksMissed({ householdId: profile.householdId, domain: "MED", byId: profile.id, personId: who, visible: visibleMeds(profile) })) revalidateBoard();
 }
 
 function revalidateBoard() {

@@ -36,7 +36,7 @@ describe.skipIf(!RUN)("sticker bonus and take-back (database)", () => {
       ["STICKERS_ADJUSTED", "🌟 +10 stickers from Mom: Helped Grandma"],
       ["STICKERS_ADJUSTED", "Mom took back 3 stickers: Fibbed"],
     ]);
-    expect((await getStickerHistory(ids.kid)).map((r) => [r.kind, r.delta, r.label])).toEqual([
+    expect((await getStickerHistory(ids.kid, { id: ids.kid, role: "KID" })).map((r) => [r.kind, r.delta, r.label])).toEqual([
       ["taken", -3, "Fibbed"],
       ["bonus", 10, "Helped Grandma"],
     ]);

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isAdult, type RoleBearing } from "@/lib/roles";
 import { addDays, atMidnight } from "@/lib/tasks/schedule";
 import { formatTimeOfDay } from "@/lib/format";
+import { visibleMeds } from "@/lib/tasks/med-visibility";
 
 /**
  * Phase 65a: one medicine's doses over the last 90 days, newest first, grouped by day, for its
@@ -29,7 +30,7 @@ export async function doseHistory(
 ) {
   if (typeof definitionId !== "string" || definitionId.length > 64) return null;
   const definition = await prisma.taskDefinition.findFirst({
-    where: { id: definitionId, householdId: viewer.householdId, domain: "MED" },
+    where: { id: definitionId, householdId: viewer.householdId, domain: "MED", ...visibleMeds(viewer) },
     select: {
       id: true,
       title: true,

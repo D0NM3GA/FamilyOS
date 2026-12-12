@@ -257,6 +257,7 @@ export async function readBackup(tx: Tx, householdId: string, now: Date, hooks: 
         maxPerDay: true,
         prescriberId: true,
         pharmacyId: true,
+        private: true,
       },
     }),
     tx.vehicleMaintenanceItem.findMany({

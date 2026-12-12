@@ -12,6 +12,7 @@ import { describeRecurrence, formatHHmm } from "@/lib/tasks/format";
 import { courseDay } from "@/lib/meds/form";
 import { setDefinitionActive, addStock } from "../actions";
 import { requireAppOn } from "@/lib/app-guard";
+import { visibleMeds } from "@/lib/tasks/med-visibility";
 import { SubmitButton } from "@/components/submit";
 
 type ManagedDef = {
@@ -49,7 +50,7 @@ export default async function ManageMedsPage() {
   }
 
   const definitions = await prisma.taskDefinition.findMany({
-    where: { householdId: profile.householdId, domain: "MED" },
+    where: { householdId: profile.householdId, domain: "MED", ...visibleMeds(profile) },
     include: { assignees: { omit: { photo: true } }, medication: true },
     orderBy: [{ active: "desc" }, { title: "asc" }],
   });

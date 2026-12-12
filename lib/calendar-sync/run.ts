@@ -108,7 +108,8 @@ export async function gatherSources(householdId: string, options: SyncOptions, n
   const [dates, vehicles, tasks, school] = await Promise.all([
     options.includeDates ? loadImportantDates(householdId) : [],
     options.includeVehicles ? loadVehicleDueDates(householdId) : [],
-    loadTaskInstances(householdId, { domains, from: today, until: horizon, pendingOnly: true, activeOnly: true }),
+    // Others can see the Outlook calendar, so a private medicine never goes there.
+    loadTaskInstances(householdId, { domains, from: today, until: horizon, pendingOnly: true, activeOnly: true, seenBy: "shared" }),
     options.includeSchoolTasks || options.includeAssignments ? getSchoolCalendarItems(householdId, today) : { tasks: [], assignments: [] },
   ]);
 

@@ -140,6 +140,12 @@ describe("backupSchema", () => {
     });
     expect(Object.fromEntries(newer.productGroups.map((g) => [g.id, g.starterKey]))).toEqual({ g1: null, g2: "dairy", g3: null });
   });
+
+  test("v19: a medicine from an older file isn't private; a newer one keeps its flag", () => {
+    const med = { id: "m1", taskDefinitionId: "d1", quantityOnHand: null, doseAmount: null, refillThresholdQuantity: null, prescriberId: null, pharmacyId: null };
+    expect(backupSchema.parse({ ...empty, medications: [med] }).medications[0].private).toBe(false);
+    expect(backupSchema.parse({ ...empty, medications: [{ ...med, private: true }] }).medications[0].private).toBe(true);
+  });
 });
 
 test("every version up to this one still reads (a bump mustn't drop the one before)", () => {

@@ -1,5 +1,5 @@
 import { requireActiveProfile } from "@/lib/active-profile";
-import { isAdult } from "@/lib/authz";
+import { isAdmin, isAdult } from "@/lib/authz";
 import { getHouseholdMembers, listPeople } from "@/lib/people";
 import { PageHeader } from "@/components/page-header";
 import { getMedContactsUsed } from "@/lib/meds/contacts-used";
@@ -21,14 +21,14 @@ export default async function NewMedPage() {
 
   const [members, contacts, used] = await Promise.all([
     getHouseholdMembers(profile.householdId).then((people) =>
-      people.map(({ id, firstName, lastName }) => ({ id, firstName, lastName })),
+      people.map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, grownUp: isAdult(p) })),
     ),
     // Narrowed before crossing into the "use client" form — listPeople's full rows carry
     // email/phone/notes that a prescriber/pharmacy picker has no reason to serialize down.
     listPeople(profile.householdId, { filter: "contact" }).then((people) =>
       people.map(({ id, firstName, lastName }) => ({ id, firstName, lastName })),
     ),
-    getMedContactsUsed(profile.householdId),
+    getMedContactsUsed(profile.householdId, profile),
   ]);
 
   return (
@@ -38,6 +38,7 @@ export default async function NewMedPage() {
         <TaskDefinitionForm
           action={createTaskDefinition}
           members={members}
+          viewer={{ id: profile.id, admin: isAdmin(profile) }}
           contacts={contacts}
           usedPrescriberIds={used.prescriberIds}
           usedPharmacyIds={used.pharmacyIds}

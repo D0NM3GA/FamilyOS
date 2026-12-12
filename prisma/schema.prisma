@@ -959,6 +959,10 @@ model Medication {
   pharmacyId   String?
   pharmacy     Person? @relation("MedicationPharmacy", fields: [pharmacyId], references: [id], onDelete: SetNull)
 
+  /// After Phase 70: "only me and the admins". Seen only by its own person (an adult; a kid's
+  /// can't be private) and the household's admins, everywhere (lib/tasks/med-visibility.ts).
+  private Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
