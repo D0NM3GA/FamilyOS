@@ -172,3 +172,19 @@ describe("the workflows", () => {
   });
 });
 
+describe("production containers (after Phase 70)", () => {
+  test("every service has memory, CPU and process limits", () => {
+    const compose = read("docker-compose.prod.yml");
+    const services = compose.slice(compose.indexOf("\nservices:\n"), compose.indexOf("\nnetworks:\n"));
+    const blocks = services.split(/\n(?= {2}[a-z][\w-]*:\n)/).slice(1);
+    const names = blocks.map((b) => b.match(/^ {2}([a-z][\w-]*):/)?.[1]);
+    expect(names).toEqual(expect.arrayContaining(["db", "migrate", "app", "tunnel"]));
+    for (const block of blocks) {
+      const name = block.match(/^ {2}([a-z][\w-]*):/)?.[1];
+      expect(block, name).toMatch(/^ {4}mem_limit: \d+[mg]$/m);
+      expect(block, name).toMatch(/^ {4}cpus: "?\d+(\.\d+)?"?$/m);
+      expect(block, name).toMatch(/^ {4}pids_limit: \d+$/m);
+    }
+  });
+
+});
