@@ -2606,3 +2606,22 @@ published image's base. All closed, each version at least 7 days old:
 - Dependabot (owner's call: routine updates merge themselves when green). README
   "Dependencies" says what merges itself and what waits.
 
+### After Phase 70: a record of every change
+
+The owner's call after the 2026-12 review: every change anywhere has a record, with what it was
+before and after. Built in the database rather than the app, so nothing can skip it: a trigger
+on every table but twelve housekeeping ones writes `change_record` in the same transaction (README
+"The change record"). Who made it rides on each statement as a SQL comment from Prisma's SQL
+commenter. The app's login can only read it. Choices made here:
+
+- A web request's "who" is kept on Next's own request store (read synchronously, as
+  `next/headers` does), because the profile is learned partway through the request and an
+  `AsyncLocalStorage.enterWith` there wouldn't reach code that awaited earlier. Jobs use
+  `recordAs`, which awaits inside, since a Prisma query only runs when awaited.
+- Updates record only the changed fields; `updatedAt` alone isn't a change. Secrets show as
+  "(hidden)".
+- Not recorded: sessions, sign-in challenges, rate limits, heartbeats, "already sent" markers and
+  copies of outside calendars (`lib/audit/tables.ts` says why for each).
+- Kept for good, no page yet. A view needs the same rules as the data it shows (money only to
+  a jar's members), so it comes with each app's own history: medicine first.
+

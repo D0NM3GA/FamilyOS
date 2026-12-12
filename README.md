@@ -1422,6 +1422,32 @@ same-origin referrer, camera only for this site; HSTS once it runs in production
 Content Security Policy for scripts and styles isn't set yet: it needs nonces for Next's
 inline scripts.
 
+### The change record (2026-12)
+
+Every change anywhere has a record (owner's call). A trigger on every table writes a row to
+`change_record` in the same transaction as the change: the table and row, insert/update/delete,
+the fields that changed with their old and new values, the household, and who made it. Nothing
+saves without one, including bulk updates and cascading deletes.
+
+- **Who** comes from a trailing SQL comment on every statement (`/*actor='…',user='…',via='…'*/`),
+  added by Prisma's SQL commenter (`lib/prisma.ts`, `lib/audit/context.ts`): the active profile
+  and the sign-in behind it, kept per request once `getActiveProfile` knows them, or a background
+  job's name (`via='job.reminders'`). The trigger reads only the comment at the very end of the
+  statement, and only id-like values.
+- **Secrets never land in it.** Each table's secret columns (`lib/audit/tables.ts`
+  `HIDDEN_COLUMNS`) show as `"(hidden)"`, so a changed PIN or token is recorded as changed, never
+  its value.
+- **The app can't rewrite it.** The trigger function is `SECURITY DEFINER` (it writes as the
+  owner), and the app's login has SELECT only on `change_record` (`scripts/app-role.mjs`), so it
+  can't add, change, delete or empty it, or switch the trigger off.
+  `lib/app-role.db.test.ts` checks each refusal.
+- **New tables:** call `SELECT attach_change_record('"the_table"', ARRAY['secretColumn']);` in the
+  migration, or add the table to `UNRECORDED_TABLES` with the reason.
+  `lib/audit/change-record.db.test.ts` fails until one of them is done.
+- Kept for good for now, in the nightly dumps but not the household backup. There's no page for
+  it yet (admin guide, section 16, shows how to read it). When production logs go to a log
+  server, this is the table to ship.
+
 ### What stays on a phone (Phase 44.2)
 
 Opening the Groceries pages starts the app's service worker (`public/sw.js`), which keeps one

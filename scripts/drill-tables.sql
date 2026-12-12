@@ -27,3 +27,4 @@ UNION ALL SELECT 'user', count(*) FROM "user"
 UNION ALL SELECT 'passkey', count(*) FROM "passkey"
 UNION ALL SELECT 'account', count(*) FROM "account"
 ORDER BY 1;
+UNION ALL SELECT 'change_record', count(*) FROM "change_record"

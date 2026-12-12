@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/app/generated/prisma/client";
+import { changeTags } from "@/lib/audit/context";
 
 declare global {
   // `ReturnType<typeof createPrismaClient>`, not `PrismaClient` — the generated client's
@@ -17,7 +18,8 @@ function createPrismaClient() {
   // full Person rows — including the PIN's argon2 hash — were reaching "use client"
   // components verbatim (see docs/BUILD.md's security remediation phase for the audit that
   // found this).
-  return new PrismaClient({ adapter, omit: { person: { pinHash: true, photo: true } } });
+  // Every statement carries who sent it, for the change record's trigger (lib/audit/context.ts).
+  return new PrismaClient({ adapter, omit: { person: { pinHash: true, photo: true } }, comments: [changeTags] });
 }
 
 export const prisma = globalThis.__prisma ?? createPrismaClient();

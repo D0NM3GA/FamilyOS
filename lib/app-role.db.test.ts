@@ -31,6 +31,13 @@ describe.skipIf(!RUN || !split)("the app's database login (database)", () => {
       "TRUNCATE rate_limit",
       "ALTER TABLE rate_limit ADD COLUMN probe int",
       `DELETE FROM "_prisma_migrations"`,
+      // The change record: written only by its trigger, never rewritten, emptied or switched off.
+      `INSERT INTO "change_record" ("tableName", "op") VALUES ('person', 'delete')`,
+      `UPDATE "change_record" SET "actorId" = NULL`,
+      `DELETE FROM "change_record"`,
+      `TRUNCATE "change_record"`,
+      `ALTER TABLE "person" DISABLE TRIGGER record_change`,
+      `DROP TRIGGER record_change ON "person"`,
     ]) {
       // insufficient_privilege: refused for rights, not a typo or a dropped connection.
       expect(await refused(sql), sql).toBe("42501");

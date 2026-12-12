@@ -2931,3 +2931,36 @@ model MealPlanDay {
   @@map("meal_plan_day")
 }
 
+
+/// The change record (owner's call, 2026-12: every change anywhere has a record, with what it
+/// was before and after). Written only by the database itself: a trigger on every table but the
+/// housekeeping ones (lib/audit/tables.ts) adds a row in the same transaction as the change, so
+/// nothing saves without one. The app's own login may read it, never write, change or delete it
+/// (scripts/app-role.mjs). No foreign keys: a record outlives the row it describes. Secrets show
+/// as "(hidden)", never their value. Who: the active profile and sign-in the app tagged the
+/// statement with (lib/audit/context.ts), or a background job's name; null when nobody was.
+model ChangeRecord {
+  id          BigInt   @id @default(autoincrement())
+  at          DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  /// Rows changed together (one save) share it.
+  txId        BigInt   @default(dbgenerated("txid_current()"))
+  tableName   String
+  rowId       String?
+  /// insert, update or delete.
+  op          String
+  householdId String?
+  /// The active profile (Person id) the change was made as.
+  actorId     String?
+  /// The sign-in (Better Auth user id) behind it, when not the same person (a kid on a parent's sign-in).
+  userId      String?
+  /// Where it came from: "web", or a background job ("job.reminders").
+  via         String?
+  /// An update: only the fields that changed. An insert has no before; a delete no after.
+  before      Json?
+  after       Json?
+
+  @@index([tableName, rowId, at])
+  @@index([householdId, at])
+  @@index([actorId, at])
+  @@map("change_record")
+}

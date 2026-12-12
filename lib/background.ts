@@ -1,5 +1,6 @@
 import { captureError, describeError, log } from "@/lib/observability";
 import type { JobName } from "@/lib/heartbeat";
+import { recordAs } from "@/lib/audit/context";
 
 /**
  * Phase 27: background jobs, for a long-running server (the home Proxmox container). Started
@@ -137,7 +138,8 @@ export async function runTick(
   for (const job of list) {
     try {
       if (abandoned.has(job.name)) throw new JobStillRunning();
-      const run = Promise.resolve().then(() => job.run());
+      // Its database changes are the job's, in the change record (lib/audit/context.ts).
+      const run = recordAs({ via: `job.${job.name}` }, () => Promise.resolve().then(() => job.run()));
       let detail: string | null | void;
       try {
         detail = await withTimeout(run, timeoutMs);

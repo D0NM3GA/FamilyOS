@@ -737,6 +737,7 @@ purpose, at least 7 days after a release.
 | Sign-in changes | Settings → Sign-in → Recent changes (90 days); older ones: `sign_in.event` lines in the app's log |
 | Backups and restores | Settings → Data & backups → Backup history |
 | Did the jobs and the nightly backup run? | Settings → Data & backups → System |
+| Who changed what, anywhere | The change record: the `change_record` table (below) |
 
 Run the `docker compose` lines from `/opt/familyos`.
 
@@ -756,6 +757,20 @@ The reminder comes from the reminders job itself, so it can't tell you that job 
 nothing is looking, set `HEALTHCHECK_PING_URL` in the settings file to a check-in URL (a
 healthchecks.io check, or your own): the app calls it after each run of the jobs, with `/fail` on
 the end when one failed, so the checker can email you when a ping is missing or failed.
+
+**The change record.** Every change to the family's data is recorded by the database itself, in
+the same save: which record, what it was before and after (only the fields that changed), when,
+and who made it (the profile in use and the sign-in behind it, or the background job). Secrets
+(PINs, sign-in tokens, stored connection keys, phone alert keys, photos) only ever show as
+"(hidden)". The app's own database login can read it but can't add, change or delete a line, so
+a fault in the app can't rewrite history. A few housekeeping tables aren't recorded (sign-in
+sessions, rate limits, job heartbeats, "already sent" markers, and copies of outside calendars).
+It's kept for good for now. There's no page for it yet; look with `psql` as the owner:
+
+```sh
+docker compose -f docker-compose.prod.yml exec db psql -U familyos -d familyos -c \
+  'SELECT at, "tableName", op, "actorId", via, before, after FROM change_record ORDER BY id DESC LIMIT 20'
+```
 
 **Everyone gets "Forbidden".** The app is refusing requests without a valid Cloudflare Access
 token. Its log says why, once a minute per reason:
@@ -821,8 +836,10 @@ alerts on again.
   store with no signal: saved only from a clean, signed-in page, kept a week, and removed when
   anyone signs out on that device. Besides it, a phone keeps only grocery ticks waiting to be
   sent (item ids, nothing else), for a week at most.
-- **Changes are recorded.** Sign-in changes, invites, resets, backups and restores are logged and
-  announced, and break-glass tells every admin.
+- **Changes are recorded.** Every change to the family's data is in the change record, with who
+  made it and what it was before, and the app can't edit it (section 16). Sign-in changes,
+  invites, resets, backups and restores are also logged and announced, and break-glass tells
+  every admin.
 - **Backups are kept, copied off the VM and practiced.** Nightly, 14 days, on the NAS, with a drill
   that proves they restore.
 - **The containers are locked down:** read-only, no extra privileges, not running as root, base
