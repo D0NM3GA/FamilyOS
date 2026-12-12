@@ -324,6 +324,21 @@ anything else is new and needs a look. Phase 67c: the weekly supply-chain workfl
 itself (`npm audit --omit=dev --audit-level=high` fails it) and scans the published image with
 Trivy (high and critical with a fix available), so a new advisory shows up as a failed run.
 
+**Kept up by Dependabot (2026-12).** The weekly scan sat red for a month while nobody was
+looking, so updates no longer wait for someone to remember. Every Monday Dependabot
+(`.github/dependabot.yml`) opens pull requests for npm packages, the Node base image, the
+images production pulls and the workflows' actions, each version at least 7 days old. Patch
+and minor updates come as one "routine" pull request per ecosystem; the Dependabot workflow
+(`.github/workflows/dependabot.yml`) runs `deps:check`, `npm audit signatures` and the
+production audit on it, then turns on auto-merge, so it merges itself once CI is green. A
+major update comes on its own and waits for the owner, and so does any update that changes an
+install-script package (its `allowScripts` entry names the exact version, so the install fails
+until someone reads the new script and approves it). A new Postgres major is never proposed.
+
+The shipped images also apply Debian's security fixes when they're built (the `os` stage in the
+`Dockerfile`) and carry no npm, yarn or corepack, so a fix in Debian or a hole in npm's own
+packages doesn't wait for a new Node image.
+
 **Checked 2026-10-08:** 619 packages, all from registry.npmjs.org with sha512 integrity and
 verified registry signatures (185 with provenance attestations); none of the versions named
 in the 2026 Shai-Hulud / CHAINDROP waves; nothing published in the 7 days before. Known and

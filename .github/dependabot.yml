@@ -1,0 +1,74 @@
+# Keeping up without anyone remembering to (2026-12: the weekly scan sat red for a month).
+# Dependabot opens update pull requests every Monday; CI tests each one, and
+# .github/workflows/dependabot.yml turns on auto-merge for the routine ones. README "Dependencies".
+#
+# Every update waits 7 days after release, like .npmrc's min-release-age, so a poisoned version
+# is usually caught and pulled before it reaches us. Patch and minor updates come grouped, one
+# pull request per ecosystem; a major update comes on its own and waits for the owner.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    versioning-strategy: increase
+    groups:
+      routine:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Update
+
+  # The Node base image (Dockerfile) and the images production pulls (docker-compose.prod.yml).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+    cooldown:
+      default-days: 7
+    groups:
+      routine:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Update
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new Postgres major needs a dump and restore, never a tag change (README "Running in
+      # production").
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+    groups:
+      routine:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Update
+
+  # Actions stay pinned to full commit SHAs (lib/deploy-guard.test.ts); Dependabot moves the SHA
+  # and its version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+    cooldown:
+      default-days: 7
+    groups:
+      routine:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Update

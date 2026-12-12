@@ -1,0 +1,45 @@
+# Auto-merge for Dependabot's routine updates (.github/dependabot.yml), so the app stays patched
+# when nobody is watching. Main's required checks still decide: auto-merge only waits for them.
+#
+# Before turning it on, the same supply-chain checks a person's change gets: exact pins, registry
+# and sha512, reviewed install scripts, every version at least 7 days old (Dependabot's cooldown
+# covers what it picks, not what npm resolves under it), registry signatures, and no high or
+# critical advisory in what ships. A major update (not in the "routine" group) is left for the
+# owner. Runs with the pull request's own code only; no secrets reach it.
+name: Dependabot
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  auto-merge:
+    name: Auto-merge routine updates
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && (contains(github.head_ref, '/routine-') || contains(github.event.pull_request.title, 'the routine group'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/unused
+      NEXT_TELEMETRY_DISABLED: "1"
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm run deps:check
+      - run: npm ci --ignore-scripts
+      - run: npm audit signatures
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Turn on auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --merge "$PR_URL"
