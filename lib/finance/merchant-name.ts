@@ -10,7 +10,7 @@ function tidyWord(word: string): string {
 }
 
 /**
- * A bank's all-capitals description as a person would write it: "PUBLIX #1234" is Publix. For
+ * A bank's all-capitals description as a person would write it: "CORNER MARKET #1234" is Corner Market. For
  * showing only: keys, rules and exports keep what the bank sent. Anything already in mixed case
  * was written by someone and is left alone, and so is anything this would empty.
  */

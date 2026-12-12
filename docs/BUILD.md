@@ -444,7 +444,7 @@ profile email can't make someone a member of another person's jar. Syncs are hel
 ## Phase 29 — Order emails into money jars
 
 The owner's calls: per-person opt-in on their own mailbox (delegated `Mail.Read`), results only
-in a jar they're in, never store mail bodies. Parsers for Amazon, Apple and Publix pickup order
+in a jar they're in, never store mail bodies. Parsers for Amazon, Apple and grocery pickup order
 emails.
 
 - Only allowlisted sender and subject pairs are opened, and the topmost
@@ -453,7 +453,7 @@ emails.
  
 - A linear, size-capped HTML-to-lines reader; synthetic fixtures. Scans run on the person's own
   visit (the Graph token is self-only), bounded, in `after()`.
-- Matching uses retailer, total and a per-retailer date window (Publix totals within 15%).
+- Matching uses retailer, total and a per-retailer date window (grocery pickup totals within 15%).
  
 - Everyone in the jar sees matched orders except where a charge is a surprise, because the two
   parents share one bank and Privacy.com account.
@@ -2664,6 +2664,49 @@ a clear warning of what goes. Choices made here:
 - The setting rides in the sealed money backup. Asks and answers are in the jar's Activity and
   the change record.
 
+### After Phase 70: build, release and recovery hardening
+
+The owner asked for how the app is built, released, deployed and recovered to be hardened before
+go-live. Choices made here:
+
+- **Code scanning with CodeQL** (`.github/workflows/codeql.yml`) on pull requests to `main`, on
+  `main` and weekly, with the `security-extended` queries and no build. It's the one action from
+  outside `actions/*`: `lib/deploy-guard.test.ts` allows exactly `github/codeql-action/init` and
+  `analyze`, SHA-pinned, in that workflow only. It isn't a required check yet: the owner adds it
+  to `main`'s ruleset once it has run.
+- **A scan gate before publishing.** The publish job loads the tested images and scans both with
+  Trivy (its GHCR copy, pinned by digest, 0.77.0) before pushing anything: high or critical with a
+  fix available fails it, and nothing is published. Unfixed ones don't block, as in the weekly
+  scan, since there's nothing to move to. Both images scanned clean when this went in. The
+  weekly scan moved to the same Trivy.
+- **HSTS with `includeSubDomains`.** It only reaches names under the app's own hostname, never a
+  sibling on the same domain, so it pins nothing that isn't the app's. No `preload`: that list is
+  for whole domains, and hard to leave.
+- **Container limits** on every production service (memory, CPU, processes), sized for the
+  2-core, 4 GB VM: the app and the database 1 GB and one core each, migrate 512 MB, the tunnel,
+  Caddy and lego 256 MB. Service-level keys (`mem_limit`, `cpus`, `pids_limit`), which plain
+  `docker compose` applies without swarm. The deploy guard checks each service has all three.
+- **Deploy by digest, after a signature check** (`scripts/deploy.sh`). The registry's digest for
+  each `sha-<commit>` tag, checked with `gh attestation verify --owner --source-ref
+  refs/heads/main`, and the record's commit must be the one asked for. The owner and registry come
+  from the compose file's image name, so a fork works unchanged. Compose takes the digests as
+  `FAMILYOS_APP_DIGEST` and `FAMILYOS_MIGRATE_DIGEST`, appended to the tag only when set, so the
+  CI tests, the drill and a local build still run by tag. A backup runs before the migrations;
+  any failure stops it, and a failure after `.env` changed says where the old pins are.
+- **Off-site copies the server can't remove**: documented rather than built, since it's the
+  bucket's job. An S3-compatible bucket with object lock in compliance mode, a lifecycle rule for
+  the tidying, and a key that can add and read but not delete, with `BACKUP_RCLONE_PRUNE=0`
+  (Phase 67c), which already left the script with no delete calls off site.
+- **Restore drills leave a record**: one JSON line, event `restore_drill.ok`, appended to
+  `restore-drills.log` beside the backups. A file rather than the System card, since the drill
+  runs on a throwaway database and the real one may be the thing being recovered.
+  `scripts/container-test.sh` checks the line is written.
+- **A runbook for losing the server** (`docs/runbooks/server-gone.md`), with the owner's recovery
+  targets (RPO 24 hours, RTO one business day) and key escrow: a sealed copy of the keys a second
+  adult can reach, since losing the keys loses every backup.
+- **Retention** (the owner's call): medicine and money history are kept for good. Written in the
+  README and the runbook.
+
 ### After Phase 70: medicine details stay where they belong
 
 From the 2026-12 review, the owner's calls:
@@ -2681,6 +2724,32 @@ From the 2026-12 review, the owner's calls:
   in memory: the app is one process).
 - Left as they are, on purpose: later doses can still be marked early (an evening dose given at
   dinner), and as-needed doses still earn stickers.
+
+### After Phase 70: money details stay with the jar
+
+From the private money and medicine review (2026-12):
+
+- **A jar's Teams chat holds only the jar's members** (`lib/teams/jar-chat.ts`). The chat list now
+  carries each member's sign-in address, and a chat with anyone who isn't a member (by sign-in or
+  profile email; anyone from another tenant or with no address counts as not) is refused and
+  greyed out with their names. Removing a member turns the chat off with a note in Settings.
+  Graph doesn't tell us when someone joins the chat later, so the guide says to keep it to the
+  jar's members.
+- **Jar spreadsheets need a fresh sign-in** (the activity and the year), like the money copy:
+  `authorizeExport` with `stepUpPath`, and `FreshDownload` on the two pages.
+- **Money alerts on phones are general** (owner's call): `phoneText` in `lib/alerts/dispatch.ts`
+  gives the push body for the `MONEY_*` kinds; the bell, Teams and email keep the full title.
+- **Histories are append-only for the app's login** (`scripts/app-role.mjs`): `jar_event`,
+  `dose_undo` and `backup_event`, like the change record. Deleting a jar still takes its history
+  (a foreign key's cascade runs with the owner's rights; `app-role.db.test.ts` checks it). The
+  job that trimmed jar history after about a year is gone: money history is kept as long as the
+  jar (owner's call: money and medicine history kept indefinitely).
+- **The grocery order reader names no store.** Its sender and name are `GROCERY_ORDER_SENDER` and
+  `GROCERY_ORDER_STORE` in `.env` (unset: not read), the stored value is `GROCERY`, and the
+  fixtures use the made-up Corner Market. The address is checked before it goes into the Graph
+  filter. The first order-mail migration still holds the old value's name; migrations can't be
+  edited once applied.
+- Left as is on purpose (owner's call): restore keeps putting jars back as they were in the backup.
 
 ### After Phase 70: private medicines
 

@@ -26,7 +26,7 @@ describe.skipIf(!RUN)("tripCharges (database)", () => {
     const [fa, ga] = await Promise.all([acct(family.id), acct(theirs.id)]);
     const charge = (jarId: string, accountId: string, purchaseId: string, extra: object = {}) =>
       prisma.finTransaction.create({
-        data: { jarId, accountId, source: "MANUAL", externalId: `x-${purchaseId}-${jarId}`, postedOn: new Date("2026-10-03T00:00:00Z"), amountCents: -5000, description: "PUBLIX", merchantKey: "publix", purchaseId, ...extra },
+        data: { jarId, accountId, source: "MANUAL", externalId: `x-${purchaseId}-${jarId}`, postedOn: new Date("2026-10-03T00:00:00Z"), amountCents: -5000, description: "CORNER MARKET", merchantKey: "corner market", purchaseId, ...extra },
       });
     await charge(family.id, fa.id, t1.id);
     // A surprise Dad marked, hidden from Mom until December.

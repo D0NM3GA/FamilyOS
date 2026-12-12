@@ -1,7 +1,7 @@
 import { createECDH } from "crypto";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { deliverOrderAlerts, pushProblem, sendTest, type Senders } from "./dispatch";
+import { deliverNotifications, deliverOrderAlerts, pushProblem, sendTest, type Senders } from "./dispatch";
 import type { PushOutcome } from "./webpush";
 import { deviceOwner, forgetDevice, registerDevice, removeAdminDevice } from "./devices";
 
@@ -81,6 +81,18 @@ describe.skipIf(!RUN)("phone push delivery (database)", () => {
     expect(await prisma.pushSubscription.findUnique({ where: { id: b.id } })).toBeNull();
     expect((await prisma.pushSubscription.findUniqueOrThrow({ where: { id: a.id } })).lastSuccessAt).not.toBeNull();
     expect((await prisma.alertPrefs.findUniqueOrThrow({ where: { personId: ids.mom } })).lastSentPush).not.toBeNull();
+  });
+
+  test("a money alert's phone text names no shop or bill; the bell keeps the title", async () => {
+    await prisma.pushSubscription.deleteMany({ where: { personId: ids.mom } });
+    await addPhone(9);
+    const n = await prisma.notification.create({
+      data: { householdId: ids.h, recipientId: ids.mom, kind: "MONEY_BILL_DUE", title: "Water bill is due Friday", href: "/finances/j1/bills" },
+    });
+    const senders = fakes({});
+    await deliverNotifications({ id: n.id }, { channels: "push-only" }, senders);
+    expect((senders.push.mock.calls[0] as unknown[])[1]).toMatchObject({ body: "A bill is due soon.", path: "/finances/j1/bills" });
+    expect((await prisma.notification.findUniqueOrThrow({ where: { id: n.id } })).title).toBe("Water bill is due Friday");
   });
 
   test("transient failures don't count; repeated rejections remove the phone at 5", async () => {

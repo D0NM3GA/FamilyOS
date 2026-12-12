@@ -1,6 +1,6 @@
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma, type Tx } from "@/lib/prisma";
-import type { ParsedOrder, Retailer } from "./parse";
+import { groceryStore, type ParsedOrder, type Retailer } from "./parse";
 import { civilDate, spreadGiftMarks, visibleOrderWhere } from "../gifts";
 import { todayCivil } from "../budget";
 
@@ -20,15 +20,17 @@ const MAX_HASHES = 10;
 // ---- matching (pure) ------------------------------------------------------------------------
 
 /** What on a bank row names the retailer (a Privacy-paid row by its real merchant). */
-const HINTS: Record<Retailer, RegExp> = {
-  AMAZON: /\bamazon|\bamzn/i,
-  APPLE: /\bapple\b|apple\.com|\bitunes/i,
-  PUBLIX: /\bpublix|\binstacart/i,
-};
+function hints(retailer: Retailer): RegExp {
+  if (retailer === "AMAZON") return /\bamazon|\bamzn/i;
+  if (retailer === "APPLE") return /\bapple\b|apple\.com|\bitunes/i;
+  // The store's first word as a bank prints it ("CORNER MARKET #12"), or the Instacart charge.
+  const word = groceryStore()?.name.split(/\s+/)[0]?.replace(/[^\p{L}\p{N}]/gu, "");
+  return word ? new RegExp(`\\b${word}|\\binstacart`, "iu") : /\binstacart/i;
+}
 /** Days after the order day a charge may post (Amazon charges at shipping, which can lag). */
-const WINDOW: Record<Retailer, [number, number]> = { AMAZON: [-1, 21], APPLE: [-1, 3], PUBLIX: [0, 1] };
-/** Publix pickup is paid at the register, so the charge can differ from the estimate. */
-const TOLERANCE: Record<Retailer, number> = { AMAZON: 0, APPLE: 0, PUBLIX: 0.15 };
+const WINDOW: Record<Retailer, [number, number]> = { AMAZON: [-1, 21], APPLE: [-1, 3], GROCERY: [0, 1] };
+/** Grocery pickup is paid at the register, so the charge can differ from the estimate. */
+const TOLERANCE: Record<Retailer, number> = { AMAZON: 0, APPLE: 0, GROCERY: 0.15 };
 
 export type MatchOrder = { id: string; retailer: Retailer; orderedOn: string; totalCents: number | null };
 export type MatchTxn = { id: string; postedOn: string; amountCents: number; text: string };
@@ -37,7 +39,7 @@ const dayNum = (d: string) => Date.parse(`${d}T00:00:00Z`) / DAY;
 
 /**
  * Order ↔ charge, one-to-one both ways. A charge is a candidate when it names the retailer,
- * posted inside the retailer's window, and costs the order's total (Publix: within 15%).
+ * posted inside the retailer's window, and costs the order's total (grocery pickup: within 15%).
  * The best candidate wins (closest amount, then closest day); a tie, or a charge two orders
  * both want, is left for a person. Orders without a total aren't matched automatically.
  * Amazon charges each shipment separately, so a split order won't match: link it by hand.
@@ -48,7 +50,7 @@ export function matchOrders(orders: MatchOrder[], txns: MatchTxn[]): [string, st
     if (o.totalCents == null || o.totalCents <= 0) continue;
     const [lo, hi] = WINDOW[o.retailer];
     const scored = txns
-      .filter((t) => t.amountCents < 0 && HINTS[o.retailer].test(t.text))
+      .filter((t) => t.amountCents < 0 && hints(o.retailer).test(t.text))
       .map((t) => ({ t, gap: dayNum(t.postedOn) - dayNum(o.orderedOn), diff: Math.abs(-t.amountCents - o.totalCents!) }))
       .filter(({ gap, diff }) => gap >= lo && gap <= hi && diff <= o.totalCents! * TOLERANCE[o.retailer])
       .sort((a, b) => a.diff - b.diff || Math.abs(a.gap) - Math.abs(b.gap));
@@ -231,4 +233,9 @@ export function orderItems(o: { items: unknown }): { name: string; qty: number; 
     .map((i) => ({ name: i.name, qty: typeof i.qty === "number" ? i.qty : 1, priceCents: typeof i.priceCents === "number" ? i.priceCents : null }));
 }
 
-export const RETAILER_NAME: Record<Retailer, string> = { AMAZON: "Amazon", APPLE: "Apple", PUBLIX: "Publix" };
+/** A retailer as people say it; the grocery store by the family's own setting. */
+export function retailerName(r: Retailer): string {
+  if (r === "AMAZON") return "Amazon";
+  if (r === "APPLE") return "Apple";
+  return groceryStore()?.name ?? "Grocery pickup";
+}

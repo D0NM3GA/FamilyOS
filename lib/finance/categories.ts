@@ -223,7 +223,7 @@ const KEYWORDS: [string, RegExp][] = [
   ["transfers", /\b(payment thank you|autopay|auto pay|online payment|transfer|zelle|venmo|cash app|card payment|credit card payment|epay)\b/],
   ["income", /\b(payroll|direct dep|direct deposit|salary|paycheck|interest paid|dividend)\b/],
   ["subscriptions", /\b(netflix|spotify|hulu|disney|youtube|apple com bill|itunes|prime video|audible|patreon|xbox|playstation|nintendo|hbo max|paramount|peacock|icloud|google storage|chatgpt|openai|adobe)\b/],
-  ["groceries", /\b(kroger|walmart grocery|aldi|sams club|sam s club|costco|whole foods|trader joe|meijer|publix|heb|safeway|food lion|grocery|groceries|market)\b/],
+  ["groceries", /\b(kroger|walmart grocery|aldi|sams club|sam s club|costco|whole foods|trader joe|meijer|heb|safeway|food lion|grocery|groceries|market)\b/],
   ["dining", /\b(doordash|uber eats|ubereats|grubhub|restaurant|cafe|coffee|starbucks|dunkin|mcdonald|chick fil a|chickfila|taco bell|wendy|burger|pizza|chipotle|panera|subway|kfc|sonic|dairy queen|bar & grill|grill)\b/],
   ["car", /\b(shell|exxon|mobil|chevron|bp|marathon|speedway|circle k|qt|quiktrip|wawa|sunoco|valero|fuel|gas station|gasoline|auto parts|autozone|jiffy|oil change|car wash|parking|toll)\b/],
   ["health", /\b(pharmacy|cvs|walgreens|rite aid|dental|dentist|clinic|hospital|doctor|medical|optometr|vision|healthcare|unitedhealth|unitedhealthcare|health insurance)\b/],

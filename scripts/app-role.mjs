@@ -63,6 +63,10 @@ export function appRoleSql(appUrl, ownerUrl) {
     `REVOKE INSERT, UPDATE, DELETE ON TABLE ${schema}."_prisma_migrations" FROM ${role};`,
     // The change record is written only by its trigger, as the owner: the app reads it (2026-12).
     `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ${schema}."change_record" FROM ${role};`,
+    // Histories people rely on are added to, never rewritten (2026-12 review): a jar's history,
+    // undone doses, and the backup history. Deleting a jar or a medicine still takes its rows
+    // (a foreign key's cascade runs with the table owner's rights).
+    ...["jar_event", "dose_undo", "backup_event"].map((t) => `REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ${schema}."${t}" FROM ${role};`),
     `REVOKE ALL ON ALL SEQUENCES IN SCHEMA ${schema} FROM ${role};`,
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role};`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerRole} IN SCHEMA ${schema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${role};`,

@@ -225,18 +225,21 @@ applies to them.
 
 ## 7. First start
 
-The app comes ready-made: every change merged to `main` is tested and then published as an image
-tagged `sha-<commit>`. Your server runs one of those, pinned by a one-line `.env` beside the
-compose file (only that line goes there; settings stay in `familyos.env`; without it, compose
-refuses to run). Pick the newest commit on `main`:
+The app comes ready-made: every change merged to `main` is tested, scanned and then published as
+an image tagged `sha-<commit>`. Your server runs one of those, pinned in a `.env` beside the
+compose file (only the pins go there; settings stay in `familyos.env`; without it, compose
+refuses to run). Sign the GitHub CLI in once (`gh auth login`, any account: it only reads), then
+pick the newest commit on `main`:
 
 ```bash
 cd /opt/familyos
 git checkout <a commit on main>
-echo "FAMILYOS_VERSION=sha-$(git rev-parse HEAD)" > .env
-docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml up -d
+scripts/deploy.sh
 ```
+
+`scripts/deploy.sh` checks both images' signed build records (built by this repository on `main`
+from that commit), pins them by digest in `.env`, runs the migrations and starts everything,
+waiting for the app to be healthy. It stops at the first thing that fails and says what.
 
 The first time only, if the pull is refused: the images' packages on GitHub start out private.
 Set each one (`familyos` and `familyos-migrate`) to public in its Package settings.
@@ -488,7 +491,14 @@ copy to go back to.
 **An off-site copy the server can't delete** (recommended): give rclone a OneDrive (or other)
 credential that can only add files, or turn on the provider's version history or retention, and
 add `BACKUP_RCLONE_PRUNE=0` to the crontab line so the script never deletes there. Then tidy the
-off-site folder with the provider's own rules.
+off-site folder with the provider's own rules. The strongest is an S3-compatible bucket with
+object lock and a key that can add and read but never delete: README "Off-site copies the server
+can't remove" has the steps.
+
+**Keys where a second adult can reach them.** The backup key, `familyos.env` and the off-site
+sign-in also go in a shared vault (or a sealed envelope) another grown-up can open without you.
+Lose the keys and every backup is unreadable. [The server is gone](../runbooks/server-gone.md)
+says why, and what to do with them.
 
 **The key, once.** On your own computer (not the server), with `age` installed:
 
@@ -608,6 +618,12 @@ app, waits for it to be healthy, compares row counts with the `.counts` file, ch
 from newer code still migrates (what a rollback leaves), and removes everything. It ends with
 `drill: ok`. Nothing touches the real database. Rehearse break-glass at the same time.
 
+A drill that passes adds a line to `/var/backups/familyos/restore-drills.log`, so
+`tail -n1 /var/backups/familyos/restore-drills.log` says when a restore last worked.
+
+**If the server itself is lost,** follow [The server is gone](../runbooks/server-gone.md): a new
+VM, the keys, the newest backup, and the app running again within a business day.
+
 ## 14. Break-glass: when Cloudflare is down
 
 An emergency entrance on the home network, **off unless you switch it on from the server**. It
@@ -668,20 +684,19 @@ line, switch it off.
 
 ## 15. Updating and rolling back
 
-**Update:** move the checkout and the pinned version to the new commit together, then pull:
+**Update:** move the checkout to the new commit, then deploy it:
 
 ```bash
 cd /opt/familyos
 git fetch && git checkout <a newer commit on main>
-echo "FAMILYOS_VERSION=sha-$(git rev-parse HEAD)" > .env
-docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml up -d
+scripts/deploy.sh
 ```
 
-It runs any new migrations first, then replaces the app. Read the pull request or docs/BUILD.md
-for the phase first: some updates ask for a step of their own. A mistyped version fails the pull
-with an error and changes nothing. To check an image really came from this repository's CI
-before running it, see README "Start, update, roll back".
+It checks the images' signed build records, takes a backup, pins the images by digest in `.env`
+(the old pins stay in `.env.previous`), runs any new migrations, then replaces the app. Read the
+pull request or docs/BUILD.md for the phase first: some updates ask for a step of their own. A
+commit with no published image, or one whose record doesn't check out, stops it before anything
+changes. `scripts/deploy.sh --check <commit>` only checks.
 
 **Changed a setting** in `familyos.env`? Recreate the app so it reads the file again (a plain
 restart doesn't):
@@ -690,7 +705,8 @@ restart doesn't):
 docker compose -f docker-compose.prod.yml up -d --force-recreate app
 ```
 
-**Roll back:** the same steps with the previous commit. A migration the
+**Roll back:** the same steps with the previous commit (`git checkout <previous commit>`, then
+`scripts/deploy.sh`). A migration the
 older code doesn't know stays applied (the restore drill checks that still works). To go back
 further, restore a backup (section 13).
 
@@ -772,7 +788,9 @@ and who made it (the profile in use and the sign-in behind it, or the background
 "(hidden)". The app's own database login can read it but can't add, change or delete a line, so
 a fault in the app can't rewrite history. A few housekeeping tables aren't recorded (sign-in
 sessions, rate limits, job heartbeats, "already sent" markers, and copies of outside calendars).
-It's kept for good for now. There's no page for it yet; look with `psql` as the owner:
+It's kept for good for now. The same goes for a jar's history, undone doses and the backup
+history: the app's login can add to them but not change or delete them, and a jar's history is
+kept as long as the jar. There's no page for the change record yet; look with `psql` as the owner:
 
 ```sh
 docker compose -f docker-compose.prod.yml exec db psql -U familyos -d familyos -c \
@@ -848,15 +866,19 @@ alerts on again.
   invites, resets, backups and restores are also logged and announced, and break-glass tells
   every admin.
 - **Backups are kept, copied off the VM and practiced.** Nightly, 14 days, on the NAS, with a drill
-  that proves they restore.
-- **The containers are locked down:** read-only, no extra privileges, not running as root, base
-  images pinned, dependencies pinned and checked (README "Dependencies").
+  that proves they restore and records when it last did.
+- **The containers are locked down:** read-only, no extra privileges, not running as root, with
+  memory, CPU and process limits, base images pinned, dependencies pinned and checked (README
+  "Dependencies").
+- **What runs is what was built and checked.** Images are scanned for known vulnerabilities before
+  they're published, the code is scanned on every change, and the server runs each image by its
+  digest only after its signed build record checks out.
 
 ## 18. A routine
 
 - **Weekly:** a glance at `/var/log/familyos-backup.log`.
 - **Monthly:** update (section 15), after reading what changed.
 - **Every few months:** the restore drill and a break-glass rehearsal. Check the password manager
-  still has the current `familyos.env`.
+  still has the current `familyos.env`, and that the second adult's copy of the keys does too.
 - **When someone leaves or loses a phone:** Settings → Sign-in (reset or take away), remove their
   phone from alerts, and take them out of the Cloudflare Access policy (and Entra).

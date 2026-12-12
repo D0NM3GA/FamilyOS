@@ -177,6 +177,12 @@ describe.skipIf(!RUN)("money jars (database)", { timeout: 60_000 }, () => {
     wrong.set("confirm", "nope");
     expect(await deleteJar(ids.grandmaJar, {}, wrong)).toMatchObject({ error: expect.any(String) });
     expect(await prisma.moneyJar.count({ where: { id: ids.grandmaJar } })).toBe(1);
+
+    // Someone leaving the jar may still be in its Teams chat: the chat stops until chosen again.
+    await prisma.moneyJarMember.create({ data: { jarId: ids.grandmaJar, personId: ids.dad } });
+    await prisma.moneyJar.update({ where: { id: ids.grandmaJar }, data: { teamsChatId: "19:jar@thread.v2", teamsChatName: "Jar" } });
+    expect(await removeMember(ids.grandmaJar, ids.dad)).not.toHaveProperty("error");
+    expect(await prisma.moneyJar.findUniqueOrThrow({ where: { id: ids.grandmaJar } })).toMatchObject({ teamsChatId: null, teamsChatError: expect.stringMatching(/left the jar/) });
   });
 
   test("Microsoft-linked adults can't be reached by a PIN, and admins can't give them one", async () => {

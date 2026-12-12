@@ -19,7 +19,7 @@ import { civilDate, giftGroup, isUnrevealed, parseGiftForm, spreadGiftMarks, vis
 import { shiftMonth, todayCivil } from "@/lib/finance/budget";
 import { scheduleOrderScan } from "@/lib/finance/order-mail/scan";
 import { logJarEvent, merchantLabel } from "@/lib/finance/history";
-import { matchOrder, RETAILER_NAME } from "@/lib/finance/order-mail/orders";
+import { matchOrder, retailerName } from "@/lib/finance/order-mail/orders";
 import { fingerprint } from "@/lib/crypto";
 import { sendJarChatTest } from "@/lib/finance/alerts";
 import { chooseJarChat } from "@/lib/teams/jar-chat";
@@ -106,6 +106,12 @@ export async function removeMember(jarId: string, personId: string): Promise<For
         if (deleteNeedsApproval) return "approval" as const;
       }
       await tx.moneyJarMember.deleteMany({ where: { jarId: jar.id, personId } });
+      // They may still be in the jar's Teams chat, which only the jar's members may be in
+      // (lib/teams/jar-chat.ts): it stops until a member chooses a chat again.
+      await tx.moneyJar.updateMany({
+        where: { id: jar.id, teamsChatId: { not: null } },
+        data: { teamsChatId: null, teamsChatName: null, teamsChatError: "Someone left the jar, so its Teams chat was turned off. Choose a chat of just the jar's members to turn it back on." },
+      });
       // What they asked for goes with them.
       await tx.jarRequest.deleteMany({ where: { jarId: jar.id, requestedById: personId } });
       // Phase 29: their order emails stop coming into a jar they're no longer in (the orders
@@ -890,7 +896,7 @@ export async function linkOrder(jarId: string, orderId: string, formData: FormDa
   if (!order) return;
   // A 🎁 order hands its mark to the charge it's now on, in the same transaction.
   if (!(await matchOrder(prisma, jar.id, order.id, txn.id, "PERSON"))) return;
-  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_LINKED", txnId: txn.id, data: { retailer: RETAILER_NAME[order.retailer] } });
+  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_LINKED", txnId: txn.id, data: { retailer: retailerName(order.retailer) } });
   revalidatePath(jarPath(jar.id));
 }
 
@@ -906,7 +912,7 @@ export async function unlinkOrder(jarId: string, orderId: string) {
   });
   if (!order) return;
   await prisma.mailOrder.updateMany({ where: { id: order.id, jarId: jar.id }, data: { matchedTxnId: null, matchedBy: "PERSON", matchedAt: null } });
-  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_UNLINKED", txnId: order.matchedTxnId, data: { retailer: RETAILER_NAME[order.retailer] } });
+  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_UNLINKED", txnId: order.matchedTxnId, data: { retailer: retailerName(order.retailer) } });
   revalidatePath(jarPath(jar.id));
 }
 

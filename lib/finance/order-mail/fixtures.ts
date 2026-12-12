@@ -1,7 +1,7 @@
 /**
  * Phase 29: SYNTHETIC order emails for tests: made-up people, addresses and numbers laid out
  * the way the real retailers' mails are (tables, a hidden preheader, Amazon's right-to-left
- * mark around the order number, Apple's hidden mobile copy, Publix's relay sender).
+ * mark around the order number, Apple's hidden mobile copy, the grocery store's relay sender).
  */
 export const AMAZON = `
 <div style="display:none">Ordered 1 item: Floor Care&#847; &zwnj; &shy;</div>
@@ -33,12 +33,12 @@ export const APPLE = `
 <tr><td>ORDER ID<br />MX9EXAMPLE </td></tr><tr><td>Block Game <br />SEASON PASS</td></tr><tr><td>$8.99</td></tr>
 <tr><td>TOTAL</td><td>$14.96 </td></tr></tbody></table></div></td></tr></tbody></table></body></html>`;
 
-export const PUBLIX = `
-<div>This email was sent to made-up.alias42@mailer.me (Instacart) from NoReply.Publix@publix.com<br />Click here to deactivate this alias</div>
+export const GROCERY = `
+<div>This email was sent to made-up.alias42@mailer.me (Instacart) from NoReply@CornerMarket.example<br />Click here to deactivate this alias</div>
 <h1>Order confirmation</h1><h1>We&rsquo;ve received your order.</h1>
-<p>Hey Pat, we&rsquo;re working on your order. Thanks for shopping with Publix. <br /><strong>Order number:</strong> 1234-P0001 </p>
+<p>Hey Pat, we&rsquo;re working on your order. Thanks for shopping with Corner Market. <br /><strong>Order number:</strong> 1234-P0001 </p>
 <h2>Pickup time</h2><h3>October 25, 2025 at 1:45 PM</h3>
-<h2>Pickup location</h2><h3>Publix at Example Square</h3>
+<h2>Pickup location</h2><h3>Corner Market at Example Square</h3>
 <h2>Pick up your items and pay at the register.</h2>
 <h1>Your order</h1>
 <h2>Pick up from the Deli department</h2>

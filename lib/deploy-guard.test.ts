@@ -115,11 +115,23 @@ describe("the migrate image is Prisma's CLI only (Phase 48)", () => {
 
 describe("the workflows", () => {
   test("every action is GitHub's own, pinned to a full commit SHA", () => {
+    // actions/*, plus GitHub's CodeQL (its init and analyze steps) in its own workflow only.
+    const codeql = /^github\/codeql-action\/(init|analyze)@[0-9a-f]{40}$/;
     for (const file of WORKFLOWS) {
       for (const [, ref] of read(file).matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)) {
+        if (file === ".github/workflows/codeql.yml" && codeql.test(ref)) continue;
         expect(ref, `${file}: ${ref}`).toMatch(/^actions\/[\w.-]+@[0-9a-f]{40}$/);
       }
     }
+  });
+
+  test("the images are scanned before they're published, with a digest-pinned scanner", () => {
+    const publish = jobBlock(read(".github/workflows/container.yml"), "publish");
+    const scan = publish.indexOf("name: Scan the tested images before publishing");
+    expect(scan).toBeGreaterThan(-1);
+    expect(scan).toBeLessThan(publish.indexOf("docker push"));
+    expect(publish).toMatch(/TRIVY: ghcr\.io\/aquasecurity\/trivy@sha256:[0-9a-f]{64}/);
+    expect(publish).toMatch(/--exit-code 1/);
   });
 
   test("only the publish job can write to the registry, with exactly what it needs", () => {
@@ -157,5 +169,27 @@ describe("the workflows", () => {
     expect(text.indexOf("name: Save the tested images")).toBeGreaterThan(-1);
     expect(text.indexOf("name: Save the tested images")).toBeLessThan(text.indexOf("name: Rehearse the break-glass entrance"));
     expect(read("scripts/break-glass-test.sh")).not.toMatch(/up\b[^\n]*--build/);
+  });
+});
+
+describe("production containers (after Phase 70)", () => {
+  test("every service has memory, CPU and process limits", () => {
+    const compose = read("docker-compose.prod.yml");
+    const services = compose.slice(compose.indexOf("\nservices:\n"), compose.indexOf("\nnetworks:\n"));
+    const blocks = services.split(/\n(?= {2}[a-z][\w-]*:\n)/).slice(1);
+    const names = blocks.map((b) => b.match(/^ {2}([a-z][\w-]*):/)?.[1]);
+    expect(names).toEqual(expect.arrayContaining(["db", "migrate", "app", "tunnel"]));
+    for (const block of blocks) {
+      const name = block.match(/^ {2}([a-z][\w-]*):/)?.[1];
+      expect(block, name).toMatch(/^ {4}mem_limit: \d+[mg]$/m);
+      expect(block, name).toMatch(/^ {4}cpus: "?\d+(\.\d+)?"?$/m);
+      expect(block, name).toMatch(/^ {4}pids_limit: \d+$/m);
+    }
+  });
+
+  test("the images can be pinned by digest, and an unset digest still runs the tag", () => {
+    const compose = read("docker-compose.prod.yml");
+    expect(compose).toMatch(/\$\{FAMILYOS_VERSION:\?[^}]*\}\$\{FAMILYOS_APP_DIGEST:\+@\$\{FAMILYOS_APP_DIGEST\}\}/);
+    expect(compose).toMatch(/\$\{FAMILYOS_VERSION:\?[^}]*\}\$\{FAMILYOS_MIGRATE_DIGEST:\+@\$\{FAMILYOS_MIGRATE_DIGEST\}\}/);
   });
 });

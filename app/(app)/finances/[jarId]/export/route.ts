@@ -15,7 +15,9 @@ import { logJarEvent } from "@/lib/finance/history";
  * they see on the page: surprises hidden from them stay out.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ jarId: string }> }) {
-  const auth = await authorizeExport(request, "adult");
+  const { jarId } = await params;
+  // A sign-in from the last 15 minutes, by the member themselves (2026-12 review), like the money copy.
+  const auth = await authorizeExport(request, "adult", { stepUpPath: `/finances/${jarId}` });
   if (auth.response) return auth.response;
   // Phase 36: no downloads while the family has Money turned off.
   if (!(await appOn(auth.viewer.householdId, "money"))) return new NextResponse(null, { status: 404 });
@@ -24,7 +26,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ jar
   // jar's history.
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   if (!host || hostOf(request.headers.get("origin")) !== host) return new NextResponse(null, { status: 403 });
-  const { jarId } = await params;
   const { jar, viewer } = await requireJar(jarId);
 
   const today = todayCivil();

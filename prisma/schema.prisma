@@ -2470,7 +2470,7 @@ model FinAlertSent {
 enum MailRetailer {
   AMAZON
   APPLE
-  PUBLIX
+  GROCERY
 }
 
 /// Phase 29: one person's "read my order emails into this jar" (lib/finance/order-mail).

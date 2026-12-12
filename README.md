@@ -100,7 +100,7 @@ owner is docs/PLAN.md ("Current state" and "Open items").
 | **Meds** | Same task engine, extended with multi-dose ("3x/day") recurrence; points go to whoever the dose was for |
 | **Groceries (Phase 22)** | One add box (type, pick, or scan; typed items become Pantry items), item sheet with "How it comes" sizes ("31.1 lb bag") and where we buy it, sections suggested from the name, usual amounts learned from trips, −/+ on each row, "who's it for" tags; the Pantry tidy-up page with "Needs details" and grown-up "Same as…" merge. **Shop view (Phase 23):** big rows by store and section, check-offs that work with no signal and sync later, and **the list itself opens with no signal (Phase 44)**, screen kept on, "In the cart", undo, Finish trip carries leftovers over. Kids get picture tiles that add straight to the list; grown-ups can say "Not this time" and the kid gets a kind note in their bell. Barcodes look up Open Food Facts (food, pet food, household goods) **Receipt prices (Phase 24):** snap the receipt after a trip; Azure AI Document Intelligence reads it, lines are matched to what you bought (and remembered), and grown-ups see "Last paid" on items. **Store sections (Phase 37):** grown-ups rename, reorder (the way you walk the store), add and remove sections from the Pantry page; a removed section's items move where you say, and new items are still guessed into a renamed section. |
 | **Make it yours (Phase 35)** | Each family's own app name (they type the name, the app adds OS), top bar color, reward word (stickers, stars, points, coins, gems or their own), mascot on/off and name, and Home Screen icon, in Settings → Make it yours |
-| **Money jars (Phases 25–34)** | Finances in private jars (only a jar's members see it, admins included, on their own Microsoft sign-in); bank feed via SimpleFIN, Privacy.com charges named with the real store, OFX/QFX/CSV statement import, and a reconciler that folds duplicates and asks only about the unsure ones ("Needs a look"). **Phase 26:** categories that learn ("always for this merchant"), a monthly budget per category, Bills & subscriptions ("still using this?"), and grocery trips linked to the card charge. **Phase 27:** 🎁 surprises (a charge hidden from chosen jar members until a reveal day, while totals stay whole), money alerts to Teams first (bill due, sync broken, over budget; each member's own switches), quarterly and yearly bills, background syncs. **Phase 28:** backups by the person themselves after a fresh sign-in, jars sealed in the household backup (and put back on restore, Phase 28.5), your own readable copy, and a backup history announced in Teams. **Phase 29:** order emails (Amazon, Apple, Publix) read from your own mailbox onto the charges that paid for them. **Phase 30:** who changed what in a shared jar, the same bank or Privacy.com account kept out of a second jar, and one Teams group chat per jar for its alerts. **Phase 31:** saving up (leftovers roll over, goals like "$400 by August"), the next 30 days of bills with a total, and bills that went up. **Phase 32:** safe to spend until payday, with its lowest point and a heads-up when checking may run low. **Phase 33:** Trends, money out month by month and where each month went. **Phase 34:** Net worth, bank balances plus the house, cars and loans typed in, month by month. **Phase 37:** each jar's own categories, renamed, added and removed (charges, rules and budget move along). **Phase 70e:** search every month, "running ahead" on a budget, the year by category with a spreadsheet, a statement account merged into its feed account, and syncs that file only their own days |
+| **Money jars (Phases 25–34)** | Finances in private jars (only a jar's members see it, admins included, on their own Microsoft sign-in); bank feed via SimpleFIN, Privacy.com charges named with the real store, OFX/QFX/CSV statement import, and a reconciler that folds duplicates and asks only about the unsure ones ("Needs a look"). **Phase 26:** categories that learn ("always for this merchant"), a monthly budget per category, Bills & subscriptions ("still using this?"), and grocery trips linked to the card charge. **Phase 27:** 🎁 surprises (a charge hidden from chosen jar members until a reveal day, while totals stay whole), money alerts to Teams first (bill due, sync broken, over budget; each member's own switches), quarterly and yearly bills, background syncs. **Phase 28:** backups by the person themselves after a fresh sign-in, jars sealed in the household backup (and put back on restore, Phase 28.5), your own readable copy, and a backup history announced in Teams. **Phase 29:** order emails (Amazon, Apple, your grocery store) read from your own mailbox onto the charges that paid for them. **Phase 30:** who changed what in a shared jar, the same bank or Privacy.com account kept out of a second jar, and one Teams group chat per jar for its alerts. **Phase 31:** saving up (leftovers roll over, goals like "$400 by August"), the next 30 days of bills with a total, and bills that went up. **Phase 32:** safe to spend until payday, with its lowest point and a heads-up when checking may run low. **Phase 33:** Trends, money out month by month and where each month went. **Phase 34:** Net worth, bank balances plus the house, cars and loans typed in, month by month. **Phase 37:** each jar's own categories, renamed, added and removed (charges, rules and budget move along). **Phase 70e:** search every month, "running ahead" on a budget, the year by category with a spreadsheet, a statement account merged into its feed account, and syncs that file only their own days |
 | **Vehicles** | Bespoke mileage-and/or-date maintenance tracking (not the task engine), append-only service history with costs, fill-up log + MPG, cost of ownership, NHTSA recall alerts, maintenance templates, print view, no points; grown-ups only. **Phase 53:** a car's VIN, typed or scanned, fills in its make, model and year from NHTSA's free decoder, and its recall card links to NHTSA's check by VIN |
 | **Microsoft Graph** | Dashboard calendar widget, per-contact recent-emails card, profile enrichment (photo/name/phone) |
 
@@ -323,6 +323,10 @@ rules), and never `--force`.
 anything else is new and needs a look. Phase 67c: the weekly supply-chain workflow checks that
 itself (`npm audit --omit=dev --audit-level=high` fails it) and scans the published image with
 Trivy (high and critical with a fix available), so a new advisory shows up as a failed run.
+After Phase 70 the same Trivy check also runs on every image before it's published: a fixable
+high or critical one stops the publish (`container.yml`), and the server keeps its last version.
+GitHub's CodeQL scans the code itself on pull requests to `main`, on `main`, and weekly
+(`.github/workflows/codeql.yml`; findings in the repository's Security tab).
 
 **Kept up by Dependabot (2026-12).** The weekly scan sat red for a month while nobody was
 looking, so updates no longer wait for someone to remember. Every Monday Dependabot
@@ -468,13 +472,32 @@ The server runs the images CI tested and published (Phase 46): `ghcr.io/d0nm3ga/
 `ghcr.io/d0nm3ga/familyos-migrate`, each tagged `sha-<full commit>` for every commit on `main`
 from Phase 46 on (a pull request's own commits have none: pick one from `main`'s history).
 A fork changes the owner in the compose file and the Dockerfile's source label.
-The version it runs is pinned in one line, in a `.env` file beside the compose file. Compose reads
-it for every command, the cron scripts included, and an image build never sees it
-(`.dockerignore`). Only that line goes there; settings stay in `/etc/familyos/familyos.env`.
+The version it runs is pinned in a `.env` file beside the compose file. Compose reads it for
+every command, the cron scripts included, and an image build never sees it (`.dockerignore`).
+Only the pins go there; settings stay in `/etc/familyos/familyos.env`.
+
+After Phase 70, `scripts/deploy.sh` does a start, an update or a rollback in one go, and stops
+at the first thing that fails:
 
 ```bash
 cd /opt/familyos
 git fetch && git checkout <a commit on main>
+scripts/deploy.sh
+```
+
+For that commit it looks up both images' digests in the registry, checks each one's signed build
+record (built by this repository's owner, on `main`, from that very commit), backs up the
+database with `scripts/backup-prod.sh` (when one is running; `BACKUP_*` settings pass through),
+writes `FAMILYOS_VERSION`, `FAMILYOS_APP_DIGEST` and `FAMILYOS_MIGRATE_DIGEST` into `.env`
+(keeping the old one as `.env.previous`), pulls, runs the migrations and starts everything,
+waiting for the app to be healthy. A digest is the real pin: re-running CI pushes a `sha-` tag
+again, but a digest never changes. `scripts/deploy.sh --check <commit>` only looks up and checks.
+It needs the GitHub CLI signed in on the server (any account: `gh auth login`; it only reads)
+and Docker's buildx plugin (in Docker's own packages).
+
+By hand, without the digest pins or the checks (the tag alone):
+
+```bash
 echo "FAMILYOS_VERSION=sha-$(git rev-parse HEAD)" > .env
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
@@ -509,9 +532,14 @@ logs -f app`.
   pin: re-running CI for a commit pushes its `sha-` tag again.
 - **Building on the server instead** (if the registry were ever unreachable): add the build
   file and use a tag of your own, never a published one:
-  `FAMILYOS_VERSION=local docker compose -f docker-compose.prod.yml -f
-  docker-compose.build.yml up -d --build`. Images are built for x86-64, like the server; a Mac
-  builds its own the same way.
+  `FAMILYOS_VERSION=local FAMILYOS_APP_DIGEST= FAMILYOS_MIGRATE_DIGEST= docker compose -f
+  docker-compose.prod.yml -f docker-compose.build.yml up -d --build` (the empty digests stop the
+  pins in `.env` from applying to a local build). Images are built for x86-64, like the server;
+  a Mac builds its own the same way.
+- **Resource limits (after Phase 70):** each container has a memory, CPU and process ceiling in
+  `docker-compose.prod.yml`, sized for the 2-core, 4 GB VM (the app and the database 1 GB and
+  one core each). On a bigger VM, raise them there. A container that hits its memory ceiling is
+  restarted, and `docker compose -f docker-compose.prod.yml ps` shows it.
 
 - **Sign-in limits and sessions:** request limits live in the database (Phase 42), so a restart
   doesn't reset them. A sign-in lasts 30 days, then each grown-up signs in again.
@@ -621,8 +649,8 @@ each place, so corruption noticed after a fortnight still has a good copy. Off s
 prune stays in the top folder and each longer-kept folder has its own. For an off-site copy the
 server can't delete (a compromised server could otherwise wipe all three), give rclone a
 credential that can only add files, turn on the provider's versioning or retention rules, and set
-`BACKUP_RCLONE_PRUNE=0` so the script never deletes there. Setting up the key, OneDrive and disk
-encryption: `docs/guides/admin.md` §12. To restore one (Phase 42 turns this into a practiced drill): stop the app, restore in one
+`BACKUP_RCLONE_PRUNE=0` so the script never deletes there ("Off-site copies the server can't
+remove", below). Setting up the key, OneDrive and disk encryption: `docs/guides/admin.md` §12. To restore one (Phase 42 turns this into a practiced drill): stop the app, restore in one
 transaction (a failed restore leaves the database as it was), then start everything again so
 any newer migrations run before the app:
 
@@ -634,6 +662,31 @@ docker compose -f docker-compose.prod.yml exec -T db pg_restore -U familyos -d f
 shred -u /tmp/restore.dump /tmp/backup-key.txt
 docker compose -f docker-compose.prod.yml up -d
 ```
+
+### Off-site copies the server can't remove (after Phase 70)
+
+The aim: the server can add backups off site but never delete or overwrite one, so someone who
+takes over the server can't take the backups with it. With any S3-compatible store that has
+object lock (most do):
+
+1. Make a bucket for the backups only, with **versioning** and **object lock** on, and a default
+   retention in **compliance** mode a little longer than the longest copy kept (13 months covers
+   the monthly ones). Until then nobody, the account's own keys included, can delete a copy.
+2. Add a **lifecycle rule** that expires objects after that period, and deletes old versions
+   and delete markers: the store does the tidying, not the server.
+3. Make an access key for the server that can only **add and read** in that bucket: put, get and
+   list, with no delete, no changing retention, and no bucket settings.
+4. An rclone remote with that key (`rclone config`, type s3), with `no_check_bucket = true` (the
+   key can't create buckets), and in the crontab line `BACKUP_RCLONE_REMOTE=<remote>:<bucket>`
+   and `BACKUP_RCLONE_PRUNE=0`. The script then never deletes or overwrites anything there:
+   every file name carries its time.
+
+OneDrive can't refuse a delete to the account that wrote it; its version history and recycle
+bin help, but the account can empty those. Use object lock for the copy you'd rely on if the
+server were lost.
+
+**What's kept, and for how long (the owner's call):** medicine and money history are kept for
+good: nothing in the app expires them, and the backups carry them.
 
 ### Restore drill (Phase 42.6)
 
@@ -650,6 +703,14 @@ for it to be healthy, compares row counts in the family's tables with the `.coun
 nightly backup writes beside each dump, checks a database carrying a migration the code doesn't
 know still migrates (what a rollback leaves), then removes everything it made. Nothing it does
 touches the real database. Rehearse break-glass at the same time.
+
+After Phase 70, a drill that passes appends one line to `restore-drills.log` beside the nightly
+backups (`RESTORE_DRILL_LOG` to put it elsewhere), in the app's log format with the event
+`restore_drill.ok`, the backup's file name and the version: `tail -n1
+/var/backups/familyos/restore-drills.log` says when a restore last worked.
+
+**The server is gone:** `docs/runbooks/server-gone.md`, from a new VM to the family signed in
+again, with the recovery targets and the keys to keep where a second adult can reach them.
 
 ### Changing the encryption key (Phase 67c)
 
@@ -692,7 +753,9 @@ be a required check (`.github/workflows/container.yml`). On `main`, a separate j
 the images it tested ("Start, update, roll back"). `lib/deploy-guard.test.ts` keeps the rules:
 no build arguments, no build in the production compose file, only the publish job writing to the
 registry, every action pinned, and a migrate image built from the base image with only a pruned,
-offline copy of the install's Prisma CLI.
+offline copy of the install's Prisma CLI. After Phase 70 also: both images scanned by a
+digest-pinned Trivy before they're published, and every production container with memory, CPU
+and process limits.
 
 ## Testing on phones (camera barcode scanning)
 
@@ -1179,13 +1242,16 @@ The same account in two jars would count every charge twice. So:
 ### 📬 Order emails
 
 In a jar's Settings → **Order emails**, a member can have FamilyOS read order emails from
-**Amazon, Apple and Publix** in their own Microsoft mailbox (nothing else is opened; the app
+**Amazon, Apple and your grocery store** (set below) in their own Microsoft mailbox (nothing else is opened; the app
 already has read access to your own mail from signing in). Only the order is kept (retailer,
 order number, date, total, item names), never the email. It reads when you open the jar, at
 most every 6 hours (or **Scan now**), looking back 90 days the first time.
 
+- The grocery store is yours to name: `GROCERY_ORDER_SENDER` (its order emails' address) and
+  `GROCERY_ORDER_STORE` (its name) in `.env`. Its pickup confirmations (Instacart-style) are
+  read only once both are set.
 - An order is put on the charge that paid for it (same total, the retailer's name on the
-  charge, within a few days; Amazon up to three weeks; Publix within 15% since you pay at the
+  charge, within a few days; Amazon up to three weeks; grocery pickup within 15% since you pay at the
   register). Amazon charges each shipment separately, so a split order sits in **From your
   email, not matched** at the bottom of the jar, where you can pick its charge.
 - Everyone in the jar sees the orders right away (it's a shared family jar). The only
@@ -1418,7 +1484,8 @@ day) until the right PIN is entered. Kids' PINs are 4 to 6 digits; a grown-up wh
 instead of Microsoft needs 6 (from the next time their PIN is set).
 
 Every response carries security headers (no framing by other sites, `nosniff`, a
-same-origin referrer, camera only for this site; HSTS once it runs in production). A full
+same-origin referrer, camera only for this site; HSTS, with `includeSubDomains`, once it runs in
+production). A full
 Content Security Policy for scripts and styles isn't set yet: it needs nonces for Next's
 inline scripts.
 

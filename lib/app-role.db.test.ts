@@ -38,6 +38,8 @@ describe.skipIf(!RUN || !split)("the app's database login (database)", () => {
       `TRUNCATE "change_record"`,
       `ALTER TABLE "person" DISABLE TRIGGER record_change`,
       `DROP TRIGGER record_change ON "person"`,
+      // Histories are added to, never rewritten (2026-12).
+      ...["jar_event", "dose_undo", "backup_event"].flatMap((t) => [`UPDATE "${t}" SET "id" = "id"`, `DELETE FROM "${t}"`, `TRUNCATE "${t}"`]),
     ]) {
       // insufficient_privilege: refused for rights, not a typo or a dropped connection.
       expect(await refused(sql), sql).toBe("42501");
@@ -54,5 +56,18 @@ describe.skipIf(!RUN || !split)("the app's database login (database)", () => {
     await prisma.rateLimit.create({ data: { id: key, key, count: 1, lastRequest: BigInt(Date.now()) } });
     await prisma.rateLimit.update({ where: { key }, data: { count: 2 } });
     await prisma.rateLimit.delete({ where: { key } });
+  });
+
+  test("deleting a jar still takes its history with it (the cascade runs as the owner)", async () => {
+    const h = await prisma.household.create({ data: { name: `app-role-jar-${Date.now()}` } });
+    try {
+      const person = await prisma.person.create({ data: { householdId: h.id, firstName: "Dad", role: "ADMIN", isHouseholdMember: true } });
+      const jar = await prisma.moneyJar.create({ data: { householdId: h.id, name: "Family" } });
+      await prisma.jarEvent.create({ data: { jarId: jar.id, actorId: person.id, kind: "RENAMED", data: { name: "Family" } } });
+      await prisma.moneyJar.delete({ where: { id: jar.id } });
+      expect(await prisma.jarEvent.count({ where: { jarId: jar.id } })).toBe(0);
+    } finally {
+      await prisma.household.delete({ where: { id: h.id } });
+    }
   });
 });

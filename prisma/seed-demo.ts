@@ -433,7 +433,7 @@ async function seedVehicles(householdId: string, adminId: string, partnerId: str
 
 async function seedGroceries(householdId: string, adminId: string, partnerId: string, kidAId: string, kidBId: string) {
   const store = async (name: string) => prisma.store.create({ data: { householdId, name } });
-  const publix = await store("Publix");
+  const market = await store("Corner Market");
   const costco = await store("Costco");
   const target = await store("Target");
   const groups = new Map<string, string>();
@@ -459,22 +459,22 @@ async function seedGroceries(householdId: string, adminId: string, partnerId: st
     products.set(name, p.id);
     return p;
   };
-  await product("Bananas", "Produce", publix.id, [3, "lb"]);
-  await product("Strawberries", "Produce", publix.id, [1, "lb", "box"]);
-  await product("Baby carrots", "Produce", publix.id, [1, "lb", "bag"]);
+  await product("Bananas", "Produce", market.id, [3, "lb"]);
+  await product("Strawberries", "Produce", market.id, [1, "lb", "box"]);
+  await product("Baby carrots", "Produce", market.id, [1, "lb", "bag"]);
   await product("Eggs", "Dairy & eggs", costco.id, [24, "ct"], "Kirkland");
-  await product("Milk (2%)", "Dairy & eggs", publix.id, [1, "gal"]);
-  await product("Shredded cheddar", "Dairy & eggs", publix.id, [8, "oz", "bag"]);
-  await product("Greek yogurt", "Dairy & eggs", publix.id, [32, "oz", "tub"], "Chobani");
+  await product("Milk (2%)", "Dairy & eggs", market.id, [1, "gal"]);
+  await product("Shredded cheddar", "Dairy & eggs", market.id, [8, "oz", "bag"]);
+  await product("Greek yogurt", "Dairy & eggs", market.id, [32, "oz", "tub"], "Chobani");
   await product("Chicken breasts", "Meat & seafood", costco.id, [6, "lb", "pack"]);
-  await product("Ground beef", "Meat & seafood", publix.id, [2, "lb"]);
-  await product("Sandwich bread", "Bakery", publix.id, [20, "oz", "loaf"], "Dave's Killer Bread");
-  await product("Pasta", "Pantry", publix.id, [1, "lb", "box"], "Barilla");
+  await product("Ground beef", "Meat & seafood", market.id, [2, "lb"]);
+  await product("Sandwich bread", "Bakery", market.id, [20, "oz", "loaf"], "Dave's Killer Bread");
+  await product("Pasta", "Pantry", market.id, [1, "lb", "box"], "Barilla");
   await product("Peanut butter", "Pantry", costco.id, [40, "oz", "jar"], "Jif");
   await product("Cereal", "Pantry", target.id, [18, "oz", "box"], "Cheerios");
   await product("Goldfish crackers", "Snacks", target.id, [30, "oz", "carton"], "Pepperidge Farm");
   await product("Granola bars", "Snacks", costco.id, [48, "ct", "box"], "Nature Valley");
-  await product("Frozen waffles", "Frozen", publix.id, [10, "ct", "box"], "Eggo");
+  await product("Frozen waffles", "Frozen", market.id, [10, "ct", "box"], "Eggo");
   await product("Paper towels", "Household", costco.id, [12, "rolls", "pack"], "Bounty");
   await product("Dish soap", "Household", target.id, [28, "oz", "bottle"], "Dawn");
   await product("Dog food", "Household", costco.id, [40, "lb", "bag"], "Kirkland");
@@ -510,10 +510,10 @@ async function seedGroceries(householdId: string, adminId: string, partnerId: st
     });
     trips.push({ id: t.id, storeName, offset });
   };
-  await trip(-19, partnerId, publix.id, "PUBLIX", [["Milk (2%)", 2, 798], ["Bananas", 1, 189], ["Strawberries", 2, 798], ["Ground beef", 1, 1198], ["Pasta", 3, 597], ["Sandwich bread", 1, 549]]);
-  await trip(-12, adminId, publix.id, "PUBLIX", [["Milk (2%)", 2, 818], ["Greek yogurt", 1, 699], ["Shredded cheddar", 2, 798], ["Baby carrots", 1, 249], ["Frozen waffles", 2, 858]]);
+  await trip(-19, partnerId, market.id, "CORNER MARKET", [["Milk (2%)", 2, 798], ["Bananas", 1, 189], ["Strawberries", 2, 798], ["Ground beef", 1, 1198], ["Pasta", 3, 597], ["Sandwich bread", 1, 549]]);
+  await trip(-12, adminId, market.id, "CORNER MARKET", [["Milk (2%)", 2, 818], ["Greek yogurt", 1, 699], ["Shredded cheddar", 2, 798], ["Baby carrots", 1, 249], ["Frozen waffles", 2, 858]]);
   await trip(-9, partnerId, costco.id, "COSTCO", [["Eggs", 1, 829], ["Chicken breasts", 1, 2199], ["Peanut butter", 1, 1149], ["Paper towels", 1, 2399], ["Granola bars", 1, 1299], ["Dog food", 1, 4599]]);
-  await trip(-4, partnerId, publix.id, "PUBLIX", [["Milk (2%)", 1, 419], ["Bananas", 1, 199], ["Sandwich bread", 2, 1098], ["Strawberries", 1, 399]]);
+  await trip(-4, partnerId, market.id, "CORNER MARKET", [["Milk (2%)", 1, 419], ["Bananas", 1, 199], ["Sandwich bread", 2, 1098], ["Strawberries", 1, 399]]);
   return trips;
 }
 
@@ -656,7 +656,7 @@ async function seedMoney(householdId: string, adminId: string, partnerId: string
     if (mOff % 3 === 0) add({ acct: card, offset: day(between(6, 24)), cents: -between(3500, 14000), desc: "THE HOME DEPOT #6345", cat: "home" });
   }
   // Every-week-ish spending across the whole span.
-  for (let d = startOffset; d <= 0; d += between(6, 8)) add({ acct: card, offset: d, cents: -between(12500, 26500), desc: "PUBLIX #1234", cat: "groceries" });
+  for (let d = startOffset; d <= 0; d += between(6, 8)) add({ acct: card, offset: d, cents: -between(12500, 26500), desc: "CORNER MARKET #1234", cat: "groceries" });
   for (let d = startOffset + 9; d <= -1; d += between(26, 33)) add({ acct: card, offset: d, cents: -between(18000, 29000), desc: "COSTCO WHSE #0123", cat: "groceries" });
   for (let d = startOffset + 2; d <= 0; d += between(5, 9)) add({ acct: card, offset: d, cents: -between(3800, 6400), desc: pick(["SHELL OIL 57444", "CIRCLE K 5123", "EXXON 412"]), cat: "car" });
   for (let d = startOffset + 1; d <= 0; d += between(4, 8)) add({ acct: card, offset: d, cents: -between(1500, 7800), desc: pick(["CHIPOTLE 2231", "CHICK-FIL-A #0412", "OLIVE GARDEN 1187", "SQ *LOCAL TACO", "PANERA BREAD #601"]), cat: "dining" });
@@ -673,14 +673,14 @@ async function seedMoney(householdId: string, adminId: string, partnerId: string
   add({ acct: card, offset: -5, cents: -6400, desc: "ETSY.COM*HANDMADE", cat: "gifts", gift: { by: adminId, from: partnerId, revealIn: 70 } });
   add({ acct: card, offset: -3, cents: -18900, desc: "KAY JEWELERS #2209", cat: "gifts", gift: { by: partnerId, from: adminId, revealIn: 21 } });
   // Today's charges still pending.
-  add({ acct: card, offset: 0, cents: -6812, desc: "PUBLIX #1234", cat: "groceries", pending: true });
+  add({ acct: card, offset: 0, cents: -6812, desc: "CORNER MARKET #1234", cat: "groceries", pending: true });
   add({ acct: card, offset: 0, cents: -4410, desc: "SHELL OIL 57444", cat: "car", pending: true });
 
-  // Grocery trips on the Publix charge nearest each trip.
+  // Grocery trips on the Corner Market charge nearest each trip.
   for (const t of trips) {
     const near = rows.filter((r) => r.desc.startsWith(t.storeName) && !r.purchaseId && r.offset >= t.offset && r.offset <= t.offset + 3);
     if (near[0]) near[0].purchaseId = t.id;
-    else add({ acct: card, offset: t.offset, cents: -between(3000, 9000), desc: t.storeName === "COSTCO" ? "COSTCO WHSE #0123" : "PUBLIX #1234", cat: "groceries", purchaseId: t.id });
+    else add({ acct: card, offset: t.offset, cents: -between(3000, 9000), desc: t.storeName === "COSTCO" ? "COSTCO WHSE #0123" : "CORNER MARKET #1234", cat: "groceries", purchaseId: t.id });
   }
 
   let n = 0;

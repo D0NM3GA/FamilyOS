@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { eligibleMemberWhere, requireJar } from "@/lib/finance/access";
 import { addMember, answerJarRequest, setDeleteApproval, allowChatList, connectPrivacy, checkStatement, connectSimpleFin, deleteJar, disconnect, importStatement, removeStatementImport, removeMember, mergeAccounts, renameJar, scanOrdersNow, setCushion, setJarChat, setMyAlerts, setLeftOut, setOrderMail, setSpendingAccounts, stopJarChat, testJarChat } from "../../actions";
-import { chatLabel, myGroupChats } from "@/lib/teams/jar-chat";
+import { chatLabel, jarMemberEmails, myGroupChats, notInJar } from "@/lib/teams/jar-chat";
 import { recentImports } from "@/lib/finance/statement-import";
 import { leftOutAccountIds } from "@/lib/finance/left-out";
 import { whatGoes } from "@/lib/finance/approvals";
@@ -13,6 +13,7 @@ import { backLink, btn, card, field } from "@/components/styles";
 import { centsToInput, formatMoney } from "@/lib/money";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { groceryStore } from "@/lib/finance/order-mail/parse";
 
 export const metadata: Metadata = { title: "Jar settings" };
 
@@ -85,6 +86,9 @@ export default async function JarSettingsPage({
   const skippedWhere = skippedIn ? skippedIn.name : `another jar ${sf?.createdBy?.firstName ?? "the person who connected it"} is in`;
   // Phase 50: the member's own group chats, only while choosing (it's a Microsoft call).
   const chatList = shown.pick === "1" && teamsLink?.teamsAppId ? await myGroupChats() : null;
+  const grocer = groceryStore();
+  const orderStores = grocer ? `Amazon, Apple and ${grocer.name}` : "Amazon and Apple";
+  const memberEmails = chatList?.ok ? await jarMemberEmails(jar) : new Set<string>();
   const when = (d: Date | null) => (d ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "not yet");
 
   return (
@@ -186,15 +190,16 @@ export default async function JarSettingsPage({
               {chatList.chats.length === 0 && <p className="text-sm text-muted-foreground">You&apos;re not in any group chats yet. Make one in Teams first.</p>}
               {chatList.chats.map((c) => {
                 const outside = c.members.filter((m) => m.outside);
+                const strangers = notInJar(c, memberEmails);
                 return (
                   <label key={c.id} className={checkRow}>
-                    <input type="radio" className={checkbox} name="chat" value={c.id} required defaultChecked={c.id === jarRow.teamsChatId} />
+                    <input type="radio" className={checkbox} name="chat" value={c.id} required disabled={strangers.length > 0} defaultChecked={c.id === jarRow.teamsChatId} />
                     <span>
                       <span className="font-semibold">{chatLabel(c)}</span>
                       <span className="block text-xs text-muted-foreground">{c.members.map((m) => m.name).join(", ")}</span>
-                      {outside.length > 0 && (
+                      {strangers.length > 0 && (
                         <span className="block text-xs font-semibold text-tomato">
-                          {outside.length === 1 ? "1 person is" : `${outside.length} people are`} from outside your family&apos;s Microsoft 365; alerts would reach them too.
+                          Not in this jar: {strangers.join(", ")}{outside.length > 0 ? " (some from outside your family's Microsoft 365)" : ""}. Only a chat of the jar&apos;s own members can be used.
                         </span>
                       )}
                     </span>
@@ -210,13 +215,17 @@ export default async function JarSettingsPage({
             </div>
           </ActionForm>
         )}
-        {jarRow.teamsChatError && <p className="mt-1 text-xs font-semibold text-tomato">Last chat alert didn&apos;t go: {jarRow.teamsChatError}</p>}
+        {jarRow.teamsChatError && (
+          <p className="mt-1 text-xs font-semibold text-tomato">
+            {jarRow.teamsChatId ? `Last chat alert didn't go: ${jarRow.teamsChatError}` : jarRow.teamsChatError}
+          </p>
+        )}
       </section>
 
       <section className={card}>
         <h2 className="font-extrabold">📬 Order emails</h2>
         <p className="text-sm text-muted-foreground">
-          Reads order emails from Amazon, Apple and Publix in <strong>your own</strong> mailbox (nothing else is opened) and puts the order
+          Reads order emails from {orderStores} in <strong>your own</strong> mailbox (nothing else is opened) and puts the order
           on the charge that paid for it. Only what&apos;s ordered is kept, never the email. Everyone in this jar sees the orders; mark a
           gift&apos;s order (or its charge) 🎁 to keep it a surprise.
         </p>

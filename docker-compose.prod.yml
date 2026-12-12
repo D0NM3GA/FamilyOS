@@ -4,8 +4,10 @@
 #   FAMILYOS_VERSION=sha-<commit> docker compose -f docker-compose.prod.yml up -d
 #
 # Phase 46: the app and migrate images are the ones CI tested and published, pulled by a pinned
-# tag (FAMILYOS_VERSION in a one-line .env beside this file, the same for both, always; unset is an
-# error, never a quiet fallback to the latest). No build here, so a failed pull is an error,
+# tag (FAMILYOS_VERSION in a .env beside this file, the same for both, always; unset is an
+# error, never a quiet fallback to the latest). After Phase 70: scripts/deploy.sh also pins each
+# image by its digest (FAMILYOS_APP_DIGEST, FAMILYOS_MIGRATE_DIGEST) once its signed build record
+# checks out, so a tag pushed again later can't change what runs. No build here, so a failed pull is an error,
 # never a local build under the release's name; docker-compose.build.yml adds the build when one
 # is wanted (CI, a Mac, or a fallback on the server).
 #
@@ -27,11 +29,20 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# After Phase 70: every container has a ceiling on memory, CPU and processes, so one that runs
+# away (a leak, a fork loop, a runaway query) slows itself, not the whole VM. Sized for the 2-core,
+# 4 GB VM (README "The server"): the app and the database 1 GB and one core each, the tunnel and
+# the one-shot jobs less, which leaves room for the host, the nightly backup and the restore
+# drill. Postgres starts a process per connection, so its process ceiling is the highest.
+
 services:
   db:
     image: postgres:17.11@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3
     restart: unless-stopped
     logging: *logging
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 512
     environment:
       POSTGRES_USER: familyos
       POSTGRES_DB: familyos
@@ -50,8 +61,11 @@ services:
   # Runs `prisma migrate deploy` once, then exits; the app waits for it to succeed. A failed
   # migration keeps the app down (README "A migration failed").
   migrate:
-    image: ${FAMILYOS_IMAGE:-ghcr.io/d0nm3ga/familyos}-migrate:${FAMILYOS_VERSION:?set FAMILYOS_VERSION in .env beside this file}
+    image: ${FAMILYOS_IMAGE:-ghcr.io/d0nm3ga/familyos}-migrate:${FAMILYOS_VERSION:?set FAMILYOS_VERSION in .env beside this file}${FAMILYOS_MIGRATE_DIGEST:+@${FAMILYOS_MIGRATE_DIGEST}}
     env_file: ${FAMILYOS_ENV_FILE:-/etc/familyos/familyos.env}
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
     depends_on:
       db: { condition: service_healthy }
     networks: [backend]
@@ -63,9 +77,12 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   app:
-    image: ${FAMILYOS_IMAGE:-ghcr.io/d0nm3ga/familyos}:${FAMILYOS_VERSION:?set FAMILYOS_VERSION in .env beside this file}
+    image: ${FAMILYOS_IMAGE:-ghcr.io/d0nm3ga/familyos}:${FAMILYOS_VERSION:?set FAMILYOS_VERSION in .env beside this file}${FAMILYOS_APP_DIGEST:+@${FAMILYOS_APP_DIGEST}}
     restart: unless-stopped
     logging: *logging
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
     env_file: ${FAMILYOS_ENV_FILE:-/etc/familyos/familyos.env}
     # Phase 61c: the owner's login is for migrate only; the app never sees it (this wins over env_file).
     environment:
@@ -91,6 +108,9 @@ services:
     restart: unless-stopped
     logging: *logging
     command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel_token"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
     secrets: [tunnel_token]
     depends_on:
       app: { condition: service_healthy }
@@ -109,6 +129,9 @@ services:
     profiles: [breakglass]
     restart: "no"
     logging: *logging
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
     environment:
       FAMILYOS_HOSTNAME: ${FAMILYOS_HOSTNAME:-}
       BREAK_GLASS_SECRET: ${BREAK_GLASS_SECRET:-}
@@ -133,6 +156,9 @@ services:
     profiles: [cert]
     restart: "no"
     logging: *logging
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
     environment:
       CF_DNS_API_TOKEN_FILE: /run/secrets/cf_dns_token
     secrets: [cf_dns_token]

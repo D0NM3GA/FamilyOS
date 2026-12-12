@@ -11,7 +11,7 @@ import { findCategoryByKey } from "@/lib/finance/categories";
 import { leftOutAccountIds } from "@/lib/finance/left-out";
 import { ACTIVITY_MONTH_LIMIT, activityFilters, activityHref, activityWhere, monthSteps } from "@/lib/finance/activity";
 import { isUnrevealed, MAX_REVEAL_DAYS, visibleIssueWhere } from "@/lib/finance/gifts";
-import { orderItems, ordersOnCharges, RETAILER_NAME, unmatchedOrders, type OrderView } from "@/lib/finance/order-mail/orders";
+import { orderItems, ordersOnCharges, retailerName, unmatchedOrders, type OrderView } from "@/lib/finance/order-mail/orders";
 import { scheduleOrderScan } from "@/lib/finance/order-mail/scan";
 import { jarHistory, merchantLabel } from "@/lib/finance/history";
 import { btn, field, sectionTitle } from "@/components/styles";
@@ -25,6 +25,7 @@ import { ActivityNotes, TxnSheet } from "./txn-sheet";
 import { HistoryList } from "./history";
 import { requireAppOn } from "@/lib/app-guard";
 import { newSince } from "@/lib/finance/new-since";
+import { FreshDownload } from "../fresh-download";
 
 export const metadata: Metadata = { title: "Money" };
 
@@ -49,13 +50,15 @@ export default async function JarPage({
   searchParams,
 }: {
   params: Promise<{ jarId: string }>;
-  searchParams: Promise<{ account?: string | string[]; category?: string | string[]; month?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{ account?: string | string[]; category?: string | string[]; month?: string | string[]; q?: string | string[]; stepup?: string | string[] }>;
 }) {
   await requireAppOn("money");
   const { jarId } = await params;
   const { jar, viewer } = await requireJar(jarId);
   const today = todayCivil();
-  const asked = activityFilters(await searchParams, today);
+  const shownParams = await searchParams;
+  const asked = activityFilters(shownParams, today);
+  const stepup = typeof shownParams.stepup === "string" ? shownParams.stepup : undefined;
 
   await Promise.all([
     // Keeps the bank feed fresh without blocking the page (6-hour rule, after the response).
@@ -537,16 +540,18 @@ export default async function JarPage({
             jar&apos;s history notes that you made one.
           </p>
           {/* A POST, not a link: nothing prefetches or re-fetches a download, and each one is noted. */}
-          <form method="post" action={`/finances/${jar.id}/export`} className="mt-2 flex flex-wrap gap-2">
-            {!filters.q && (
-              <button type="submit" name="month" value={filters.month} className={btn}>
-                ⬇️ {monthName(filters.month)}
+          <FreshDownload stepup={stepup} callbackURL={`/finances/${jar.id}`}>
+            <form method="post" action={`/finances/${jar.id}/export`} className="mt-2 flex flex-wrap gap-2">
+              {!filters.q && (
+                <button type="submit" name="month" value={filters.month} className={btn}>
+                  ⬇️ {monthName(filters.month)}
+                </button>
+              )}
+              <button type="submit" name="month" value="all" className={btn}>
+                ⬇️ Everything
               </button>
-            )}
-            <button type="submit" name="month" value="all" className={btn}>
-              ⬇️ Everything
-            </button>
-          </form>
+            </form>
+          </FreshDownload>
         </section>
       )}
 
@@ -638,7 +643,7 @@ function Surprise({
 function OrderLine({ order }: { order: OrderView }) {
   return (
     <span className="font-bold">
-      📦 {RETAILER_NAME[order.retailer]}
+      📦 {retailerName(order.retailer)}
       {order.label ? ` · ${order.label}` : ""} · {utcDay(order.orderedOn)}
       {order.totalCents != null && <> · {formatMoney(order.totalCents)}</>}
       {order.person && <span className="font-normal text-muted-foreground"> · {order.person.firstName}&apos;s email</span>}
