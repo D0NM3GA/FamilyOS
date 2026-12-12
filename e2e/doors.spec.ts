@@ -25,6 +25,7 @@ test("every response carries the security headers", async ({ request }) => {
     expect(headers["permissions-policy"], path).toContain("camera=(self)");
     // Contains, not equals: behind a reverse proxy that sets its own, the two are joined.
     expect(headers["strict-transport-security"], path).toContain("max-age=31536000");
+    expect(headers["strict-transport-security"], path).toContain("includeSubDomains");
     expect(headers["x-powered-by"], path).toBeUndefined();
   }
 });

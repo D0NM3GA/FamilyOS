@@ -25,6 +25,9 @@
 # (12), in each place, so corruption noticed after a fortnight still has a good copy.
 # BACKUP_RCLONE_PRUNE=0 stops it deleting anything off site, for a remote whose credentials can
 # only add files, with the provider's versioning or retention rules doing the tidying (README).
+# After Phase 70: with it, nothing here deletes or overwrites anything off site (every name
+# carries the time), so it works on a bucket with object lock on (README
+# "Off-site copies the server can't remove").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
@@ -182,7 +185,7 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
     # Only folders that are there, so a real error (an expired sign-in, a refused delete) still fails it.
     existing="$(rclone lsf --dirs-only --max-depth 1 "$remote")"
     for tier in weekly monthly; do
-      if printf '%s\n' "$existing" | grep -qx "$tier/"; then
+      if grep -qx "$tier/" <<< "$existing"; then
         rclone delete --min-age "$(( $(tier_days "$tier") + 1 ))d" --include "familyos-*" "$remote/$tier"
       fi
     done

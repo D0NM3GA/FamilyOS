@@ -2663,3 +2663,46 @@ a clear warning of what goes. Choices made here:
   household backup from before can bring it back.
 - The setting rides in the sealed money backup. Asks and answers are in the jar's Activity and
   the change record.
+
+### After Phase 70: build, release and recovery hardening
+
+The owner asked for how the app is built, released, deployed and recovered to be hardened before
+go-live. Choices made here:
+
+- **Code scanning with CodeQL** (`.github/workflows/codeql.yml`) on pull requests to `main`, on
+  `main` and weekly, with the `security-extended` queries and no build. It's the one action from
+  outside `actions/*`: `lib/deploy-guard.test.ts` allows exactly `github/codeql-action/init` and
+  `analyze`, SHA-pinned, in that workflow only. It isn't a required check yet: the owner adds it
+  to `main`'s ruleset once it has run.
+- **A scan gate before publishing.** The publish job loads the tested images and scans both with
+  Trivy (its GHCR copy, pinned by digest, 0.77.0) before pushing anything: high or critical with a
+  fix available fails it, and nothing is published. Unfixed ones don't block, as in the weekly
+  scan, since there's nothing to move to. Both images scanned clean when this went in. The
+  weekly scan moved to the same Trivy.
+- **HSTS with `includeSubDomains`.** It only reaches names under the app's own hostname, never a
+  sibling on the same domain, so it pins nothing that isn't the app's. No `preload`: that list is
+  for whole domains, and hard to leave.
+- **Container limits** on every production service (memory, CPU, processes), sized for the
+  2-core, 4 GB VM: the app and the database 1 GB and one core each, migrate 512 MB, the tunnel,
+  Caddy and lego 256 MB. Service-level keys (`mem_limit`, `cpus`, `pids_limit`), which plain
+  `docker compose` applies without swarm. The deploy guard checks each service has all three.
+- **Deploy by digest, after a signature check** (`scripts/deploy.sh`). The registry's digest for
+  each `sha-<commit>` tag, checked with `gh attestation verify --owner --source-ref
+  refs/heads/main`, and the record's commit must be the one asked for. The owner and registry come
+  from the compose file's image name, so a fork works unchanged. Compose takes the digests as
+  `FAMILYOS_APP_DIGEST` and `FAMILYOS_MIGRATE_DIGEST`, appended to the tag only when set, so the
+  CI tests, the drill and a local build still run by tag. A backup runs before the migrations;
+  any failure stops it, and a failure after `.env` changed says where the old pins are.
+- **Off-site copies the server can't remove**: documented rather than built, since it's the
+  bucket's job. An S3-compatible bucket with object lock in compliance mode, a lifecycle rule for
+  the tidying, and a key that can add and read but not delete, with `BACKUP_RCLONE_PRUNE=0`
+  (Phase 67c), which already left the script with no delete calls off site.
+- **Restore drills leave a record**: one JSON line, event `restore_drill.ok`, appended to
+  `restore-drills.log` beside the backups. A file rather than the System card, since the drill
+  runs on a throwaway database and the real one may be the thing being recovered.
+  `scripts/container-test.sh` checks the line is written.
+- **A runbook for losing the server** (`docs/runbooks/server-gone.md`), with the owner's recovery
+  targets (RPO 24 hours, RTO one business day) and key escrow: a sealed copy of the keys a second
+  adult can reach, since losing the keys loses every backup.
+- **Retention** (the owner's call): medicine and money history are kept for good. Written in the
+  README and the runbook.
