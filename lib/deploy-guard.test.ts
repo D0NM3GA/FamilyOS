@@ -125,6 +125,15 @@ describe("the workflows", () => {
     }
   });
 
+  test("the images are scanned before they're published, with a digest-pinned scanner", () => {
+    const publish = jobBlock(read(".github/workflows/container.yml"), "publish");
+    const scan = publish.indexOf("name: Scan the tested images before publishing");
+    expect(scan).toBeGreaterThan(-1);
+    expect(scan).toBeLessThan(publish.indexOf("docker push"));
+    expect(publish).toMatch(/TRIVY: ghcr\.io\/aquasecurity\/trivy@sha256:[0-9a-f]{64}/);
+    expect(publish).toMatch(/--exit-code 1/);
+  });
+
   test("only the publish job can write to the registry, with exactly what it needs", () => {
     for (const file of WORKFLOWS) {
       const text = read(file);
