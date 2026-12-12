@@ -549,6 +549,8 @@ a due date or a grade). A note's text never goes into that history, only that it
   still restore: the page asks you to choose a passphrase for that copy.
 - Backups and restores need you to be **using the app as yourself** (your own sign-in, not a
   switched profile), signed in within the last 15 minutes (the page offers **Sign in again**).
+- A medicine someone marked **Only me and the admins** is in the backup with that mark, and admins
+  see it everywhere in the app; other grown-ups don't, in the app or in their spreadsheets.
 - A backup made by a newer version of the app (say, one with as-needed medicines) won't restore
   on an older one: update the server first. Older backups always restore on a newer one.
 - Every backup and restore is in **Backup history** on the same page, and announced in the bell

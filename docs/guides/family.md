@@ -360,6 +360,13 @@ given by Mom at 8:02 AM". That's the cue not to give it again.
 Grown-ups: **+ New medication** and **Manage**. Stock, prescriber and pharmacy are under **More
 options**; people already used as a prescriber or pharmacy come first in those lists.
 
+**Only me and the admins.** A grown-up's own medicine can be kept private: tick **Only me and the
+admins can see this** on its form (you, for your own, or an admin). Then only you and the admins
+see it, anywhere: Meds, Manage, Home, the calendar, search, its history, the spreadsheets, its
+reminders and its name on a Pharmacy pickup. Other grown-ups don't see it at all, and it never goes
+on the Outlook calendar. Its stickers show as "Medicine" in your sticker history to anyone else.
+A kid's medicine can't be private: the grown-ups need to see it.
+
 **As needed.** A medicine taken only when it's needed (an allergy syrup, a pain reliever) repeats
 **As needed**: it has no times, and you can set the fewest hours between doses and the most in 24
 hours. It shows under **As needed** on Meds and in Home's Today card (a kid sees their own) with
