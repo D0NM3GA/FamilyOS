@@ -1,11 +1,27 @@
 # Phase 43: the production image (docker-compose.prod.yml builds it; README "Running in
 # production"). Node from .node-version, by its multi-arch digest: one line builds arm64 on a Mac
-# and amd64 on the server. Bump it by hand with .node-version, at least 7 days after release.
-ARG NODE_IMAGE=node:24.21.0-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
+# and amd64 on the server. Dependabot proposes newer ones (.github/dependabot.yml), each at least
+# 7 days old; keep .node-version's major the same. A plain FROM line, not a build argument:
+# Dependabot updates FROM lines. Debian 13 (trixie): Debian 12 left regular security support in
+# 2026.
+FROM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node
+
+# ---- os: what the two shipped images start from. The Node image is rebuilt only every week or
+# two, so Debian's security fixes published since are applied here, on every build (the weekly
+# scan found a month of them waiting, 2026-12). Only from Debian's signed archive. Then the
+# package managers go: nothing shipped installs anything, and npm's own bundled packages were
+# the rest of what the scan found.
+FROM node AS os
+RUN apt-get update \
+ && apt-get -y upgrade --no-install-recommends \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # ---- install: a full `npm ci` under the repository's .npmrc (exact pins, approved install
 # scripts only). Not --omit=dev: prisma is a devDependency that postinstall runs.
-FROM ${NODE_IMAGE} AS install
+FROM node AS install
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json .npmrc .node-version prisma.config.ts ./
@@ -43,7 +59,7 @@ RUN node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync
 # ---- migrate: `prisma migrate deploy` and the app's database login (scripts/migrate.mjs), run once
 # before the app starts (docker-compose.prod.yml). Only the CLI, its config, the schema, the
 # migrations and that script: no app code, seeds, lockfile or .npmrc.
-FROM ${NODE_IMAGE} AS migrate
+FROM os AS migrate
 # Fixed labels only (the commit is in the published tag and its provenance record, not here).
 LABEL org.opencontainers.image.source="https://github.com/D0NM3GA/FamilyOS" \
       org.opencontainers.image.licenses="MIT"
@@ -62,7 +78,7 @@ CMD ["node", "scripts/migrate.mjs"]
 
 # ---- run: the standalone server only. Root-owned files the node user can read but not change;
 # compose adds a read-only root filesystem with tmpfs for Next's cache.
-FROM ${NODE_IMAGE} AS run
+FROM os AS run
 # Fixed labels only (the commit is in the published tag and its provenance record, not here).
 LABEL org.opencontainers.image.source="https://github.com/D0NM3GA/FamilyOS" \
       org.opencontainers.image.licenses="MIT"

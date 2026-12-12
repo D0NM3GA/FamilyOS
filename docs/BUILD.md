@@ -2585,3 +2585,24 @@ The owner's calls on the second review's two open questions:
   rest, and each event is also a `sign_in.event` log line (kind, household and the two people's
   ids, no names or detail) so a collector of the app's stdout keeps them. Recent changes on
   Settings → Sign-in and My passkeys says "From the last 90 days."
+
+### After Phase 70: catching up on security updates, and keeping up without anyone watching
+
+The weekly supply-chain run had failed four weeks running (2026-11-09 to 11-30): `npm audit`
+found 1 critical and 3 high advisories in what ships (cross-spawn and effect under Prisma's CLI),
+seven moderate ones in Next.js, and Trivy found 15 high or critical Debian fixes waiting in the
+published image's base. All closed, each version at least 7 days old:
+
+- Next.js 16.4.2 to 16.4.6 (and `eslint-config-next`), `@sentry/nextjs` 11.8.0 to 11.23.0
+  (its build plugin's glob), and overrides for `effect` 3.22.6, `cross-spawn` 7.1.2 and
+  `fast-uri` 3.1.9 until Prisma ships them. `npm audit` now reports nothing.
+- Node 24.23.0 on Debian 13 (trixie; Debian 12 left regular security support in 2026). A new
+  `os` stage applies Debian's security fixes on every build and removes npm, yarn and corepack
+  from the two shipped images: nothing there installs packages, and npm's bundled `tar` was
+  the rest of what Trivy found. Both images now scan clean.
+- The base image is a plain `FROM … AS node` line instead of a build argument, because
+  Dependabot updates FROM lines. `lib/deploy-guard.test.ts` checks it's pinned by digest and its
+  major matches `.node-version`.
+- Dependabot (owner's call: routine updates merge themselves when green). README
+  "Dependencies" says what merges itself and what waits.
+

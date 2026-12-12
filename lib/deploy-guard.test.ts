@@ -30,9 +30,9 @@ function jobBlock(text: string, job: string): string {
 }
 
 describe("nothing is built into the image", () => {
-  test("the Dockerfile takes no build argument but the base image", () => {
+  test("the Dockerfile takes no build argument", () => {
     const args = [...read("Dockerfile").matchAll(/^ARG\s+(\w+)/gm)].map((m) => m[1]);
-    expect(args).toEqual(["NODE_IMAGE"]);
+    expect(args).toEqual([]);
   });
 
   test("no compose file passes build arguments", () => {
@@ -73,10 +73,27 @@ function stage(name: string): string {
   return next < 0 ? text.slice(start) : text.slice(start, start + 1 + next);
 }
 
+describe("the shipped images start from the patched base", () => {
+  test("os is the Node image with Debian's security fixes applied, and both shipped stages use it", () => {
+    const os = stage("os");
+    expect(os).toMatch(/^FROM node AS os$/m);
+    expect(os).toMatch(/apt-get -y upgrade/);
+    // Nothing shipped installs packages, so npm (and its bundled packages) aren't shipped.
+    expect(os).toMatch(/rm -rf \/usr\/local\/lib\/node_modules\/npm /);
+    expect(stage("run")).toMatch(/^FROM os AS run$/m);
+  });
+
+  test("the Node image is pinned by digest, and its major matches .node-version", () => {
+    const image = read("Dockerfile").match(/^FROM node:(\d+)\.[\w.-]+@sha256:[0-9a-f]{64} AS node$/m);
+    expect(image).not.toBeNull();
+    expect(read(".node-version").trim().split(".")[0]).toBe(image?.[1]);
+  });
+});
+
 describe("the migrate image is Prisma's CLI only (Phase 48)", () => {
   test("it starts from the base image and takes only the pruned tree from the build", () => {
     const migrate = stage("migrate");
-    expect(migrate).toMatch(/^FROM \$\{NODE_IMAGE\} AS migrate$/m);
+    expect(migrate).toMatch(/^FROM os AS migrate$/m);
     expect(migrate).toMatch(/^WORKDIR \/app$/m);
     expect(migrate).not.toMatch(/^COPY \. /m);
     const fromStages = [...migrate.matchAll(/^COPY --from=(\S+)/gm)].map((m) => m[1]);
