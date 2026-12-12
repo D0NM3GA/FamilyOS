@@ -89,7 +89,7 @@ unset FAMILYOS_VERSION FAMILYOS_APP_DIGEST FAMILYOS_MIGRATE_DIGEST
 compose=(docker compose -f docker-compose.prod.yml)
 # On a first start there's no .env yet, and compose refuses every command without a version.
 [ -e .env ] || export FAMILYOS_VERSION="$tag"
-running="$("${compose[@]}" ps --status running --services 2> /dev/null || true)"
+running="$("${compose[@]}" ps --status running --services)" || fail "couldn't ask Docker what's running"
 if grep -qx db <<< "$running"; then
   log "backing up the database before anything changes"
   scripts/backup-prod.sh || fail "the backup failed: nothing was changed"
