@@ -70,7 +70,7 @@ function Row({ row, onTap }: { row: ShopRow; onTap: () => void }) {
             {row.name}
           </span>
           <span className="block text-sm text-muted-foreground">
-            {[row.size, row.forName ? `for ${row.forName}` : null, row.note ? `📝 ${row.note}` : null].filter(Boolean).join(" · ")}
+            {[row.size, row.forName ? `for ${row.forName}` : null, row.medicine ? `💊 ${row.medicine}` : null, row.note ? `📝 ${row.note}` : null].filter(Boolean).join(" · ")}
           </span>
         </span>
         <span className="shrink-0 rounded-xl border-2 border-ink/15 px-2.5 py-1 text-sm font-bold dark:border-white/15">{row.amount}</span>

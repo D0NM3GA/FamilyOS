@@ -77,6 +77,12 @@ export async function findOrCreateProductByName(
  * checked-but-not-yet-purchased row means it's already been asked for, so this is "make sure
  * it's there", not "add another one" (unlike the groceries add box, which increments).
  */
+/**
+ * A medicine's refill goes on the shared list under this name, not the medicine's (owner's call,
+ * 2026-12, like lock screens): kids see the list. Grown-ups see which medicine on the row.
+ */
+export const PHARMACY_PICKUP = "Pharmacy pickup";
+
 export async function requestItemByName(opts: {
   householdId: string;
   name: string;
@@ -93,8 +99,10 @@ export async function requestItemByName(opts: {
   // after a unique-key error, which an open Postgres transaction can't survive.
   return prisma.$transaction(async (tx) => {
     await lockList(tx, list.id);
+    // A refill is one row per medicine (they all share the Pharmacy pickup item); anything
+    // else is one row per item.
     const existing = await tx.shoppingListItem.findFirst({
-      where: { listId: list.id, productId: product.id },
+      where: source.medicationId ? { listId: list.id, medicationId: source.medicationId, done: false } : { listId: list.id, productId: product.id },
     });
     if (existing) {
       // Already asked for (by hand, say): it gains the source if it had none. Two medicines sharing

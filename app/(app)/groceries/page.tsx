@@ -50,7 +50,7 @@ export default async function GroceriesPage({
   const savedTripId = typeof purchase === "string" && /^[\w-]{1,64}$/.test(purchase) ? purchase : null;
 
   const [, list] = await Promise.all([ensureStartingSections(profile.householdId), getOrCreateActiveList(profile.householdId)]);
-  const items = await getListItems(list.id);
+  const items = await getListItems(list.id, { withMedicine: adult });
   const grouped = groupItemsByStore(items);
 
   // Both chip rows leave out anything already on the list, and "probably need soon" wins

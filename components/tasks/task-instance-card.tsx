@@ -132,7 +132,7 @@ export function TaskInstanceCard({
    * still returns plain `void`, which satisfies this widened type unchanged — a domain
    * that never returns a milestone just never triggers the extra celebration below.
    */
-  onComplete: (instanceId: string) => Promise<void | { milestone?: number | null; waiting?: boolean }>;
+  onComplete: (instanceId: string) => Promise<void | { milestone?: number | null; waiting?: boolean; already?: string }>;
   onUndo: (instanceId: string) => Promise<void>;
   /** Meds: only a grown-up may undo (lib/tasks/permissions.ts canUndoDose). */
   undoAdultsOnly?: boolean;
@@ -203,6 +203,8 @@ export function TaskInstanceCard({
   // below, once the server round-trip confirms a milestone was actually crossed.
   const [milestoneHit, setMilestoneHit] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  // Meds: someone else marked it first ("Already given by Mom at 8:02 AM").
+  const [already, setAlready] = useState<string | null>(null);
   // Phase 70c: this tick waits for a grown-up's check, so it isn't celebrated as paid.
   const [waitingNow, setWaitingNow] = useState(false);
   const waiting = optimisticStatus === "DONE" && (waitingNow || instance.awaitingCheck === true);
@@ -240,6 +242,7 @@ export function TaskInstanceCard({
 
   function handleComplete() {
     setFailed(false);
+    setAlready(null);
     setCelebrating(true);
     setTimeout(() => setCelebrating(false), 650);
     startTransition(async () => {
@@ -254,6 +257,11 @@ export function TaskInstanceCard({
         console.error("[task-card] complete failed", err);
         setCelebrating(false);
         setFailed(true);
+        return;
+      }
+      if (result && typeof result === "object" && result.already) {
+        setCelebrating(false);
+        setAlready(result.already);
         return;
       }
       // A card that's about to leave the list (or fold away) hands its Undo to the board's bar,
@@ -435,6 +443,11 @@ export function TaskInstanceCard({
         {waiting && (
           <p role="status" className={`basis-full font-bold text-amber-700 dark:text-amber-300 ${big ? "text-sm" : "text-xs"}`}>
             Waiting for a grown-up&apos;s check
+          </p>
+        )}
+        {already && (
+          <p role="alert" className={`basis-full font-bold text-amber-700 dark:text-amber-300 ${big ? "text-sm" : "text-xs"}`}>
+            {already}
           </p>
         )}
         {failed && (

@@ -25,11 +25,14 @@ import { SystemCard } from "./system-card";
  * jars ride in it sealed; each person's own readable money copy is on /finances (this page
  * may not read money).
  */
-const KIND_LABEL = { HOUSEHOLD_BACKUP: "Household backup", MONEY_BACKUP: "Own money jars", HOUSEHOLD_RESTORE: "Restore" } as const;
+const KIND_LABEL = { HOUSEHOLD_BACKUP: "Household backup", MONEY_BACKUP: "Own money jars", HOUSEHOLD_RESTORE: "Restore", MEDS_EXPORT: "Medicines spreadsheet" } as const;
 
-export default async function DataPage({ searchParams }: { searchParams: Promise<{ stepup?: string }> }) {
+export default async function DataPage({ searchParams }: { searchParams: Promise<{ stepup?: string; from?: string }> }) {
   const profile = await requireAppOn("data");
-  const stepup = (await searchParams).stepup;
+  const shown = await searchParams;
+  // A refused sensitive spreadsheet comes back with ?from=<domain>; a refused backup without.
+  const stepup = shown.from ? undefined : shown.stepup;
+  const fileStepup = shown.from ? { domain: shown.from, reason: shown.stepup } : null;
 
   // Phase 36: a turned-off app's spreadsheets aren't offered (its route says 404); the
   // household backup below still has everything.
@@ -39,7 +42,8 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
   // Restore is only for an admin on their own sign-in (Microsoft or a passkey), not a profile
   // switched to with a PIN, so it can never delete its own runner (the route re-checks).
   const canRestore = isAdmin(profile) && profile.authUserId != null && (await isSessionOwner(profile));
-  const signIn = isAdmin(profile) ? await backupSignInState(profile) : null;
+  const hasSensitive = groups.some((g) => g.files.some((f) => f.entry.sensitive));
+  const signIn = isAdmin(profile) || hasSensitive ? await backupSignInState(profile) : null;
   const history = await backupHistory(profile);
   const timeZone = (await getHouseholdSettings(profile.householdId)).timezone ?? undefined;
   const again = signIn && <SignInAgain callbackURL="/data" loginHint={signIn.email} dev={signIn.dev} microsoft={signIn.microsoft} passkey={signIn.passkey} oidc={signIn.oidc} />;
@@ -64,12 +68,27 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
         {groups.map((group) => (
           <section key={group.domain} id={group.domain} className="scroll-mt-6 rounded-lg bg-card p-4 shadow-sm ring-1 ring-border">
             <h2 className="text-sm font-semibold text-foreground">{group.title}</h2>
+            {group.files.some((f) => f.entry.sensitive) && (
+              <SensitiveNote stepup={fileStepup?.domain === group.domain ? fileStepup.reason : undefined} fresh={Boolean(signIn?.fresh && signIn.own)} own={Boolean(signIn?.own)} again={again} />
+            )}
             <ul className="mt-2 space-y-2">
               {group.files.map((file) => (
                 <li key={file.name}>
-                  <a href={file.href} className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline sm:min-h-0">
-                    {file.entry.label} (.csv)
-                  </a>
+                  {file.entry.sensitive ? (
+                    signIn?.fresh && signIn.own ? (
+                      <form method="post" action={`/${group.domain}/export/${file.name}.csv`}>
+                        <button type="submit" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline sm:min-h-0">
+                          {file.entry.label} (.csv)
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground sm:min-h-0">{file.entry.label} (.csv)</span>
+                    )
+                  ) : (
+                    <a href={file.href} className="inline-flex min-h-11 items-center text-sm font-medium text-brand-text hover:underline sm:min-h-0">
+                      {file.entry.label} (.csv)
+                    </a>
+                  )}
                   <p className="text-xs text-muted-foreground">{file.entry.description}</p>
                 </li>
               ))}
@@ -194,3 +213,35 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
     </div>
   );
 }
+
+/**
+ * A sensitive group's downloads (owner's call, 2026-12: medicines): like a backup, by the person
+ * themselves, signed in within 15 minutes; the admins are told and it's in the history below.
+ */
+function SensitiveNote({ stepup, fresh, own, again }: { stepup?: string; fresh: boolean; own: boolean; again: React.ReactNode }) {
+  return (
+    <div className="mt-1 space-y-1">
+      <p className="text-xs text-muted-foreground">These hold health details, so the admins are told when one is downloaded, and it&apos;s in the history below.</p>
+      {stepup === "blocked" && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          Your browser didn&apos;t confirm this came from here, so nothing was downloaded. Update the browser or try another one.
+        </p>
+      )}
+      {!own ? (
+        <p role={stepup === "own" ? "alert" : undefined} className={`text-xs ${stepup === "own" ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+          Switch to your own profile (on your own sign-in) to download these.
+        </p>
+      ) : (
+        !fresh && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role={stepup === "fresh" ? "alert" : undefined} className={`text-xs ${stepup === "fresh" ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+              First, sign in again (these need a sign-in from the last 15 minutes).
+            </p>
+            {again}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+

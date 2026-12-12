@@ -8,7 +8,7 @@ import { TaskInstanceCard, type Instance } from "@/components/tasks/task-instanc
 import { MilestoneToastBoard } from "@/components/tasks/milestone-toast";
 import type { SchoolDueItem } from "@/lib/school/queries";
 
-type Complete = (instanceId: string) => Promise<void | { milestone?: number | null }>;
+type Complete = (instanceId: string) => Promise<void | { milestone?: number | null; already?: string }>;
 type Undo = (instanceId: string) => Promise<void>;
 
 /**

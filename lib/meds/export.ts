@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { csvDate, csvDateTime, csvLocalDateTime, toCsv } from "@/lib/csv";
-import type { CsvExport } from "@/lib/export";
+import { after } from "next/server";
+import type { CsvExport, ExportViewer } from "@/lib/export";
+import { BACKUP_CARD, recordBackupEvent } from "@/lib/backup/audit";
+import { deliverNotifications } from "@/lib/alerts/dispatch";
 import { fullName } from "@/lib/people";
 import { describeRecurrence, formatHHmm } from "@/lib/tasks/format";
 
@@ -8,10 +11,30 @@ import { describeRecurrence, formatHHmm } from "@/lib/tasks/format";
  * Meds' CSV exports (Phase 16). Adults only, like every CSV — and like the rest of the meds
  * detail (stock, prescriber, pharmacy), which kids can't see anywhere else either.
  */
+/**
+ * Owner's call, 2026-12: every dose and the prescribers' numbers are as sensitive as a backup, so
+ * these download like one (lib/export.ts `sensitive`): recorded, and the admins are told.
+ */
+const sensitive: CsvExport["sensitive"] = {
+  record: async (viewer: ExportViewer, csv: string) => {
+    const { notificationIds } = await recordBackupEvent({
+      householdId: viewer.householdId,
+      actorId: viewer.id,
+      actorName: viewer.firstName,
+      kind: "MEDS_EXPORT",
+      includesMoney: false,
+      jarCount: 0,
+      fileText: csv,
+    });
+    after(() => deliverNotifications({ id: { in: notificationIds } }, { channels: "teams-first", card: BACKUP_CARD }));
+  },
+};
+
 export const MED_EXPORTS: Record<string, CsvExport> = {
   medications: {
     label: "Medications",
     description: "Every medication: dose, schedule, stock, prescriber and pharmacy.",
+    sensitive,
     build: async (householdId) => {
       const person = { select: { firstName: true, lastName: true, phone: true } } as const;
       const rows = await prisma.taskDefinition.findMany({
@@ -46,6 +69,7 @@ export const MED_EXPORTS: Record<string, CsvExport> = {
   "dose-history": {
     label: "Dose history",
     description: "Every scheduled dose, including upcoming ones, and when each was taken; as-needed doses when taken.",
+    sensitive,
     build: async (householdId) => {
       const rows = await prisma.taskInstance.findMany({
         where: { definition: { householdId, domain: "MED" } },
