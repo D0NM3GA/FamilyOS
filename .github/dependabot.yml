@@ -18,8 +18,14 @@ updates:
     open-pull-requests-limit: 5
     versioning-strategy: increase
     groups:
+      # Packages with an install script: package.json "allowScripts" approves each by exact version,
+      # so a new one fails the install until the owner reads its script and approves it. Kept out
+      # of "routine" so they don't hold the rest back (README "Dependencies").
+      install-scripts:
+        patterns: ["prisma", "@prisma/*", "argon2"]
       routine:
         update-types: [minor, patch]
+        exclude-patterns: ["prisma", "@prisma/*", "argon2"]
     commit-message:
       prefix: Update
 
