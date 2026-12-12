@@ -108,4 +108,6 @@ for tier in weekly monthly; do
   ls "$work"/backups/$tier/familyos-*.dump.age > /dev/null 2>&1 && ls "$work"/backups/$tier/familyos-*.dump.age.counts > /dev/null 2>&1 \
     || { echo "no $tier copy (with its counts) was kept" >&2; exit 1; }
 done
-AGE_IDENTITY_FILE="$work/backup-key.txt" scripts/restore-drill.sh "$(ls "$work"/backups/familyos-*.dump.age | head -n1)"
+AGE_IDENTITY_FILE="$work/backup-key.txt" RESTORE_DRILL_LOG="$work/backups/restore-drills.log" scripts/restore-drill.sh "$(ls "$work"/backups/familyos-*.dump.age | head -n1)"
+# After Phase 70: a drill that passes leaves its record.
+grep -q '"event":"restore_drill.ok"' "$work/backups/restore-drills.log" || { echo "the drill passed but left no record" >&2; exit 1; }
