@@ -30,6 +30,14 @@ export function canUndoChore(viewer: Viewer, i: { completedById: string | null }
   return viewer.adult || i.completedById === viewer.id;
 }
 
+/**
+ * A medicine dose: only a grown-up undoes one (owner's call, 2026-12), since a kid's undo could
+ * reset the gap between doses. The dose that was taken stays on record (DoseUndo).
+ */
+export function canUndoDose(viewer: { adult: boolean }): boolean {
+  return viewer.adult;
+}
+
 /** Skipping (and putting a skipped one back) is a grown-up's: it's how a chore would quietly disappear. */
 export function canSkipChore(viewer: Viewer): boolean {
   return viewer.adult;

@@ -13,8 +13,10 @@ export const HISTORY_DAYS = 90;
 export type DoseLine = {
   id: string;
   time: string;
-  what: "Taken" | "Skipped" | "Not marked";
+  what: "Taken" | "Skipped" | "Not marked" | "Undone";
   who: string | null;
+  /** More about it: when an undone dose was given and who took it back, or where a moved dose was due. */
+  note?: string | null;
 };
 export type DoseDay = { day: string; doses: DoseLine[] };
 
@@ -47,23 +49,35 @@ export async function doseHistory(
     select: {
       id: true,
       dueDate: true,
+      movedFrom: true,
       status: true,
       completedAt: true,
       completedBy: { select: { firstName: true } },
     },
   });
-  const days: DoseDay[] = [];
+  // Owner's call, 2026-12: a dose taken back stays in the history, so a mistaken undo still
+  // shows when it was really given.
+  const undos = await prisma.doseUndo.findMany({
+    where: { definitionId: definition.id, dueDate: { gte: since, lte: now } },
+    select: { id: true, dueDate: true, takenAt: true, undoneAt: true, takenBy: { select: { firstName: true } }, undoneBy: { select: { firstName: true } } },
+  });
+  type Entry = { at: Date; order: number; line: DoseLine };
+  const entries: Entry[] = [];
+  for (const u of undos) {
+    const gave = `Given at ${formatTimeOfDay(u.takenAt)}`;
+    const back = `taken back${u.undoneBy ? ` by ${u.undoneBy.firstName}` : ""} at ${formatTimeOfDay(u.undoneAt)}`;
+    entries.push({
+      at: u.dueDate,
+      // Beside the dose it was, just below it.
+      order: 1,
+      line: { id: u.id, time: formatTimeOfDay(u.dueDate), what: "Undone", who: u.takenBy?.firstName ?? null, note: `${gave}, ${back}` },
+    });
+  }
   for (const r of rows) {
     const at =
       r.status === "DONE" && definition.frequencyType === "AS_NEEDED"
         ? (r.completedAt ?? r.dueDate)
         : r.dueDate;
-    const day = at.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
     const line: DoseLine = {
       id: r.id,
       time: formatTimeOfDay(at),
@@ -74,7 +88,19 @@ export async function doseHistory(
             ? "Skipped"
             : "Not marked",
       who: r.status === "DONE" ? (r.completedBy?.firstName ?? null) : null,
+      note: r.movedFrom ? `Moved from ${formatTimeOfDay(r.movedFrom)}` : null,
     };
+    entries.push({ at, order: 0, line });
+  }
+  entries.sort((a, b) => b.at.getTime() - a.at.getTime() || a.order - b.order);
+  const days: DoseDay[] = [];
+  for (const { at, line } of entries) {
+    const day = at.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
     const last = days[days.length - 1];
     if (last && last.day === day) last.doses.push(line);
     else days.push({ day, doses: [line] });

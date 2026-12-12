@@ -61,6 +61,8 @@ export function appRoleSql(appUrl, ownerUrl) {
     `REVOKE ALL ON ALL TABLES IN SCHEMA ${schema} FROM ${role};`,
     `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${schema} TO ${role};`,
     `REVOKE INSERT, UPDATE, DELETE ON TABLE ${schema}."_prisma_migrations" FROM ${role};`,
+    // The change record is written only by its trigger, as the owner: the app reads it (2026-12).
+    `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ${schema}."change_record" FROM ${role};`,
     `REVOKE ALL ON ALL SEQUENCES IN SCHEMA ${schema} FROM ${role};`,
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role};`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerRole} IN SCHEMA ${schema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${role};`,

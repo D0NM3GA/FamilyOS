@@ -12,6 +12,7 @@ import { oidcPreflightFailed } from "@/lib/oidc-preflight";
 import { isSetUp } from "@/lib/setup";
 import { decodeIdTokenClaims, ENTRA, mapEntraRoleClaim } from "@/lib/entra-claims";
 import { recordSignInEvent } from "@/lib/sign-in-events";
+import { noteActor } from "@/lib/audit/context";
 import { currentAuthSecret } from "@/lib/auth-secret";
 
 const COOKIE_NAME = "active_profile";
@@ -296,6 +297,9 @@ async function loadActiveProfile() {
   // verifyPinAndSelect), never by a cookie left from someone else's.
   if (profile.authUserId && profile.id !== authPerson.id) return null;
 
+  // The request's database changes are this profile's, for the change record (route handlers
+  // reach here without requireActiveProfile, so here rather than there).
+  noteActor({ actorId: profile.id, userId: authPerson.authUserId });
   return profile;
 }
 

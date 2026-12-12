@@ -2606,3 +2606,38 @@ published image's base. All closed, each version at least 7 days old:
 - Dependabot (owner's call: routine updates merge themselves when green). README
   "Dependencies" says what merges itself and what waits.
 
+### After Phase 70: a record of every change
+
+The owner's call after the 2026-12 review: every change anywhere has a record, with what it was
+before and after. Built in the database rather than the app, so nothing can skip it: a trigger
+on every table but twelve housekeeping ones writes `change_record` in the same transaction (README
+"The change record"). Who made it rides on each statement as a SQL comment from Prisma's SQL
+commenter. The app's login can only read it. Choices made here:
+
+- A web request's "who" is kept on Next's own request store (read synchronously, as
+  `next/headers` does), because the profile is learned partway through the request and an
+  `AsyncLocalStorage.enterWith` there wouldn't reach code that awaited earlier. Jobs use
+  `recordAs`, which awaits inside, since a Prisma query only runs when awaited.
+- Updates record only the changed fields; `updatedAt` alone isn't a change. Secrets show as
+  "(hidden)".
+- Not recorded: sessions, sign-in challenges, rate limits, heartbeats, "already sent" markers and
+  copies of outside calendars (`lib/audit/tables.ts` says why for each).
+- Kept for good, no page yet. A view needs the same rules as the data it shows (money only to
+  a jar's members), so it comes with each app's own history: medicine first.
+
+### After Phase 70: dose safety
+
+The owner's calls after the 2026-12 review:
+
+- **Only a grown-up undoes a dose**, scheduled or as needed (`canUndoDose`). A kid's undo of their
+  own dose was allowed before, like a chore's, but for a medicine it also resets the gap and the
+  daily maximum, so a second dose could follow.
+- **An undone dose stays on record** in `dose_undo`: when it was due and taken, who gave it, how
+  much went back to the count, and who undid it. The history shows it as "Undone" beside the
+  dose. The change record has the rows too, but the history is where a parent looks.
+- **New times after today's dose ask first** (`lib/meds/reschedule.ts`). Saving deletes today's
+  waiting doses and plans the new times, which used to put an overdue dose on today right after
+  the morning's was taken. "Already taken" moves the taken dose to the new time with `movedFrom`,
+  the way a chore is moved, so the planner skips both. The answer carries the question it
+  answers, so times changed again before saving ask again. Only taken doses whose time is gone
+  are asked about; a new time added beside them is a new dose.

@@ -320,6 +320,7 @@ export default async function HomePage() {
                     viewerIsAdult={isAdult(profile)}
                     onComplete={completeMed}
                     onUndo={undoMed}
+                    undoAdultsOnly
                     timed
                   />
                   {asNeeded.length > 0 && (
@@ -610,6 +611,7 @@ function HomeTasks({
   viewerIsAdult,
   onComplete,
   onUndo,
+  undoAdultsOnly = false,
   timed = false,
   claimable = false,
 }: {
@@ -620,6 +622,8 @@ function HomeTasks({
   viewerIsAdult: boolean;
   onComplete: (id: string) => Promise<void | { milestone?: number | null }>;
   onUndo: (id: string) => Promise<void>;
+  /** Doses: only a grown-up may undo one. */
+  undoAdultsOnly?: boolean;
   timed?: boolean;
   claimable?: boolean;
 }) {
@@ -636,6 +640,7 @@ function HomeTasks({
       viewerIsAdult={viewerIsAdult}
       onComplete={onComplete}
       onUndo={onUndo}
+      undoAdultsOnly={undoAdultsOnly}
       showDate={overdueIds.has(i.id)}
       timeLabel={timed ? formatTimeOfDay(i.dueDate) : null}
       completeLabel={timed ? "Taken" : "Done"}

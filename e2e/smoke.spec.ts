@@ -892,6 +892,24 @@ test("taking a med and finishing a shopping trip are marked by the look too", as
   problems.expectNone();
 });
 
+test("new times after today's dose ask whether it's needed again", async () => {
+  // The test above took Vitamin D's 8:00 AM dose. Moving it to 9:00 AM asks first, and
+  // "Already taken" counts the morning's dose as today's 9:00 AM one, so nothing comes due.
+  await page.goto("/meds/manage");
+  await page.getByRole("link", { name: "Edit Vitamin D" }).click();
+  await page.getByLabel("Time", { exact: true }).fill("09:00");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  const question = page.getByRole("group", { name: "Already taken today?" });
+  await expect(question).toContainText(/8:00\sAM dose was already taken/);
+  await expect(question.getByRole("radio", { name: /^Already taken/ })).toBeChecked();
+  await expect(page.getByLabel("Medication")).toHaveValue("Vitamin D");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL(/\/meds\/manage$/);
+  await page.goto("/meds");
+  await expect(page.getByRole("button", { name: "Taken", exact: true })).toHaveCount(0);
+  problems.expectNone();
+});
+
 test("dropdowns look like the app, with the styled list only where a mouse is", async ({ browser }) => {
   // Phase 57.1 and 57.2. Settings → Household's date order is a plain dropdown.
   const shots = process.env.E2E_SHOTS; // a folder to save screenshots in, for a person to look at

@@ -457,6 +457,8 @@ export function TaskDefinitionForm({
         </p>
       )}
 
+      {state.confirmToday && <TodayQuestion key={state.confirmToday.key} question={state.confirmToday} />}
+
       <div data-covers-bottom className={formActions}>
         <button type="submit" disabled={pending} className={btnPrimary}>
           {pending ? "Saving…" : submitLabel}
@@ -544,3 +546,34 @@ function Field({
     </label>
   );
 }
+
+/**
+ * The times changed after today's dose was taken (lib/meds/reschedule.ts): was it already taken,
+ * or is it needed again today? "Already taken" is chosen to start with, since a second dose is
+ * the mistake that matters. Saving again sends the answer with the question it answers.
+ */
+function TodayQuestion({ question }: { question: NonNullable<TaskFormState["confirmToday"]> }) {
+  const one = question.taken.length === 1;
+  const givers = [...new Set(question.taken.flatMap((t) => (t.by ? [t.by] : [])))];
+  const takenWords = `Today's ${question.taken.map((t) => t.due).join(" and ")} ${one ? "dose was" : "doses were"} already taken${givers.length ? ` (given by ${givers.join(" and ")})` : ""}.`;
+  const dueWords = question.comingDue.join(" and ");
+  return (
+    <fieldset className="ui-card space-y-2 rounded-xl border-2 border-ink bg-card p-3 dark:border-white/20">
+      <legend className="px-1 font-bold">Already taken today?</legend>
+      <p role="alert" className="text-sm">
+        {takenWords} With the new times, {one ? "it" : "they"} would come due again at {dueWords} today.
+      </p>
+      <input type="hidden" name="todayDosesFor" value={question.key} />
+      <label className="flex min-h-11 items-center gap-2">
+        <input type="radio" name="todayDoses" value="done" defaultChecked />
+        <span>Already taken: count {one ? "it" : "them"} as today&rsquo;s {dueWords} {one ? "dose" : "doses"}</span>
+      </label>
+      <label className="flex min-h-11 items-center gap-2">
+        <input type="radio" name="todayDoses" value="again" />
+        <span>Needed again today at {dueWords}</span>
+      </label>
+      <p className="text-xs text-muted-foreground">Choose one, then save again.</p>
+    </fieldset>
+  );
+}
+
