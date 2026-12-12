@@ -765,6 +765,8 @@ enum BackupKind {
   /// One person's own money jars (lib/finance/backup.ts).
   MONEY_BACKUP
   HOUSEHOLD_RESTORE
+  /// A medicines spreadsheet (owner's call, 2026-12): every dose, prescriber and pharmacy.
+  MEDS_EXPORT
 }
 
 /// Phase 28: the accounting in AAA. One row per backup handed out or restore applied, written

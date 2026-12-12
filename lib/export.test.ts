@@ -68,6 +68,13 @@ describe("authorizeExport", () => {
       expect((await authorizeExport(post(), "admin", sensitive)).viewer?.id).toBe("p1");
     });
 
+    test("a page's own query stays on the way back (a medicines spreadsheet)", async () => {
+      activeProfile.current = as("ADULT");
+      expect((await authorizeExport(post({ origin: "https://evil.example" }), "adult", { stepUpPath: "/data?from=meds" })).response?.headers.get("location")).toBe(
+        "http://localhost:3000/data?from=meds&stepup=blocked",
+      );
+    });
+
     test("a switched profile or a stale sign-in goes back to the page to fix it", async () => {
       activeProfile.current = as("ADMIN");
       signIn.own = false;

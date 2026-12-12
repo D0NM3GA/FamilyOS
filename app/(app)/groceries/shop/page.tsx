@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { getOrCreateActiveList } from "@/lib/shopping-list";
 import { getListItems, NO_STORE } from "@/lib/groceries/queries";
+import { isAdult } from "@/lib/authz";
 import { amountLabel, describeSize } from "@/lib/groceries/size";
 import type { ShopRow } from "@/lib/groceries/shop";
 import { ShopView } from "./shop-view";
@@ -23,7 +24,7 @@ export default async function ShopPage() {
   await requireAppOn("groceries");
   const profile = await requireActiveProfile();
   const list = await getOrCreateActiveList(profile.householdId);
-  const items = await getListItems(list.id);
+  const items = await getListItems(list.id, { withMedicine: isAdult(profile) });
 
   const rows: ShopRow[] = items.map((i) => ({
     id: i.id,
@@ -35,6 +36,7 @@ export default async function ShopPage() {
     sectionOrder: i.product.group?.sortOrder ?? Number.MAX_SAFE_INTEGER,
     forName: i.requestedBy?.firstName ?? null,
     note: i.note,
+    medicine: i.medicine,
     done: i.done,
   }));
   const stores = [...new Set(rows.map((r) => r.storeName))].sort((a, b) =>

@@ -50,10 +50,15 @@ const productForList = {
   },
 } as const;
 
-export async function getListItems(listId: string) {
-  return prisma.shoppingListItem.findMany({
+/**
+ * `withMedicine`: a refill row is a generic "Pharmacy pickup" (lib/shopping-list.ts); grown-ups
+ * also get which medicine it's for. Kids' pages never ask, so the name never reaches them.
+ */
+export async function getListItems(listId: string, opts: { withMedicine?: boolean } = {}) {
+  const rows = await prisma.shoppingListItem.findMany({
     where: { listId },
     select: {
+      medication: { select: { taskDefinition: { select: { title: true } } } },
       id: true,
       productId: true,
       quantity: true,
@@ -67,6 +72,7 @@ export async function getListItems(listId: string) {
     },
     orderBy: [{ done: "asc" }, { createdAt: "asc" }],
   });
+  return rows.map(({ medication, ...row }) => ({ ...row, medicine: opts.withMedicine ? (medication?.taskDefinition.title ?? null) : null }));
 }
 
 /** The minimal shape groupItemsByStore actually reads — generic over this (like

@@ -2707,6 +2707,24 @@ go-live. Choices made here:
 - **Retention** (the owner's call): medicine and money history are kept for good. Written in the
   README and the runbook.
 
+### After Phase 70: medicine details stay where they belong
+
+From the 2026-12 review, the owner's calls:
+
+- **Refills are a "Pharmacy pickup"** on the shared list, one row per medicine (tied by
+  `medicationId`, so finishing the trip still restocks the right one). Grown-ups see the
+  medicine on the row and in Shop mode; kids' pages never load it. The printed list stays generic.
+- **The Outlook copy names no medicine**: "💊 Ivy: dose".
+- **Medicine spreadsheets download like a backup** (`CsvExport.sensitive`): posted from /data,
+  the person's own sign-in within 15 minutes, a `MEDS_EXPORT` backup event, and the admins are
+  told. A refused one comes back to /data?from=meds with the reason.
+- **A dose someone already marked says so** ("Already given by Mom at 8:02 AM") instead of
+  nothing happening.
+- **The medicine name lookup is for grown-ups**, at most 30 a minute each (`lib/throttle.ts`,
+  in memory: the app is one process).
+- Left as they are, on purpose: later doses can still be marked early (an evening dose given at
+  dinner), and as-needed doses still earn stickers.
+
 ### After Phase 70: money details stay with the jar
 
 From the private money and medicine review (2026-12):

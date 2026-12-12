@@ -145,8 +145,31 @@ describe.skipIf(!RUN)("medicine stock (database)", { timeout: 60_000 }, () => {
     const title = `Weekly refill ${t}`;
     const { dose } = await medicine(title, { quantityOnHand: 8, doseAmount: 1, refillThresholdQuantity: null });
     await completeInstance(dose.id);
-    const item = await prisma.shoppingListItem.findFirst({ where: { list: { householdId: ids.h }, product: { name: title } } });
+    // On the shared list as a Pharmacy pickup, tied to the medicine (2026-12): kids see the list.
+    expect(await prisma.shoppingListItem.count({ where: { list: { householdId: ids.h }, product: { name: title } } })).toBe(0);
+    const item = await prisma.shoppingListItem.findFirst({ where: { list: { householdId: ids.h }, product: { name: "Pharmacy pickup" } }, select: { medicationId: true } });
     expect(item).not.toBeNull();
+  });
+
+  test("two medicines running low are two pickups; the list names the medicine to grown-ups only", async () => {
+    const { completeInstance } = await import("@/app/(app)/meds/actions");
+    const { getListItems } = await import("@/lib/groceries/queries");
+    const a = await medicine(`Low A ${t}`, { quantityOnHand: 3, doseAmount: 1, refillThresholdQuantity: 5 });
+    const b = await medicine(`Low B ${t}`, { quantityOnHand: 3, doseAmount: 1, refillThresholdQuantity: 5 });
+    await completeInstance(a.dose.id);
+    await completeInstance(b.dose.id);
+    const rows = await prisma.shoppingListItem.findMany({ where: { medicationId: { in: [a.med.id, b.med.id] } }, select: { listId: true, product: { select: { name: true } } } });
+    expect(rows.map((r) => r.product.name)).toEqual(["Pharmacy pickup", "Pharmacy pickup"]);
+    const forGrownUps = (await getListItems(rows[0].listId, { withMedicine: true })).map((i) => i.medicine);
+    expect(forGrownUps).toEqual(expect.arrayContaining([`Low A ${t}`, `Low B ${t}`]));
+    expect((await getListItems(rows[0].listId)).every((i) => i.medicine === null)).toBe(true);
+  });
+
+  test("marking a dose someone already gave says who and when", async () => {
+    const { completeInstance } = await import("@/app/(app)/meds/actions");
+    const { dose } = await medicine(`Twice ${t}`, { quantityOnHand: null, doseAmount: null });
+    expect(await completeInstance(dose.id)).toBeUndefined();
+    expect(await completeInstance(dose.id)).toEqual({ already: expect.stringMatching(/^Already given by Dad at \d{1,2}:\d{2}\s[AP]M\.$/) });
   });
 });
 

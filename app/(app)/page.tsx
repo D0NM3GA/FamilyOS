@@ -620,7 +620,7 @@ function HomeTasks({
   noun: string;
   viewerId: string;
   viewerIsAdult: boolean;
-  onComplete: (id: string) => Promise<void | { milestone?: number | null }>;
+  onComplete: (id: string) => Promise<void | { milestone?: number | null; already?: string }>;
   onUndo: (id: string) => Promise<void>;
   /** Doses: only a grown-up may undo one. */
   undoAdultsOnly?: boolean;

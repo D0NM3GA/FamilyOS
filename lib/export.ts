@@ -27,6 +27,13 @@ export type ExportLevel = "adult" | "admin";
  */
 export type SensitiveExport = { stepUpPath: string };
 
+/** Back to the page with ?stepup=<reason>, keeping any query the page put on its own path. */
+function stepUpUrl(path: string, reason: string, base: string): URL {
+  const url = new URL(path, base);
+  url.searchParams.set("stepup", reason);
+  return url;
+}
+
 export function hostOf(origin: string | null): string | null {
   if (!origin) return null;
   try {
@@ -66,7 +73,7 @@ export async function authorizeExport(
     const navigating = h.get("sec-fetch-mode") === "navigate" || h.get("sec-fetch-mode") == null;
     const back = (reason: "own" | "fresh" | "blocked") =>
       navigating
-        ? { response: NextResponse.redirect(new URL(`${sensitive.stepUpPath}?stepup=${reason}`, request.url), 303) }
+        ? { response: NextResponse.redirect(stepUpUrl(sensitive.stepUpPath, reason, request.url), 303) }
         : { response: new NextResponse(null, { status: 403 }) };
     if (request.method !== "POST" || h.get("sec-fetch-site") !== "same-origin" || !host || hostOf(h.get("origin")) !== host) {
       // A cross-site post is refused before this (403); a same-site one just can't prove it.
@@ -115,10 +122,19 @@ export async function exportAppOn(householdId: string, domain: string): Promise<
 }
 
 /** One downloadable CSV a domain offers. `build` returns the finished CSV text. */
+export type ExportViewer = { id: string; householdId: string; firstName: string; role: Viewer["role"] };
+
 export type CsvExport = {
   label: string;
   description: string;
-  build: (householdId: string) => Promise<string>;
+  /** `viewer`: who's downloading, for a domain whose rows depend on it (a private medicine). */
+  build: (householdId: string, viewer: ExportViewer) => Promise<string>;
+  /**
+   * A sensitive spreadsheet (owner's call, 2026-12: medicines) is downloaded like a backup:
+   * posted from /data by the person themselves, signed in within 15 minutes, and `record`
+   * is awaited before the file leaves (it writes the event and tells who should know).
+   */
+  sensitive?: { record: (viewer: ExportViewer, csv: string) => Promise<void> };
 };
 
 /**
@@ -136,11 +152,13 @@ export async function serveCsvExport(
   const entry = name != null && Object.hasOwn(registry, name) ? registry[name] : undefined;
   if (!entry) return new NextResponse(null, { status: 404 });
 
-  const auth = await authorizeExport(request, "adult");
+  const auth = await authorizeExport(request, "adult", entry.sensitive ? { stepUpPath: `/data?from=${domain}` } : undefined);
   if (auth.response) return auth.response;
   // Phase 36: a turned-off app has no downloads (its data is still in the full backup).
   if (!(await exportAppOn(auth.viewer.householdId, domain))) return new NextResponse(null, { status: 404 });
 
-  const csv = await entry.build(auth.viewer.householdId);
+  const viewer: ExportViewer = { id: auth.viewer.id, householdId: auth.viewer.householdId, firstName: auth.viewer.firstName, role: auth.viewer.role };
+  const csv = await entry.build(auth.viewer.householdId, viewer);
+  if (entry.sensitive) await entry.sensitive.record(viewer, csv);
   return downloadResponse(csv, `${domain}-${name}-${exportDateStamp()}.csv`, "text/csv; charset=utf-8");
 }
