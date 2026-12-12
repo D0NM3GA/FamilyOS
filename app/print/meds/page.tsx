@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { describeRecurrence, formatHHmm } from "@/lib/tasks/format";
 import { PrintEmpty, PrintRow, PrintSection, PrintShell, PrintTable, PrintToolbarLink, Td } from "@/components/print/print-shell";
 import { requireAppOn } from "@/lib/app-guard";
+import { visibleMeds } from "@/lib/tasks/med-visibility";
 
 export const metadata: Metadata = { title: "Medication list" };
 
@@ -37,7 +38,7 @@ export default async function MedsPrintPage({ searchParams }: { searchParams: Pr
   const [household, definitions] = await Promise.all([
     getHouseholdSettings(profile.householdId),
     prisma.taskDefinition.findMany({
-      where: { householdId: profile.householdId, domain: "MED", active: true },
+      where: { householdId: profile.householdId, domain: "MED", active: true, ...visibleMeds(profile) },
       select: {
         id: true,
         title: true,

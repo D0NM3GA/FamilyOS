@@ -109,11 +109,11 @@ describe.skipIf(!RUN)("as-needed medicines (database)", { timeout: 60_000 }, () 
 
   test("off the board; the history for grown-ups and the medicine's person only", async () => {
     const { getBoardInstances } = await import("@/lib/tasks/queries");
-    const board = await getBoardInstances(ids.h, { domain: "MED", horizonDays: 0 });
+    const board = await getBoardInstances(ids.h, { domain: "MED", horizonDays: 0, seenBy: { id: "", role: "ADMIN" as const } });
     expect([...board.overdue, ...board.dueToday, ...board.upcoming]).toHaveLength(0);
 
     const { getAsNeeded } = await import("./as-needed-queries");
-    const [row] = await getAsNeeded(ids.h);
+    const [row] = await getAsNeeded(ids.h, { seenBy: { id: "", role: "ADMIN" as const } });
     expect(row).toMatchObject({ definitionId: ids.def, canTakeNow: false, dosesLeft: "5 doses left", person: { firstName: "Ivy" } });
     expect(row.status).toMatch(/^Last taken .* \(Dad\) · next from /);
 

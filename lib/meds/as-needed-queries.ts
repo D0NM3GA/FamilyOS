@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { dosesLeft, nextAllowed, whenWords } from "./as-needed";
+import { visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 
 /**
  * Phase 65a: the household's as-needed medicines with what their row says: when the last dose
@@ -22,7 +23,8 @@ const LAST_DOSE_DAYS = 90;
 
 export async function getAsNeeded(
   householdId: string,
-  opts: { personId?: string; now?: Date } = {},
+  /** `seenBy`: who's looking (a medicine private to someone else stays out). */
+  opts: { seenBy: MedViewer; personId?: string; now?: Date },
 ): Promise<AsNeededView[]> {
   const now = opts.now ?? new Date();
   const defs = await prisma.taskDefinition.findMany({
@@ -31,6 +33,7 @@ export async function getAsNeeded(
       domain: "MED",
       frequencyType: "AS_NEEDED",
       active: true,
+      ...visibleMeds(opts.seenBy),
       ...(opts.personId ? { assignees: { some: { id: opts.personId } } } : {}),
     },
     select: {

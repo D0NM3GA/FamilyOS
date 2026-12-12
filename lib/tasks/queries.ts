@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { TaskDomain } from "@/app/generated/prisma/enums";
 import { atMidnight, addDays } from "./schedule";
 import { overdueSince } from "./skip";
+import { visibleMeds, type MedViewer } from "./med-visibility";
 
 type BucketableInstance = { status: "PENDING" | "DONE" | "SKIPPED"; dueDate: Date };
 
@@ -36,9 +37,12 @@ export async function getBoardInstances(
   householdId: string,
   /** `includeUnassigned` with `personId`: their own plus "Anyone" ones (a kid's "my chores"). */
   /** `unassignedOnly` (Phase 59.4a): only the "Anyone" ones, for the list's Anyone's chip. */
-  opts: { horizonDays?: number; personId?: string; includeUnassigned?: boolean; unassignedOnly?: boolean; domain: TaskDomain },
+  /** `seenBy`: who's looking, required for medicines (one private to someone else stays out). */
+  opts: { horizonDays?: number; personId?: string; includeUnassigned?: boolean; unassignedOnly?: boolean; domain: TaskDomain; seenBy?: MedViewer },
 ) {
   const { horizonDays = 14, personId, includeUnassigned = false, unassignedOnly = false, domain } = opts;
+  // Fails loudly rather than showing everyone's: a board of medicines without a viewer is a bug.
+  if (domain === "MED" && !opts.seenBy) throw new Error("A medicine board needs its viewer");
   const today = atMidnight(new Date());
   const horizon = addDays(today, horizonDays); // last calendar day included, at midnight
   const horizonExclusive = addDays(horizon, 1); // start of the day after — DB filter uses this
@@ -48,7 +52,7 @@ export async function getBoardInstances(
   // in one where would overwrite each other (the person filter silently dropped).
   const scope = {
     // Phase 65a: as-needed doses have their own row (components/meds/as-needed-row.tsx), not the board's.
-    definition: { householdId, domain, frequencyType: { not: "AS_NEEDED" as const } },
+    definition: { householdId, domain, frequencyType: { not: "AS_NEEDED" as const }, ...(opts.seenBy ? visibleMeds(opts.seenBy) : {}) },
     ...(personId ? { AND: [includeUnassigned ? { OR: [{ assignedToId: personId }, { assignedToId: null }] } : { assignedToId: personId }] } : {}),
     ...(unassignedOnly && !personId ? { AND: [{ assignedToId: null }] } : {}),
   };

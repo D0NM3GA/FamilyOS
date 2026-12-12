@@ -119,11 +119,11 @@ describe.skipIf(!RUN)("medicine stock (database)", { timeout: 60_000 }, () => {
     await prisma.taskInstance.create({ data: { definitionId: chore.id, dueDate: atMidnight(new Date()), assignedToId: ids.dad } });
     const from = atMidnight(new Date());
     const until = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
-    const rows = await loadTaskInstances(ids.h, { domains: ["CHORE", "MED"], from, until, dosesFor: kid.id });
+    const rows = await loadTaskInstances(ids.h, { domains: ["CHORE", "MED"], from, until, dosesFor: kid.id, seenBy: { id: kid.id, role: "KID" } });
     const meds = rows.filter((r) => r.domain === "MED");
     expect(meds.map((r) => r.id)).toEqual([own.dose.id]);
     expect(rows.some((r) => r.domain === "CHORE")).toBe(true);
-    const all = await loadTaskInstances(ids.h, { domains: ["CHORE", "MED"], from, until });
+    const all = await loadTaskInstances(ids.h, { domains: ["CHORE", "MED"], from, until, seenBy: { id: "", role: "ADMIN" as const } });
     expect(all.filter((r) => r.domain === "MED").length).toBeGreaterThan(1);
   });
 
@@ -160,7 +160,7 @@ describe.skipIf(!RUN)("medicine stock (database)", { timeout: 60_000 }, () => {
     await completeInstance(b.dose.id);
     const rows = await prisma.shoppingListItem.findMany({ where: { medicationId: { in: [a.med.id, b.med.id] } }, select: { listId: true, product: { select: { name: true } } } });
     expect(rows.map((r) => r.product.name)).toEqual(["Pharmacy pickup", "Pharmacy pickup"]);
-    const forGrownUps = (await getListItems(rows[0].listId, { withMedicine: true })).map((i) => i.medicine);
+    const forGrownUps = (await getListItems(rows[0].listId, { medicineFor: { id: "", role: "ADULT" } })).map((i) => i.medicine);
     expect(forGrownUps).toEqual(expect.arrayContaining([`Low A ${t}`, `Low B ${t}`]));
     expect((await getListItems(rows[0].listId)).every((i) => i.medicine === null)).toBe(true);
   });

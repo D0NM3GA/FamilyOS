@@ -50,7 +50,7 @@ describe.skipIf(!RUN)("skipping chores and doses (database)", () => {
   test("the board shows a week of overdue and counts the rest, which one tap marks missed", async () => {
     const recent = await inst(ids.med, -OVERDUE_WINDOW_DAYS);
     const old = await Promise.all([inst(ids.med, -OVERDUE_WINDOW_DAYS - 1), inst(ids.med, -20)]);
-    const board = await getBoardInstances(ids.h, { domain: "MED" });
+    const board = await getBoardInstances(ids.h, { domain: "MED", seenBy: { id: "", role: "ADMIN" as const } });
     expect(board.overdue.map((i) => i.id)).toEqual([recent.id]);
     expect(board.olderMissed).toBe(2);
 
@@ -62,7 +62,7 @@ describe.skipIf(!RUN)("skipping chores and doses (database)", () => {
       [old[0].id]: "SKIPPED",
       [old[1].id]: "SKIPPED",
     });
-    expect((await getBoardInstances(ids.h, { domain: "MED" })).olderMissed).toBe(0);
+    expect((await getBoardInstances(ids.h, { domain: "MED", seenBy: { id: "", role: "ADMIN" as const } })).olderMissed).toBe(0);
   });
 
   test("\"my chores\" can include the Anyone ones", async () => {

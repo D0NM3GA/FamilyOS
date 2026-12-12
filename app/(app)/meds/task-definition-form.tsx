@@ -38,7 +38,8 @@ const checkInChip = "size-4 shrink-0 accent-ink";
 
 type Action = (prevState: TaskFormState, formData: FormData) => Promise<TaskFormState>;
 
-type Member = { id: string; firstName: string; lastName: string | null };
+/** `grownUp`: an adult or admin, whose own medicine can be private. */
+type Member = { id: string; firstName: string; lastName: string | null; grownUp: boolean };
 type Contact = { id: string; firstName: string; lastName: string | null };
 
 type Defaults = {
@@ -60,12 +61,15 @@ type Defaults = {
   maxPerDay?: number | null;
   prescriberId?: string | null;
   pharmacyId?: string | null;
+  /** After Phase 70: only its person and the admins see it. */
+  private?: boolean;
 };
 
 export function TaskDefinitionForm({
   action,
   defaults,
   members,
+  viewer,
   contacts,
   usedPrescriberIds = [],
   usedPharmacyIds = [],
@@ -75,6 +79,8 @@ export function TaskDefinitionForm({
   action: Action;
   defaults?: Defaults;
   members: Member[];
+  /** Who's filling it in: the person themselves or an admin may make a medicine private. */
+  viewer: { id: string; admin: boolean };
   contacts: Contact[];
   usedPrescriberIds?: string[];
   usedPharmacyIds?: string[];
@@ -87,6 +93,10 @@ export function TaskDefinitionForm({
   // Phase 68a: a course ends after N days or on a date; a stored end shows as its date.
   const [endMode, setEndMode] = useState<"never" | "days" | "date">(defaults?.endDate ? "date" : "never");
   const [assigneeId, setAssigneeId] = useState<string | undefined>(defaults?.assigneeIds?.[0]);
+  const [isPrivate, setIsPrivate] = useState(defaults?.private ?? false);
+  // Only a grown-up's own medicine, and only for them or an admin (the server checks it too).
+  // Hidden, it isn't sent, so switching to a kid leaves the medicine shared.
+  const canMakePrivate = Boolean(assigneeId && members.find((m) => m.id === assigneeId)?.grownUp && (viewer.admin || viewer.id === assigneeId));
   const [times, setTimes] = useState<string[]>(
     defaults?.timesOfDay && defaults.timesOfDay.length > 0 ? defaults.timesOfDay : ["08:00"],
   );
@@ -399,6 +409,16 @@ export function TaskDefinitionForm({
           ))}
         </div>
       </fieldset>
+
+      {canMakePrivate && (
+        <label className="flex min-h-11 items-start gap-2 text-sm">
+          <input type="checkbox" name="private" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="mt-1 size-4" />
+          <span>
+            <span className="font-bold">Only me and the admins can see this</span>
+            <span className="block text-muted-foreground">Other grown-ups won&apos;t see it, its doses or its reminders anywhere in the app.</span>
+          </span>
+        </label>
+      )}
 
       <MoreOptions open={Boolean(defaults) || Boolean(state.error)} summary="Start date, rewards, stock, prescriber, pharmacy">
         <Field

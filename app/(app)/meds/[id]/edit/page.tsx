@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireActiveProfile } from "@/lib/active-profile";
-import { isAdult } from "@/lib/authz";
+import { isAdmin, isAdult } from "@/lib/authz";
 import { getHouseholdMembers, listPeople } from "@/lib/people";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/page-header";
@@ -8,6 +8,7 @@ import { getMedContactsUsed } from "@/lib/meds/contacts-used";
 import { updateTaskDefinition } from "../../actions";
 import { TaskDefinitionForm } from "../../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { visibleMeds } from "@/lib/tasks/med-visibility";
 
 export default async function EditMedPage({
   params,
@@ -29,19 +30,20 @@ export default async function EditMedPage({
 
   const [definition, householdMembers, contactPeople, used] = await Promise.all([
     prisma.taskDefinition.findFirst({
-      where: { id, householdId: profile.householdId, domain: "MED" },
+      where: { id, householdId: profile.householdId, domain: "MED", ...visibleMeds(profile) },
       include: { assignees: { omit: { photo: true } }, medication: true },
     }),
     getHouseholdMembers(profile.householdId),
     listPeople(profile.householdId, { filter: "contact" }),
-    getMedContactsUsed(profile.householdId),
+    getMedContactsUsed(profile.householdId, profile),
   ]);
   if (!definition) notFound();
 
-  const members = householdMembers.map(({ id, firstName, lastName }) => ({
-    id,
-    firstName,
-    lastName,
+  const members = householdMembers.map((p) => ({
+    id: p.id,
+    firstName: p.firstName,
+    lastName: p.lastName,
+    grownUp: isAdult(p),
   }));
   const contacts = contactPeople.map(({ id, firstName, lastName }) => ({ id, firstName, lastName }));
 
@@ -54,6 +56,7 @@ export default async function EditMedPage({
         <TaskDefinitionForm
           action={updateTaskDefinition.bind(null, definition.id)}
           members={members}
+          viewer={{ id: profile.id, admin: isAdmin(profile) }}
           contacts={contacts}
           usedPrescriberIds={used.prescriberIds}
           usedPharmacyIds={used.pharmacyIds}
@@ -77,6 +80,7 @@ export default async function EditMedPage({
             maxPerDay: definition.medication?.maxPerDay ?? null,
             prescriberId: definition.medication?.prescriberId ?? null,
             pharmacyId: definition.medication?.pharmacyId ?? null,
+            private: definition.medication?.private ?? false,
           }}
         />
       </div>

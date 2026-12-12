@@ -6,6 +6,7 @@ import { BACKUP_CARD, recordBackupEvent } from "@/lib/backup/audit";
 import { deliverNotifications } from "@/lib/alerts/dispatch";
 import { fullName } from "@/lib/people";
 import { describeRecurrence, formatHHmm } from "@/lib/tasks/format";
+import { visibleMeds } from "@/lib/tasks/med-visibility";
 
 /**
  * Meds' CSV exports (Phase 16). Adults only, like every CSV — and like the rest of the meds
@@ -35,10 +36,10 @@ export const MED_EXPORTS: Record<string, CsvExport> = {
     label: "Medications",
     description: "Every medication: dose, schedule, stock, prescriber and pharmacy.",
     sensitive,
-    build: async (householdId) => {
+    build: async (householdId, viewer) => {
       const person = { select: { firstName: true, lastName: true, phone: true } } as const;
       const rows = await prisma.taskDefinition.findMany({
-        where: { householdId, domain: "MED" },
+        where: { householdId, domain: "MED", ...visibleMeds(viewer) },
         include: {
           assignees: { select: { firstName: true, lastName: true }, orderBy: { firstName: "asc" } },
           medication: { include: { prescriber: person, pharmacy: person } },
@@ -70,9 +71,9 @@ export const MED_EXPORTS: Record<string, CsvExport> = {
     label: "Dose history",
     description: "Every scheduled dose, including upcoming ones, and when each was taken; as-needed doses when taken.",
     sensitive,
-    build: async (householdId) => {
+    build: async (householdId, viewer) => {
       const rows = await prisma.taskInstance.findMany({
-        where: { definition: { householdId, domain: "MED" } },
+        where: { definition: { householdId, domain: "MED", ...visibleMeds(viewer) } },
         include: {
           definition: { select: { title: true } },
           assignedTo: { select: { firstName: true } },
