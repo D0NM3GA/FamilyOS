@@ -187,4 +187,9 @@ describe("production containers (after Phase 70)", () => {
     }
   });
 
+  test("the images can be pinned by digest, and an unset digest still runs the tag", () => {
+    const compose = read("docker-compose.prod.yml");
+    expect(compose).toMatch(/\$\{FAMILYOS_VERSION:\?[^}]*\}\$\{FAMILYOS_APP_DIGEST:\+@\$\{FAMILYOS_APP_DIGEST\}\}/);
+    expect(compose).toMatch(/\$\{FAMILYOS_VERSION:\?[^}]*\}\$\{FAMILYOS_MIGRATE_DIGEST:\+@\$\{FAMILYOS_MIGRATE_DIGEST\}\}/);
+  });
 });
