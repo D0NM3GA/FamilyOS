@@ -51,9 +51,10 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
           // Camera for barcode scanning (Phase 10.5); nothing else.
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()" },
-          // HTTPS only once hosted. No includeSubDomains: other names on the same domain
-          // aren't this app's to pin.
-          ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
+          // HTTPS only once hosted. includeSubDomains reaches only names under the app's own
+          // hostname (a sibling on the same domain is never pinned by it), and nothing under it
+          // should ever be plain http.
+          ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
         ],
       },
       {
