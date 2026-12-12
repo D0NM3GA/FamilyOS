@@ -65,15 +65,28 @@ describe.skipIf(!RUN)("as-needed medicines (database)", { timeout: 60_000 }, () 
     const dose = await prisma.taskInstance.findFirstOrThrow({ where: { definitionId: ids.def } });
     // The scheduled-dose undo would put it back to waiting: it refuses.
     const { uncompleteInstance } = await import("@/app/(app)/meds/actions");
-    await as(ids.ivy);
+    await as(ids.dad);
     await expect(uncompleteInstance(dose.id)).rejects.toThrow("Use the as-needed actions");
     expect(dose).toMatchObject({ status: "DONE", assignedToId: ids.ivy, completedById: ids.ivy, quantityConsumed: 1 });
     expect(await prisma.pointsLedger.count({ where: { instanceId: dose.id, personId: ids.ivy } })).toBe(1);
 
+    // Owner's call, 2026-12: a kid can't take a dose back, even their own (it would reset the gap).
     await as(ids.ivy);
+    await expect(undoAsNeeded(dose.id)).rejects.toThrow("Only adults can do that");
+    expect(await prisma.taskInstance.count({ where: { definitionId: ids.def } })).toBe(1);
+
+    await as(ids.dad);
     await undoAsNeeded(dose.id);
     expect(await prisma.taskInstance.count({ where: { definitionId: ids.def } })).toBe(0);
     expect(await onHand()).toBe(8);
+    // The dose that was taken stays on record.
+    expect(await prisma.doseUndo.findFirst({ where: { definitionId: ids.def } })).toMatchObject({
+      instanceId: dose.id,
+      takenAt: dose.completedAt,
+      takenById: ids.ivy,
+      undoneById: ids.dad,
+      quantity: 1,
+    });
   });
 
   test("the daily maximum; a refill item at a few doses left", async () => {
@@ -106,7 +119,11 @@ describe.skipIf(!RUN)("as-needed medicines (database)", { timeout: 60_000 }, () 
 
     const { doseHistory } = await import("./history");
     const viewer = async (id: string) => prisma.person.findUniqueOrThrow({ where: { id }, select: { id: true, householdId: true, role: true } });
-    expect((await doseHistory(ids.def, await viewer(ids.dad)))?.taken).toBe(2);
+    const history = await doseHistory(ids.def, await viewer(ids.dad));
+    expect(history?.taken).toBe(2);
+    // The dose taken back in the first test is still there, saying who gave it and who undid it.
+    const undone = history?.days.flatMap((d) => d.doses).find((x) => x.what === "Undone");
+    expect(undone).toMatchObject({ who: "Ivy", note: expect.stringMatching(/^Given at .*, taken back by Dad at /) });
     expect(await doseHistory(ids.def, await viewer(ids.ivy))).not.toBeNull();
     expect(await doseHistory(ids.def, await viewer(ids.max))).toBeNull();
   });

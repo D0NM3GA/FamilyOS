@@ -13,7 +13,7 @@ import { useRewardWords } from "@/components/family-look";
 import { rewardCount } from "@/lib/reward-words";
 import { StatusPill } from "@/components/status-pill";
 import type { WorkItem } from "@/lib/work-items/types";
-import { canDoChore, canSkipChore, canUndoChore } from "@/lib/tasks/permissions";
+import { canDoChore, canSkipChore, canUndoChore, canUndoDose } from "@/lib/tasks/permissions";
 import { SelectBox, useSelection } from "@/components/selection";
 
 // Not imported from lib/people.ts's fullName: that module's top-level `import { prisma }`
@@ -122,6 +122,7 @@ export function TaskInstanceCard({
   onMove,
   selectable = false,
   notYet = false,
+  undoAdultsOnly = false,
 }: {
   instance: Instance;
   viewerId: string;
@@ -133,6 +134,8 @@ export function TaskInstanceCard({
    */
   onComplete: (instanceId: string) => Promise<void | { milestone?: number | null; waiting?: boolean }>;
   onUndo: (instanceId: string) => Promise<void>;
+  /** Meds: only a grown-up may undo (lib/tasks/permissions.ts canUndoDose). */
+  undoAdultsOnly?: boolean;
   /** Adult-only "cheap swap" — reassign a still-PENDING instance to someone else. Omitted
    * entirely by Meds' board; only rendered here when both this AND reassignCandidates are
    * given, so a domain that doesn't pass them gets no UI for it, not a broken one. */
@@ -214,7 +217,8 @@ export function TaskInstanceCard({
 
   const who = { id: viewerId, adult: viewerIsAdult };
   const canComplete = !notYet && optimisticStatus === "PENDING" && canDoChore(who, { assignedToId: instance.assignedTo?.id ?? null }, claimable);
-  const canUndo = optimisticStatus === "DONE" && canUndoChore(who, { completedById: instance.completedBy?.id ?? null });
+  const mayUndo = (completedById: string | null) => (undoAdultsOnly ? canUndoDose(who) : canUndoChore(who, { completedById }));
+  const canUndo = optimisticStatus === "DONE" && mayUndo(instance.completedBy?.id ?? null);
   const others = (reassignCandidates ?? []).filter((m) => m.id !== instance.assignedTo?.id);
   const canReassign = Boolean(onReassign) && others.length > 0 && viewerIsAdult && optimisticStatus === "PENDING";
   const canSkip = Boolean(onSkip) && canSkipChore(who) && optimisticStatus === "PENDING";
@@ -254,7 +258,7 @@ export function TaskInstanceCard({
       }
       // A card that's about to leave the list (or fold away) hands its Undo to the board's bar,
       // which stays long enough to reach.
-      if ((disappearsOnComplete || foldsWhenDone) && canUndoChore(who, { completedById: viewerId })) {
+      if ((disappearsOnComplete || foldsWhenDone) && mayUndo(viewerId)) {
         reportUndo?.({ title: instance.definition.title, undo: () => onUndo(instance.id) });
       }
       if (result && typeof result === "object" && result.waiting) {

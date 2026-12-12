@@ -53,7 +53,7 @@ export default async function DoseHistoryPrintPage({
                 {d.doses.map((x) => (
                   <PrintRow key={x.id}>
                     <Td className="w-24 tabular-nums">{x.time}</Td>
-                    <Td>{x.what}</Td>
+                    <Td>{x.note ? `${x.what} (${x.note})` : x.what}</Td>
                     <Td>{x.who ?? ""}</Td>
                   </PrintRow>
                 ))}

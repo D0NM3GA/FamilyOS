@@ -150,6 +150,7 @@ export function BigHome({
                 viewerIsAdult={viewerIsAdult}
                 onComplete={onCompleteMed}
                 onUndo={onUndoMed}
+                undoAdultsOnly
                 size="big"
                 completeLabel="Taken"
                 showDate={overdueMedIds.includes(i.id)}

@@ -2625,3 +2625,19 @@ commenter. The app's login can only read it. Choices made here:
 - Kept for good, no page yet. A view needs the same rules as the data it shows (money only to
   a jar's members), so it comes with each app's own history: medicine first.
 
+### After Phase 70: dose safety
+
+The owner's calls after the 2026-12 review:
+
+- **Only a grown-up undoes a dose**, scheduled or as needed (`canUndoDose`). A kid's undo of their
+  own dose was allowed before, like a chore's, but for a medicine it also resets the gap and the
+  daily maximum, so a second dose could follow.
+- **An undone dose stays on record** in `dose_undo`: when it was due and taken, who gave it, how
+  much went back to the count, and who undid it. The history shows it as "Undone" beside the
+  dose. The change record has the rows too, but the history is where a parent looks.
+- **New times after today's dose ask first** (`lib/meds/reschedule.ts`). Saving deletes today's
+  waiting doses and plans the new times, which used to put an overdue dose on today right after
+  the morning's was taken. "Already taken" moves the taken dose to the new time with `movedFrom`,
+  the way a chore is moved, so the planner skips both. The answer carries the question it
+  answers, so times changed again before saving ask again. Only taken doses whose time is gone
+  are asked about; a new time added beside them is a new dose.

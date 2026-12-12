@@ -342,8 +342,8 @@ The pet has nothing to do with stickers: it never costs any, and nothing in it i
 ## Meds
 
 Like chores, for medicine: what's due today and what's coming up in the next two weeks. Tick
-a dose when it's taken (**Taken** on Home and the Meds page); the undo arrow if it
-wasn't. Doses under **Upcoming** can't be ticked ahead: they get their Taken on their day. Grown-ups see
+a dose when it's taken (**Taken** on Home and the Meds page); a grown-up taps the undo arrow if it
+wasn't (kids can't undo a dose, so the time between doses can't be reset by mistake). Doses under **Upcoming** can't be ticked ahead: they get their Taken on their day. Grown-ups see
 about how long a medicine's count lasts under each dose ("about 12 days left"), and on **Manage**. Doses can be several times a day. Kids can earn
 stickers for taking theirs. Kids see only their own medicines, here, on Home, on the calendar and in
 search.
@@ -361,12 +361,19 @@ options**; people already used as a prescriber or pharmacy come first in those l
 hours. It shows under **As needed** on Meds and in Home's Today card (a kid sees their own) with
 **Take a dose**, when it was last taken and when the next is allowed; too soon, it says from when.
 It counts down in doses ("6 doses left") and asks for a refill with a few left. **Undo the last
-dose** takes back a slip. One with stickers pays them for as many doses a day as it allows, or once
+dose** (grown-ups) takes back a slip. One with stickers pays them for as many doses a day as it allows, or once
 a day when it has no daily maximum.
 
 **History.** A medicine's **History** (on Manage, and under an as-needed one) lists every dose of
 the last 90 days, taken (and by whom), skipped or not marked; **Print** makes a page for a doctor
-visit. Grown-ups see any; a kid sees their own.
+visit. Grown-ups see any; a kid sees their own. An undone dose stays in it as **Undone**, with when
+it was given and who undid it, so an undo tapped by mistake still shows the dose was taken. A dose
+moved to a new time says where it was.
+
+**Changing the times.** Change a medicine's times after today's dose was taken (8:00 AM to 9:00 AM,
+say) and saving asks first: **Already taken** counts this morning's dose as today's 9:00 AM one, so
+nothing new comes due today; **Needed again today** puts the new time on today too. Adding a second
+time beside the first doesn't ask: that's simply a new dose.
 
 **A course of medicine** (an antibiotic for 10 days): on the medicine's form, **Ends** → **After a
 number of days** (the start day counts) or **On a date**. It shows "Last day Nov 18", makes no doses

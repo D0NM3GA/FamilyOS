@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { allHouseholdMembers } from "@/lib/people";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { requireAdult, assertOwnRecord } from "@/lib/authz";
-import { atMidnight } from "@/lib/tasks/schedule";
+import { addDays, atMidnight } from "@/lib/tasks/schedule";
 import { doseConsumption } from "@/lib/meds/quantity";
 import { addToStock, takeStock } from "@/lib/meds/stock";
 import { isMedLow } from "@/lib/reminders/supply";
@@ -18,8 +18,17 @@ import { courseEnd, medFormSchema } from "@/lib/meds/form";
 import { requestItemByName } from "@/lib/shopping-list";
 import { captureError } from "@/lib/observability";
 import { markOlderMissed as markOlderTasksMissed, skipInstance as skipTask, unskipInstance as unskipTask } from "@/lib/tasks/skip";
+import { changeKey, rescheduleToday } from "@/lib/meds/reschedule";
+import { formatTimeOfDay } from "@/lib/format";
 
-export type TaskFormState = { error?: string };
+/**
+ * `confirmToday`: the times changed after today's dose was taken, so the form asks whether it's
+ * needed again today before saving (lib/meds/reschedule.ts).
+ */
+export type TaskFormState = {
+  error?: string;
+  confirmToday?: { key: string; taken: { due: string; by: string | null }[]; comingDue: string[] };
+};
 
 function parseMedForm(formData: FormData) {
   const intervalRaw = String(formData.get("interval") ?? "").trim();
@@ -168,6 +177,30 @@ export async function updateTaskDefinition(
     assertPersonInHousehold(result.medFields.pharmacyId, profile.householdId),
   ]);
 
+  // New times after today's dose was taken: ask before anything comes due again (owner's call,
+  // 2026-12). "done" moves the taken dose to the new time; "again" leaves today's new times due.
+  const now = new Date();
+  const todayStart = atMidnight(now);
+  const todayDoses = await prisma.taskInstance.findMany({
+    where: { definitionId, dueDate: { gte: todayStart, lt: addDays(todayStart, 1) } },
+    select: { id: true, dueDate: true, movedFrom: true, status: true, assignedToId: true, completedBy: { select: { firstName: true } } },
+  });
+  const change = rescheduleToday({ ...result.fields, assignmentStrategy: "FIXED" }, todayDoses, now);
+  const answer = String(formData.get("todayDoses") ?? "");
+  // An answer counts only for the question it was given for: other times typed since ask again.
+  const answered = change && (answer === "done" || answer === "again") && formData.get("todayDosesFor") === changeKey(change);
+  if (change && !answered) {
+    const byId = new Map(todayDoses.map((d) => [d.id, d.completedBy?.firstName ?? null]));
+    return {
+      confirmToday: {
+        key: changeKey(change),
+        taken: change.taken.map((d) => ({ due: formatTimeOfDay(d.dueDate), by: byId.get(d.id) ?? null })),
+        comingDue: change.comingDue.map((d) => formatTimeOfDay(d)),
+      },
+    };
+  }
+  const moves = change && answer === "done" ? change.moves : [];
+
   await prisma.$transaction([
     prisma.taskDefinition.update({
       where: { id: definitionId },
@@ -192,8 +225,13 @@ export async function updateTaskDefinition(
     // Phase 65a: switching to As needed drops every waiting dose, overdue ones too: nothing would
     // show them or clear them again.
     prisma.taskInstance.deleteMany({
-      where: { definitionId, status: "PENDING", ...(result.fields.frequencyType === "AS_NEEDED" ? {} : { dueDate: { gte: atMidnight(new Date()) } }) },
+      where: { definitionId, status: "PENDING", ...(result.fields.frequencyType === "AS_NEEDED" ? {} : { dueDate: { gte: todayStart } }) },
     }),
+    // "Already taken today": the taken dose moves to its new time (after the delete, which frees
+    // the slot), so the new time isn't planned again. Only while it's still the taken dose.
+    ...moves.map((m) =>
+      prisma.taskInstance.updateMany({ where: { id: m.id, definitionId, status: "DONE" }, data: { dueDate: m.to, movedFrom: m.from } }),
+    ),
   ]);
 
   revalidatePath("/meds");
@@ -445,26 +483,36 @@ export async function takeAsNeeded(definitionId: string): Promise<DoseState> {
 /**
  * Phase 65a: undoes an as-needed dose by removing it (it was never scheduled; put back to waiting
  * it would look like a dose to take, and a missed one). Stock and stickers go back.
+ * Owner's call, 2026-12: grown-ups only (a kid's undo could reset the minimum gap), and the dose
+ * that was taken stays on record as a DoseUndo, so a mistaken undo still shows when it was given.
  */
 export async function undoAsNeeded(instanceId: string) {
-  const profile = await requireActiveProfile();
+  const profile = await requireAdult();
   await assertAppOn(profile.householdId, "meds");
   const instance = await prisma.taskInstance.findUnique({ where: { id: instanceId }, include: { definition: { include: { medication: true } } } });
   if (!instance || instance.definition.householdId !== profile.householdId || instance.definition.domain !== "MED" || instance.definition.frequencyType !== "AS_NEEDED") {
     throw new Error("Medication dose not found");
   }
-  assertOwnRecord(profile, instance.completedById);
   const medication = instance.definition.medication;
   await prisma.$transaction(async (tx) => {
     await tx.pointsLedger.deleteMany({ where: { instanceId: instance.id } });
     const { count } = await tx.taskInstance.deleteMany({ where: { id: instance.id, status: "DONE" } });
-    if (count && instance.quantityConsumed != null && medication) await addToStock(tx, medication.id, instance.quantityConsumed);
+    if (!count) return;
+    const takenAt = instance.completedAt ?? instance.dueDate;
+    await tx.doseUndo.create({
+      data: { definitionId: instance.definitionId, instanceId: instance.id, dueDate: takenAt, takenAt, takenById: instance.completedById, quantity: instance.quantityConsumed, undoneById: profile.id },
+    });
+    if (instance.quantityConsumed != null && medication) await addToStock(tx, medication.id, instance.quantityConsumed);
   });
   revalidateBoard();
 }
 
+/**
+ * A taken dose back to waiting. Owner's call, 2026-12: grown-ups only, and the dose that was
+ * taken stays on record as a DoseUndo (shown in the medicine's history).
+ */
 export async function uncompleteInstance(instanceId: string) {
-  const profile = await requireActiveProfile();
+  const profile = await requireAdult();
   await assertAppOn(profile.householdId, "meds");
 
   const instance = await prisma.taskInstance.findUnique({
@@ -475,7 +523,6 @@ export async function uncompleteInstance(instanceId: string) {
     throw new Error("Medication dose not found");
   }
   if (instance.definition.frequencyType === "AS_NEEDED") throw new Error("Use the as-needed actions");
-  assertOwnRecord(profile, instance.completedById);
 
   const medication = instance.definition.medication;
   // Restores exactly what THIS dose consumed, captured at completion time — not the
@@ -494,6 +541,17 @@ export async function uncompleteInstance(instanceId: string) {
     });
     if (count === 0) return;
 
+    await tx.doseUndo.create({
+      data: {
+        definitionId: instance.definitionId,
+        instanceId: instance.id,
+        dueDate: instance.dueDate,
+        takenAt: instance.completedAt ?? instance.dueDate,
+        takenById: instance.completedById,
+        quantity: restoreAmount,
+        undoneById: profile.id,
+      },
+    });
     await tx.pointsLedger.deleteMany({ where: { instanceId: instance.id } });
 
     if (restoreAmount != null && medication) await addToStock(tx, medication.id, restoreAmount);

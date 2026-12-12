@@ -116,6 +116,7 @@ export default async function MedsPage({
                 viewerIsAdult={viewerIsAdult}
                 onComplete={completeInstance}
                 onUndo={uncompleteInstance}
+                undoAdultsOnly
                 onSkip={viewerIsAdult ? skipInstance : undefined}
                 onUnskip={viewerIsAdult ? unskipInstance : undefined}
                 skipLabel="Missed"
@@ -154,6 +155,7 @@ export default async function MedsPage({
                 viewerIsAdult={viewerIsAdult}
                 onComplete={completeInstance}
                 onUndo={uncompleteInstance}
+                undoAdultsOnly
                 onSkip={viewerIsAdult ? skipInstance : undefined}
                 onUnskip={viewerIsAdult ? unskipInstance : undefined}
                 subtitle={subtitleOf(i.definition)}
@@ -190,6 +192,7 @@ export default async function MedsPage({
                 viewerIsAdult={viewerIsAdult}
                 onComplete={completeInstance}
                 onUndo={uncompleteInstance}
+                undoAdultsOnly
                 subtitle={subtitleOf(i.definition)}
                 timeLabel={formatTimeOfDay(i.dueDate)}
                 disappearsOnComplete

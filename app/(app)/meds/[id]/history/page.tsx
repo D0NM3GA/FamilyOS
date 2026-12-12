@@ -59,6 +59,11 @@ export default async function DoseHistoryPage({
                       className={`flex-1 font-semibold ${x.what === "Taken" ? "" : "text-muted-foreground"}`}
                     >
                       {x.what}
+                      {x.note && (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {x.note}
+                        </span>
+                      )}
                     </span>
                     {x.who && (
                       <span className="text-sm text-muted-foreground">

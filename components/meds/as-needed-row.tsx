@@ -5,6 +5,7 @@ import { useActionState, useState, useTransition } from "react";
 import { SubmitButton } from "@/components/submit";
 import { btn, btnPrimary } from "@/components/styles";
 import type { AsNeededView } from "@/lib/meds/as-needed-queries";
+import { canUndoDose } from "@/lib/tasks/permissions";
 
 type DoseState = { error?: string; ok?: string };
 
@@ -47,7 +48,8 @@ export function AsNeededRow({
       }
     });
   const mayTake = viewerIsAdult || med.person?.id === viewerId;
-  const mayUndo = med.last && (viewerIsAdult || med.last.byId === viewerId);
+  // Owner's call, 2026-12: only a grown-up takes a dose back (lib/tasks/permissions.ts canUndoDose).
+  const mayUndo = med.last && canUndoDose({ adult: viewerIsAdult });
   return (
     <li className="ui-card rounded-2xl border-2 border-ink bg-card p-3 dark:border-white/20">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">

@@ -234,6 +234,8 @@ model Person {
   assignableTasks       TaskDefinition[] @relation("TaskAssignees")
   assignedInstances     TaskInstance[]   @relation("AssignedInstances")
   completedInstances    TaskInstance[]   @relation("CompletedInstances")
+  dosesTakenUndone      DoseUndo[]       @relation("DoseUndoTakenBy")
+  dosesUndone           DoseUndo[]       @relation("DoseUndoUndoneBy")
   pointsLedger          PointsLedger[]
   /// Phase 70c: chore swaps this kid asked for, and ones asked of them.
   swapsFrom             ChoreSwap[]      @relation("SwapFrom")
@@ -507,6 +509,7 @@ model TaskDefinition {
   /// shared kernel model. Created alongside every MED TaskDefinition from Phase 9 onward;
   /// null just means "not tracked," not "broken" — see app/(app)/meds/actions.ts.
   medication Medication?
+  doseUndos  DoseUndo[]
 
   @@index([householdId, domain, active])
   @@map("task_definition")
@@ -2964,3 +2967,28 @@ model ChangeRecord {
   @@index([actorId, at])
   @@map("change_record")
 }
+
+/// A dose taken back (owner's call, 2026-12): only a grown-up can undo a dose, and the dose that
+/// was taken stays on record, so an undo pressed by mistake still shows when the dose was really
+/// given. Shown in the medicine's history; the change record has the full rows too.
+model DoseUndo {
+  id           String         @id @default(cuid())
+  definitionId String
+  definition   TaskDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  /// The dose's own row: back to waiting for a scheduled dose, removed for an as-needed one.
+  instanceId   String?
+  /// Where it sits in the history: when it was due (scheduled) or taken (as needed).
+  dueDate      DateTime
+  takenAt      DateTime
+  takenById    String?
+  takenBy      Person?        @relation("DoseUndoTakenBy", fields: [takenById], references: [id], onDelete: SetNull)
+  /// How much the dose took from the count, which the undo gave back.
+  quantity     Float?
+  undoneAt     DateTime       @default(now())
+  undoneById   String?
+  undoneBy     Person?        @relation("DoseUndoUndoneBy", fields: [undoneById], references: [id], onDelete: SetNull)
+
+  @@index([definitionId, dueDate])
+  @@map("dose_undo")
+}
+
