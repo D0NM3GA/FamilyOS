@@ -11,11 +11,29 @@
  *   (Amazon's confirmations no longer name the items.)
  * - Apple "Your receipt from Apple.": order id, date, items with prices, TOTAL. The HTML holds
  *   a hidden mobile copy of everything, which is cut off first.
- * - Publix pickup orders: order number, pickup time, items with Qty and price, Estimated Total.
- *   Often arrives through an addy.io alias relay (alias+NoReply.Publix=publix.com@mailer.me).
+ * - Grocery pickup orders (an Instacart-run store's): order number, pickup time, items with Qty
+ *   and price, Estimated Total. Often arrives through an addy.io alias relay
+ *   (alias+noreply=grocer.example@mailer.me). Which store is the family's own setting
+ *   (groceryStore below), so the code names none (2026-12 review: a regional chain says where
+ *   a family lives).
  */
 
-export type Retailer = "AMAZON" | "APPLE" | "PUBLIX";
+export type Retailer = "AMAZON" | "APPLE" | "GROCERY";
+
+/**
+ * The family's grocery store, from GROCERY_ORDER_SENDER (its order emails' address) and
+ * GROCERY_ORDER_STORE (its name, as its emails and bank rows spell it). Null, and its emails
+ * aren't read, until both are set. The address goes into a Graph filter, so it's checked here.
+ */
+export function groceryStore(env: Partial<Record<string, string>> = process.env): { sender: string; domain: string; name: string } | null {
+  const sender = env.GROCERY_ORDER_SENDER?.trim().toLowerCase() ?? "";
+  const name = env.GROCERY_ORDER_STORE?.trim() ?? "";
+  const m = /^[a-z0-9._+-]{1,64}@([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+)$/.exec(sender);
+  if (!m || !/^[\p{L}\p{N}'&. -]{2,40}$/u.test(name)) return null;
+  return { sender, domain: m[1], name };
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export type OrderItem = { name: string; qty: number; priceCents: number | null };
 
@@ -39,8 +57,8 @@ const MAX_NAME = 200;
 const RELAY_DOMAINS = new Set(["mailer.me", "anonaddy.me", "anonaddy.com", "addy.io"]);
 
 /**
- * The real sender behind an alias relay ("alias+NoReply.Publix=publix.com@mailer.me" →
- * "noreply.publix@publix.com"), or the address itself. Lowercased.
+ * The real sender behind an alias relay ("alias+noreply=grocer.example@mailer.me" →
+ * "noreply@grocer.example"), or the address itself. Lowercased.
  */
 export function decodeSender(address: string): { address: string; relay: string | null } {
   const a = address.trim().toLowerCase();
@@ -58,21 +76,28 @@ export function decodeSender(address: string): { address: string; relay: string 
 
 type Rule = { retailer: Retailer; sender: string; domain: string; subject: RegExp };
 
-const RULES: Rule[] = [
+const FIXED: Rule[] = [
   { retailer: "AMAZON", sender: "auto-confirm@amazon.com", domain: "amazon.com", subject: /^ordered\b/i },
   { retailer: "APPLE", sender: "no_reply@email.apple.com", domain: "apple.com", subject: /^your receipt from apple/i },
-  { retailer: "PUBLIX", sender: "noreply.publix@publix.com", domain: "publix.com", subject: /publix order confirmation/i },
 ];
 
+function rules(env: Partial<Record<string, string>> = process.env): Rule[] {
+  const store = groceryStore(env);
+  if (!store) return FIXED;
+  return [...FIXED, { retailer: "GROCERY", sender: store.sender, domain: store.domain, subject: new RegExp(`${escapeRegExp(store.name)} order confirmation`, "i") }];
+}
+
 /** The direct senders Graph can filter on server-side (relayed ones are found by search). */
-export const DIRECT_SENDERS = RULES.map((r) => r.sender);
+export function directSenders(env: Partial<Record<string, string>> = process.env): string[] {
+  return rules(env).map((r) => r.sender);
+}
 
 export type Classified = { retailer: Retailer; domain: string; relay: string | null };
 
 /** An order email we read, or null for everything else (never opened). */
-export function classify(from: string, subject: string): Classified | null {
+export function classify(from: string, subject: string, env: Partial<Record<string, string>> = process.env): Classified | null {
   const { address, relay } = decodeSender(from);
-  const rule = RULES.find((r) => r.sender === address && r.subject.test(subject.trim()));
+  const rule = rules(env).find((r) => r.sender === address && r.subject.test(subject.trim()));
   return rule ? { retailer: rule.retailer, domain: rule.domain, relay } : null;
 }
 
@@ -84,7 +109,7 @@ export function classify(from: string, subject: string): Classified | null {
  *
  * A relayed mail (addy.io) is vouched for only as coming from the relay, which rewrote From;
  * the retailer's address sits inside the person's own alias. Someone who learned that alias
- * could send a fake "Publix" order. Accepted: an order only annotates a charge (see top).
+ * could send a fake grocery order. Accepted: an order only annotates a charge (see top).
  */
 export function senderVerified(headers: { name: string; value: string }[], c: Classified): boolean {
   const want = c.relay ?? c.domain;
@@ -243,7 +268,7 @@ export function parseApple(lines: string[], received: Date): ParsedOrder | null 
   };
 }
 
-export function parsePublix(lines: string[], received: Date): ParsedOrder | null {
+export function parseGrocery(lines: string[], received: Date): ParsedOrder | null {
   const joined = lines.join("\n");
   const order = /Order number:?\s*([A-Z0-9][A-Z0-9-]{3,30})/i.exec(joined);
   if (!order) return null;
@@ -262,7 +287,7 @@ export function parsePublix(lines: string[], received: Date): ParsedOrder | null
     }
   }
   return {
-    retailer: "PUBLIX",
+    retailer: "GROCERY",
     orderNumber: order[1],
     orderedOn,
     totalCents: amountAfter(lines, /^(estimated )?total$/i),
@@ -277,7 +302,7 @@ export function parseOrder(c: Classified, subject: string, html: string, receive
     const lines = htmlToText(html);
     if (c.retailer === "AMAZON") return parseAmazon(subject, lines, received);
     if (c.retailer === "APPLE") return parseApple(lines, received);
-    return parsePublix(lines, received);
+    return parseGrocery(lines, received);
   } catch {
     return null;
   }

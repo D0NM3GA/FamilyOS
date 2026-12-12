@@ -146,6 +146,30 @@ async function pushToDevices(r: Recipient, payload: PushPayload, senders: Sender
 }
 
 /**
+ * What a phone shows for a money alert (owner's call, 2026-12, like medicine reminders): a lock
+ * screen is for anyone nearby, so no shop, bill or jar names. The bell and Teams, behind a
+ * sign-in, keep the full title. Null: the notification's own title.
+ */
+export function phoneText(kind: string): string | null {
+  switch (kind) {
+    case "MONEY_BILL_DUE":
+      return "A bill is due soon.";
+    case "MONEY_SYNC_BROKEN":
+      return "A bank connection needs a look.";
+    case "MONEY_OVER_BUDGET":
+      return "A budget went over.";
+    case "MONEY_PRICE_UP":
+      return "A regular bill went up.";
+    case "MONEY_LOW_BALANCE":
+      return "Spending money may run low before payday.";
+    case "MONEY_APPROVAL_ASKED":
+      return "A money jar has something for you.";
+    default:
+      return null;
+  }
+}
+
+/**
  * Sends one message to one person on the given channels; returns per-channel outcomes.
  * `appName` is the family's name for the app: a phone alert's title, an email's subject.
  */
@@ -160,6 +184,7 @@ async function sendToPerson(
   senders: Senders,
   card?: TeamsCard,
   tag?: string,
+  phone?: string | null,
 ): Promise<Partial<Record<Channel, string | null>>> {
   const link = storeLink(path);
   const out: Partial<Record<Channel, string | null>> = {};
@@ -179,7 +204,7 @@ async function sendToPerson(
           if (!mailbox) throw new ConfigError("The alert mailbox isn't set up yet.");
           await senders.email(to, title, link, appName, card?.linkText, mailbox);
         } else {
-          await pushToDevices(r, { title: appName, body: title, path, ...(tag ? { tag } : {}) }, senders);
+          await pushToDevices(r, { title: appName, body: phone ?? title, path, ...(tag ? { tag } : {}) }, senders);
         }
       } catch (err) {
         // Every sender throws fixed text only (never a URL, token or secret).
@@ -273,7 +298,7 @@ export async function deliverNotifications(where: Prisma.NotificationWhereInput,
         if (wantsEmail || (opts.alsoEmail && mailbox !== null)) channels.push("email");
         if (hasPhones && keys.ok) channels.push("push");
         if (channels.length === 0) return Promise.resolve();
-        return sendToPerson(n.recipient, channels, teamsAppId, mailbox, n.outsideTitle ?? n.title, n.href, appName, senders, opts.card, pushTag(n.kind, n.href, n.title));
+        return sendToPerson(n.recipient, channels, teamsAppId, mailbox, n.outsideTitle ?? n.title, n.href, appName, senders, opts.card, pushTag(n.kind, n.href, n.title), phoneText(n.kind));
       }),
     );
   } catch {

@@ -1,19 +1,26 @@
-import { describe, expect, it } from "vitest";
-import { civilDay, classify, decodeSender, htmlToText, parseOrder, senderVerified } from "./parse";
-import { AMAZON, APPLE, PUBLIX } from "./fixtures";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { civilDay, classify, decodeSender, groceryStore, htmlToText, parseOrder, senderVerified } from "./parse";
+import { AMAZON, APPLE, GROCERY } from "./fixtures";
 import { matchOrders } from "./orders";
 
 /**
  * Phase 29. The fixtures are SYNTHETIC: made-up people, addresses and numbers laid out the
  * way the real retailers' mails are (tables, a hidden preheader, Amazon's right-to-left
- * mark around the order number, Apple's hidden mobile copy, Publix's relay sender).
+ * mark around the order number, Apple's hidden mobile copy, the grocery store's relay sender). The grocery store is the
+ * family's own setting; here it's the made-up Corner Market.
  */
+
+beforeAll(() => {
+  vi.stubEnv("GROCERY_ORDER_SENDER", "NoReply@CornerMarket.example");
+  vi.stubEnv("GROCERY_ORDER_STORE", "Corner Market");
+});
+afterAll(() => vi.unstubAllEnvs());
 
 const RECEIVED = new Date("2026-10-05T18:14:31Z");
 
 describe("who sent it", () => {
   it("decodes an addy.io relay to the real sender, and leaves other addresses alone", () => {
-    expect(decodeSender("made-up.alias42+NoReply.Publix=publix.com@mailer.me")).toEqual({ address: "noreply.publix@publix.com", relay: "mailer.me" });
+    expect(decodeSender("made-up.alias42+noreply=cornermarket.example@mailer.me")).toEqual({ address: "noreply@cornermarket.example", relay: "mailer.me" });
     expect(decodeSender("Auto-Confirm@Amazon.com")).toEqual({ address: "auto-confirm@amazon.com", relay: null });
     expect(decodeSender("someone@mailer.me")).toEqual({ address: "someone@mailer.me", relay: null });
   });
@@ -25,8 +32,8 @@ describe("who sent it", () => {
     expect(classify("auto-confirm@amazon.com", "Your Amazon order has shipped")).toBeNull();
     expect(classify("no_reply@email.apple.com", "Your receipt from Apple.")).toMatchObject({ retailer: "APPLE" });
     expect(classify("no_reply@email.apple.com", "Your recent download with your Apple Account")).toBeNull();
-    expect(classify("made-up.alias42+NoReply.Publix=publix.com@mailer.me", "Your Publix Order Confirmation")).toMatchObject({ retailer: "PUBLIX", relay: "mailer.me" });
-    expect(classify("deals@publix.com", "Your Publix Order Confirmation")).toBeNull();
+    expect(classify("made-up.alias42+noreply=cornermarket.example@mailer.me", "Your Corner Market Order Confirmation")).toMatchObject({ retailer: "GROCERY", relay: "mailer.me" });
+    expect(classify("deals@cornermarket.example", "Your Corner Market Order Confirmation")).toBeNull();
   });
 
   it("the mail server must have authenticated the sender's domain (or the relay's)", () => {
@@ -42,9 +49,16 @@ describe("who sent it", () => {
     expect(senderVerified([real, forged], amazon)).toBe(false);
     const apple = classify("no_reply@email.apple.com", "Your receipt from Apple.")!;
     expect(senderVerified([{ name: "authentication-results", value: "dmarc=pass header.from=email.apple.com" }], apple)).toBe(true);
-    const publix = classify("a+NoReply.Publix=publix.com@mailer.me", "Your Publix Order Confirmation")!;
-    expect(senderVerified([{ name: "Authentication-Results", value: "dmarc=pass header.from=mailer.me" }], publix)).toBe(true);
-    expect(senderVerified([{ name: "Authentication-Results", value: "dmarc=pass header.from=publix.com" }], publix)).toBe(false);
+    const grocery = classify("a+noreply=cornermarket.example@mailer.me", "Your Corner Market Order Confirmation")!;
+    expect(senderVerified([{ name: "Authentication-Results", value: "dmarc=pass header.from=mailer.me" }], grocery)).toBe(true);
+    expect(senderVerified([{ name: "Authentication-Results", value: "dmarc=pass header.from=cornermarket.example" }], grocery)).toBe(false);
+  });
+
+  it("the grocery store is read only once it's set, and a bad address isn't used", () => {
+    expect(groceryStore()).toEqual({ sender: "noreply@cornermarket.example", domain: "cornermarket.example", name: "Corner Market" });
+    expect(classify("made-up.alias42+noreply=cornermarket.example@mailer.me", "Your Corner Market Order Confirmation", {})).toBeNull();
+    expect(groceryStore({ GROCERY_ORDER_SENDER: "x' or 1 eq 1 or 'a@b.example", GROCERY_ORDER_STORE: "Corner Market" })).toBeNull();
+    expect(groceryStore({ GROCERY_ORDER_SENDER: "noreply@cornermarket.example", GROCERY_ORDER_STORE: "(.*)" })).toBeNull();
   });
 });
 
@@ -83,10 +97,10 @@ describe("reading it", () => {
     });
   });
 
-  it("Publix: order number, pickup day, items with quantities, estimated total", () => {
-    const c = classify("made-up.alias42+NoReply.Publix=publix.com@mailer.me", "Your Publix Order Confirmation")!;
-    expect(parseOrder(c, "Your Publix Order Confirmation", PUBLIX, RECEIVED)).toEqual({
-      retailer: "PUBLIX",
+  it("grocery pickup: order number, pickup day, items with quantities, estimated total", () => {
+    const c = classify("made-up.alias42+noreply=cornermarket.example@mailer.me", "Your Corner Market Order Confirmation")!;
+    expect(parseOrder(c, "Your Corner Market Order Confirmation", GROCERY, RECEIVED)).toEqual({
+      retailer: "GROCERY",
       orderNumber: "1234-P0001",
       orderedOn: "2025-10-25",
       totalCents: 3097,
@@ -111,7 +125,7 @@ describe("reading it", () => {
 });
 
 describe("matching orders to charges", () => {
-  const order = (id: string, retailer: "AMAZON" | "APPLE" | "PUBLIX", orderedOn: string, totalCents: number | null) => ({ id, retailer, orderedOn, totalCents });
+  const order = (id: string, retailer: "AMAZON" | "APPLE" | "GROCERY", orderedOn: string, totalCents: number | null) => ({ id, retailer, orderedOn, totalCents });
   const txn = (id: string, postedOn: string, amountCents: number, text: string) => ({ id, postedOn, amountCents, text });
 
   it("exact total, the retailer's name, inside its window; one-to-one", () => {
@@ -124,9 +138,10 @@ describe("matching orders to charges", () => {
     expect(matchOrders([order("o1", "AMAZON", "2026-10-05", 999)], [txn("t1", "2026-10-25", -999, "amzn mktp")])).toEqual([["o1", "t1"]]);
   });
 
-  it("Publix is paid at the register: within 15%, pickup day or the next", () => {
-    expect(matchOrders([order("o1", "PUBLIX", "2025-10-25", 3097)], [txn("t1", "2025-10-25", -3350, "PUBLIX #1234")])).toEqual([["o1", "t1"]]);
-    expect(matchOrders([order("o1", "PUBLIX", "2025-10-25", 3097)], [txn("t1", "2025-10-25", -3700, "PUBLIX #1234")])).toEqual([]);
+  it("grocery pickup is paid at the register: within 15%, pickup day or the next", () => {
+    expect(matchOrders([order("o1", "GROCERY", "2025-10-25", 3097)], [txn("t1", "2025-10-25", -3350, "CORNER MARKET #1234")])).toEqual([["o1", "t1"]]);
+    expect(matchOrders([order("o1", "GROCERY", "2025-10-25", 3097)], [txn("t1", "2025-10-25", -3700, "CORNER MARKET #1234")])).toEqual([]);
+    expect(matchOrders([order("o1", "GROCERY", "2025-10-25", 3097)], [txn("t1", "2025-10-25", -3350, "OTHER GROCER #9")])).toEqual([]);
   });
 
   it("ties and contested charges are left for a person; no total, no match", () => {

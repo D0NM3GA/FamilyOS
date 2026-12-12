@@ -522,6 +522,8 @@ Inside a jar:
 - **📈 Trends**: money out month by month, and where it went. **📅 The year by category** shows a
   whole calendar year (spending per category, what isn't filed yet, surprises as a total, and
   income) with a spreadsheet of it, handy at tax time.
+- **📄 Spreadsheets** (the jar's activity, and the year) ask you to sign in again first if you
+  last signed in more than 15 minutes ago, and the jar's history notes each one.
 - **💎 Net worth**: what the jar has, minus what it owes.
 
 A jar's Settings connects the bank feed, imports statements and sets your own **Alerts for me**
@@ -545,9 +547,11 @@ and can't be undone).
 
 **One Teams chat for the jar**: instead of a message to each of you, a jar can send its alerts
 once to a Teams group chat. In the jar's Settings, **Choose a Teams chat** lists your own group
-chats; pick one with everyone in the jar. The family's Teams app joins the chat to post there; it
-can't read what anyone writes. Someone from outside the family's Microsoft 365 is marked, since
-they'd see the alerts too.
+chats. Only a chat of the jar's own members can be used: a chat with anyone else in it (from the
+family or outside it) is greyed out and names who isn't in the jar. The family's Teams app joins
+the chat to post there; it can't read what anyone writes. If someone leaves the jar, its chat is
+turned off until a member chooses one again. The app can't tell when someone is added to the chat
+in Teams later, so keep the chat to the jar's members.
 
 **🗄️ Keep a copy** on the Money page downloads your own jars (it asks you to sign in again first).
 
@@ -595,7 +599,8 @@ item and logging that service counts it down.
 ## Notifications on your phone
 
 Grown-ups can get alerts on their phone: store orders (admins), money alerts, and changes to your
-sign-in.
+sign-in. A money alert on a phone stays general, since a lock screen is for anyone nearby ("A bill
+is due soon."); tap it, or open the bell, for which one.
 
 1. **iPhone or iPad:** first add the app to your Home Screen and sign in there (see [Getting
    in](#add-it-to-your-home-screen)). Android: Chrome works as it is.

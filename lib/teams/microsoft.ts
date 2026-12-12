@@ -206,7 +206,8 @@ export async function publishPackage(
   return teamsAppId;
 }
 
-export type GroupChat = { id: string; topic: string | null; members: { name: string; outside: boolean }[] };
+/** `email`: the member's sign-in address, to match against a jar's members (lowercase, or null). */
+export type GroupChat = { id: string; topic: string | null; members: { name: string; outside: boolean; email: string | null }[] };
 
 /** The signed-in person's own group chats (Chat.ReadBasic), with members, newest first; at most 200. */
 export async function listGroupChats(token: string, tenantId: string, fetchFn: typeof fetch = fetch): Promise<GroupChat[]> {
@@ -217,7 +218,7 @@ export async function listGroupChats(token: string, tenantId: string, fetchFn: t
     if (res.status === 401 || res.status === 403) throw new TeamsError("needsAdmin", "Listing your Teams chats needs one more permission. Allow it and try again.");
     if (!res.ok) throw new TeamsError("failed", `Teams said no (${res.status}).`);
     const body = (await res.json()) as {
-      value?: { id: string; topic: string | null; chatType?: string; members?: { displayName?: string | null; tenantId?: string | null }[] }[];
+      value?: { id: string; topic: string | null; chatType?: string; members?: { displayName?: string | null; tenantId?: string | null; email?: string | null }[] }[];
       "@odata.nextLink"?: string;
     };
     for (const c of body.value ?? []) {
@@ -225,7 +226,11 @@ export async function listGroupChats(token: string, tenantId: string, fetchFn: t
       chats.push({
         id: c.id,
         topic: c.topic ?? null,
-        members: (c.members ?? []).map((m) => ({ name: m.displayName?.trim() || "Someone", outside: Boolean(m.tenantId && m.tenantId !== tenantId) })),
+        members: (c.members ?? []).map((m) => ({
+          name: m.displayName?.trim() || "Someone",
+          outside: Boolean(m.tenantId && m.tenantId !== tenantId),
+          email: m.email?.trim().toLowerCase() || null,
+        })),
       });
     }
     const next: string | undefined = body["@odata.nextLink"];

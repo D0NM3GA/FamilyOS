@@ -38,8 +38,8 @@ export async function runMoneyJobs(now: Date = new Date()): Promise<void> {
   // Alert keys name a day or month, so a marker this old can never match again.
   await prisma.finAlertSent.deleteMany({ where: { sentAt: { lt: new Date(now.getTime() - ALERT_MEMORY_DAYS * 86_400_000) } } });
   await prisma.jarChatAlertSent.deleteMany({ where: { sentAt: { lt: new Date(now.getTime() - ALERT_MEMORY_DAYS * 86_400_000) } } });
-  // Phase 30: jar history is kept for about a year.
-  await prisma.jarEvent.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - ALERT_MEMORY_DAYS * 86_400_000) } } });
+  // A jar's history is kept for as long as the jar (owner's call, 2026-12: money history is kept
+  // indefinitely), and the app's login can't delete it (scripts/app-role.mjs).
 }
 
 /** Phase 30: Privacy.com keys saved before fingerprints existed get one (connectPrivacy's guard). */

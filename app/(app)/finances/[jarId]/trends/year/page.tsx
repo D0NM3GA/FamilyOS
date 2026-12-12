@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { btn } from "@/components/styles";
 import { requireAppOn } from "@/lib/app-guard";
 import { JarHeader } from "../../jar-header";
+import { FreshDownload } from "../../../fresh-download";
 
 export const metadata: Metadata = { title: "The year" };
 
@@ -19,12 +20,14 @@ const money = (c: number) => formatMoney(c, "USD");
  * Phase 70e: a calendar year of the jar in one page, for taxes: spending by category, what isn't
  * filed yet, surprises as a total, and income, with a spreadsheet (each category's months too).
  */
-export default async function YearPage({ params, searchParams }: { params: Promise<{ jarId: string }>; searchParams: Promise<{ year?: string | string[] }> }) {
+export default async function YearPage({ params, searchParams }: { params: Promise<{ jarId: string }>; searchParams: Promise<{ year?: string | string[]; stepup?: string | string[] }> }) {
   await requireAppOn("money");
   const { jarId } = await params;
   const { jar, viewer } = await requireJar(jarId);
   const today = todayCivil();
-  const year = parseYear((await searchParams).year, today);
+  const shownParams = await searchParams;
+  const year = parseYear(shownParams.year, today);
+  const stepup = typeof shownParams.stepup === "string" ? shownParams.stepup : undefined;
   const thisYear = Number(today.slice(0, 4));
   await ensureCategories(prisma, jar.id);
   const s = await loadYear(jar.id, viewer.id, year, today);
@@ -95,12 +98,14 @@ export default async function YearPage({ params, searchParams }: { params: Promi
       )}
 
       {/* A download, posted like the jar's other spreadsheet: it's noted in the jar's history. */}
-      <form method="post" action={`/finances/${jar.id}/trends/year/export`} className="mt-4">
-        <input type="hidden" name="year" value={year} />
-        <button type="submit" className={btn}>
-          ⬇️ {year} as a spreadsheet
-        </button>
-      </form>
+      <FreshDownload stepup={stepup} callbackURL={`/finances/${jar.id}/trends/year?year=${year}`}>
+        <form method="post" action={`/finances/${jar.id}/trends/year/export`} className="mt-4">
+          <input type="hidden" name="year" value={year} />
+          <button type="submit" className={btn}>
+            ⬇️ {year} as a spreadsheet
+          </button>
+        </form>
+      </FreshDownload>
     </div>
   );
 }

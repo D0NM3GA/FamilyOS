@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getGraphToken, graphWithToken, type Graph } from "@/lib/graph/client";
 import { captureError } from "@/lib/observability";
 import { appOn } from "@/lib/app-switches";
-import { classify, DIRECT_SENDERS, parseOrder, senderVerified } from "./parse";
+import { classify, directSenders, groceryStore, parseOrder, senderVerified } from "./parse";
 import { matchJarOrders, recordOrder, seenHashes } from "./orders";
 
 /**
@@ -14,7 +14,7 @@ import { matchJarOrders, recordOrder, seenHashes } from "./orders";
  * the calendar's automatic sync. Never in the background job and never for anyone else.
  *
  * What's read: only the allowlisted senders (lib/finance/order-mail/parse.ts), filtered by
- * Graph itself, plus a search for the relayed Publix confirmations. A message's body is
+ * Graph itself, plus a search for the relayed grocery confirmations. A message's body is
  * fetched only when it's an order email we haven't read, and only kept as the parsed order.
  * Nothing from a mail ever goes into a log, an error or Sentry: errors here are fixed text.
  */
@@ -124,7 +124,7 @@ export async function runOrderScan(opts: { personId: string; jarId: string; grap
 
   try {
     // 1. The direct senders, filtered by Graph, oldest first, from the cursor.
-    const filter = `receivedDateTime ge ${since.toISOString()} and (${DIRECT_SENDERS.map((s) => `from/emailAddress/address eq '${s}'`).join(" or ")})`;
+    const filter = `receivedDateTime ge ${since.toISOString()} and (${directSenders().map((s) => `from/emailAddress/address eq '${s}'`).join(" or ")})`;
     let path: string | null = `/me/messages?${new URLSearchParams({ $filter: filter, $orderby: "receivedDateTime asc", $select: SELECT, $top: "50" })}`;
     let pages = 0;
     outer: while (path && pages < MAX_PAGES) {
@@ -141,9 +141,10 @@ export async function runOrderScan(opts: { personId: string; jarId: string; grap
     // 2. Relayed senders can't be filtered by address: a short search (by relevance) over
     //    the whole look-back window, not the cursor, so a run capped by step 1 can't skip
     //    past them; the hashes keep it from reading anything twice.
-    if (bodies < MAX_BODIES) {
+    const store = groceryStore();
+    if (store && bodies < MAX_BODIES) {
       await renew();
-      const page = await get<Page>(opts.graph, `/me/messages?${new URLSearchParams({ $search: '"Publix Order Confirmation"', $select: SELECT, $top: "25" })}`);
+      const page = await get<Page>(opts.graph, `/me/messages?${new URLSearchParams({ $search: `"${store.name} Order Confirmation"`, $select: SELECT, $top: "25" })}`);
       for (const m of page.value ?? []) {
         if (new Date(m.receivedDateTime) < lookBack) continue;
         if (!(await read(m))) break;

@@ -79,7 +79,7 @@ export const EVENT_DATA = {
 
 type EventData<K extends JarEventKind> = z.infer<(typeof EVENT_DATA)[K]>;
 
-/** "an Amazon order", "a Publix order". */
+/** "an Amazon order", "a Corner Market order". */
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
 /** "netflix" → "Netflix", "blue bottle coffee" → "Blue Bottle Coffee"; never the raw bank text. */

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { eligibleMemberWhere } from "@/lib/finance/access";
 import { getGraphToken, GraphAuthError } from "@/lib/graph/client";
 import { familyTeamsAppId } from "./family-app";
 import { ensureInChat, listGroupChats, TeamsError, type GroupChat } from "./microsoft";
@@ -13,6 +14,24 @@ import { ensureInChat, listGroupChats, TeamsError, type GroupChat } from "./micr
  */
 
 export type ChatList = { ok: true; chats: GroupChat[] } | { ok: false; needsGrant: boolean; error: string };
+
+/**
+ * 2026-12 review: a jar's alerts name its bills and shops, so its chat may hold only the jar's
+ * own members. Matched by sign-in address (the chat lists each member's; a jar member's is their
+ * sign-in or profile email). Everyone in the chat must be in the jar; the jar may have more.
+ */
+export async function jarMemberEmails(jar: { id: string; householdId: string }): Promise<Set<string>> {
+  const people = await prisma.person.findMany({
+    where: { ...eligibleMemberWhere(jar.householdId), moneyJars: { some: { jarId: jar.id } } },
+    select: { email: true, authUser: { select: { email: true } } },
+  });
+  return new Set(people.flatMap((p) => [p.authUser?.email, p.email]).filter((e): e is string => Boolean(e)).map((e) => e.toLowerCase()));
+}
+
+/** The chat's members who aren't in the jar (by name), or none. */
+export function notInJar(chat: GroupChat, emails: Set<string>): string[] {
+  return chat.members.filter((m) => m.outside || !m.email || !emails.has(m.email)).map((m) => m.name);
+}
 
 /** What a chat is called in the list: its topic, or its members' names. */
 export function chatLabel(chat: GroupChat): string {
@@ -52,6 +71,8 @@ export async function chooseJarChat(
   if (!list.ok) return { ok: false, error: list.error };
   const chat = list.chats.find((c) => c.id === chatId);
   if (!chat) return { ok: false, error: "That chat isn't one of your group chats anymore. Choose again." };
+  const strangers = notInJar(chat, await jarMemberEmails(jar));
+  if (strangers.length > 0) return { ok: false, error: `Everyone in the chat has to be in this jar. Not in it: ${strangers.join(", ")}.` };
   try {
     await (deps.install ?? ensureInChat)(chat.id, teamsAppId);
   } catch (err) {

@@ -163,7 +163,7 @@ describe("Microsoft calls", () => {
         ? json({ value: [{ id: "19:b@thread.v2", topic: null, chatType: "group", members: [{ displayName: "Mom Parker", tenantId: "tenant-1" }] }] })
         : json({
             value: [
-              { id: "19:a@thread.v2", topic: "Parkers", chatType: "group", members: [{ displayName: "Dad Parker", tenantId: "tenant-1" }, { displayName: "Pat Example", tenantId: "other" }] },
+              { id: "19:a@thread.v2", topic: "Parkers", chatType: "group", members: [{ displayName: "Dad Parker", tenantId: "tenant-1", email: " Dad@Example.com " }, { displayName: "Pat Example", tenantId: "other" }] },
               { id: "19:m@thread.v2", topic: "Meeting", chatType: "meeting", members: [] },
             ],
             "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/chats?$skiptoken=1",
@@ -172,8 +172,8 @@ describe("Microsoft calls", () => {
     const chats = await listGroupChats("delegated", "tenant-1", f.fetchFn);
     expect(chats.map((c) => c.id)).toEqual(["19:a@thread.v2", "19:b@thread.v2"]);
     expect(chats[0].members).toEqual([
-      { name: "Dad Parker", outside: false },
-      { name: "Pat Example", outside: true },
+      { name: "Dad Parker", outside: false, email: "dad@example.com" },
+      { name: "Pat Example", outside: true, email: null },
     ]);
     const h = fake(() => json({ value: [], "@odata.nextLink": "https://evil.example/steal" }));
     await listGroupChats("delegated", "tenant-1", h.fetchFn);

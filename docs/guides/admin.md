@@ -769,7 +769,9 @@ and who made it (the profile in use and the sign-in behind it, or the background
 "(hidden)". The app's own database login can read it but can't add, change or delete a line, so
 a fault in the app can't rewrite history. A few housekeeping tables aren't recorded (sign-in
 sessions, rate limits, job heartbeats, "already sent" markers, and copies of outside calendars).
-It's kept for good for now. There's no page for it yet; look with `psql` as the owner:
+It's kept for good for now. The same goes for a jar's history, undone doses and the backup
+history: the app's login can add to them but not change or delete them, and a jar's history is
+kept as long as the jar. There's no page for the change record yet; look with `psql` as the owner:
 
 ```sh
 docker compose -f docker-compose.prod.yml exec db psql -U familyos -d familyos -c \
