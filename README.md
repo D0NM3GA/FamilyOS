@@ -332,8 +332,9 @@ and minor updates come as one "routine" pull request per ecosystem; the Dependab
 (`.github/workflows/dependabot.yml`) runs `deps:check`, `npm audit signatures` and the
 production audit on it, then turns on auto-merge, so it merges itself once CI is green. A
 major update comes on its own and waits for the owner, and so does any update that changes an
-install-script package (its `allowScripts` entry names the exact version, so the install fails
-until someone reads the new script and approves it). A new Postgres major is never proposed.
+install-script package (Prisma and argon2 come in their own "install-scripts" pull request: their
+`allowScripts` entry names the exact version, so the install fails until someone reads the new
+script and approves it). A new Postgres major is never proposed.
 
 The shipped images also apply Debian's security fixes when they're built (the `os` stage in the
 `Dockerfile`) and carry no npm, yarn or corepack, so a fix in Debian or a hole in npm's own
