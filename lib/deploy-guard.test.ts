@@ -115,8 +115,11 @@ describe("the migrate image is Prisma's CLI only (Phase 48)", () => {
 
 describe("the workflows", () => {
   test("every action is GitHub's own, pinned to a full commit SHA", () => {
+    // actions/*, plus GitHub's CodeQL (its init and analyze steps) in its own workflow only.
+    const codeql = /^github\/codeql-action\/(init|analyze)@[0-9a-f]{40}$/;
     for (const file of WORKFLOWS) {
       for (const [, ref] of read(file).matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)) {
+        if (file === ".github/workflows/codeql.yml" && codeql.test(ref)) continue;
         expect(ref, `${file}: ${ref}`).toMatch(/^actions\/[\w.-]+@[0-9a-f]{40}$/);
       }
     }
@@ -159,3 +162,4 @@ describe("the workflows", () => {
     expect(read("scripts/break-glass-test.sh")).not.toMatch(/up\b[^\n]*--build/);
   });
 });
+
