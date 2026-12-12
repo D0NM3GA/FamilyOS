@@ -461,6 +461,10 @@ notifications** on their own phone.
 Money jars have their own alerts, which each member switches in the jar's Settings → Alerts for
 me. They never include amounts.
 
+Deleting a jar can need a second person's OK: the jar's members turn on **Ask before deleting** in
+its Settings (it's theirs, not an admin's, since an admin can't see inside a jar they aren't in).
+Then deleting it, or turning that off, waits for another member to OK it.
+
 **Reminders and the morning summary** (Phase 62) use the same Teams app and mailbox: once those
 work, every grown-up (not only admins) can turn on reminders **In Teams** or **By email**, and a
 7:00 am **Morning summary**, in their own Settings → My notifications. Those switches only show

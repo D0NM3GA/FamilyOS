@@ -31,6 +31,7 @@ import { MAX_MANUAL_BILLS, addDays, anchorForEdit, dueDays, parseManualBillForm 
 import { LATE_DAYS } from "@/lib/finance/recurring";
 import * as holdings from "@/lib/finance/holdings";
 import { mergeStatementAccount } from "@/lib/finance/merge-accounts";
+import { answer, approversFor, ask, deleteJarNow, jarAlertsWhere, whoMustApprove } from "@/lib/finance/approvals";
 
 /**
  * Phase 25: money jars. Every action re-checks the jar through requireJar (members only,
@@ -98,7 +99,15 @@ export async function removeMember(jarId: string, personId: string): Promise<For
         where: { jarId: jar.id, personId: { not: personId }, person: eligibleMemberWhere(viewer.householdId) },
       });
       if (stillAble === 0) return null;
+      // While deleting needs an OK, someone else can't be removed down to one person: that
+      // person could then delete alone. Leaving yourself is fine.
+      if (personId !== viewer.id && stillAble < 2) {
+        const { deleteNeedsApproval } = await tx.moneyJar.findUniqueOrThrow({ where: { id: jar.id }, select: { deleteNeedsApproval: true } });
+        if (deleteNeedsApproval) return "approval" as const;
+      }
       await tx.moneyJarMember.deleteMany({ where: { jarId: jar.id, personId } });
+      // What they asked for goes with them.
+      await tx.jarRequest.deleteMany({ where: { jarId: jar.id, requestedById: personId } });
       // Phase 29: their order emails stop coming into a jar they're no longer in (the orders
       // already read stay: they're the jar's).
       await tx.mailOrderScan.updateMany({ where: { personId, jarId: jar.id }, data: { jarId: null, enabled: false } });
@@ -110,6 +119,7 @@ export async function removeMember(jarId: string, personId: string): Promise<For
     { isolationLevel: "Serializable" },
   );
   // Logged after the commit: a failed insert inside a Postgres transaction would abort it.
+  if (removed === "approval") return { error: "Deleting this jar needs someone else's OK, so it keeps two people. Turn that off first." };
   if (removed) await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "MEMBER_REMOVED", data: { name: removed.name, left: personId === viewer.id } });
   if (!removed) return { error: "A jar needs at least one person who can open it. Add someone first, or delete the jar." };
   if (personId === viewer.id) redirect("/finances");
@@ -117,19 +127,61 @@ export async function removeMember(jarId: string, personId: string): Promise<For
   return { ok: "Removed." };
 }
 
+/**
+ * Deletes the jar, or, when it needs another member's OK (lib/finance/approvals.ts), asks them.
+ * The typed name is checked either way, so asking is as deliberate as deleting.
+ */
 export async function deleteJar(jarId: string, _prev: FormState, formData: FormData): Promise<FormState> {
-  const { jar } = await requireJar(jarId);
+  const { jar, viewer } = await requireJar(jarId);
   if (String(formData.get("confirm") ?? "").trim() !== jar.name) return { error: `Type "${jar.name}" to delete this jar.` };
-  await prisma.$transaction([
-    prisma.notification.deleteMany({ where: { householdId: jar.householdId, ...jarAlertsWhere(jar.id) } }),
-    prisma.moneyJar.delete({ where: { id: jar.id } }),
-  ]);
+  const approvers = await whoMustApprove(jar, viewer.id);
+  if (approvers.length > 0) {
+    await ask(jar, viewer, "DELETE", approvers);
+    revalidatePath(`${jarPath(jar.id)}/settings`);
+    return { ok: `Asked ${approvers.map((a) => a.firstName).join(" and ")}. The jar is deleted once one of them OKs it.` };
+  }
+  await prisma.$transaction((tx) => deleteJarNow(tx, jar));
   redirect("/finances");
 }
 
-/** A jar's bell alerts, by where they link (lib/finance/alerts.ts): a notification has no jar column. */
-function jarAlertsWhere(jarId: string) {
-  return { OR: [{ href: `/finances/${jarId}` }, { href: { startsWith: `/finances/${jarId}/` } }, { href: { startsWith: `/finances/${jarId}?` } }] };
+/**
+ * Turns on "deleting needs another member's OK", or asks to turn it off (owner's call, 2026-12).
+ * On needs someone else in the jar to give the OK.
+ */
+export async function setDeleteApproval(jarId: string, on: boolean): Promise<FormState> {
+  const { jar, viewer } = await requireJar(jarId);
+  const current = await prisma.moneyJar.findUniqueOrThrow({ where: { id: jar.id }, select: { deleteNeedsApproval: true } });
+  if (current.deleteNeedsApproval === on) return {};
+  const others = await approversFor(jar, viewer.id);
+  if (on) {
+    if (others.length === 0) return { error: "Add someone to the jar first: they're who gives the OK." };
+    await prisma.moneyJar.update({ where: { id: jar.id }, data: { deleteNeedsApproval: true } });
+    await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "APPROVAL_SET", data: { on: true } });
+    revalidatePath(`${jarPath(jar.id)}/settings`);
+    return { ok: "On. Deleting the jar now needs someone else's OK." };
+  }
+  if (others.length > 0) {
+    await ask(jar, viewer, "STOP_APPROVALS", others);
+    revalidatePath(`${jarPath(jar.id)}/settings`);
+    return { ok: `Asked ${others.map((a) => a.firstName).join(" and ")}.` };
+  }
+  // No one else left in the jar to ask.
+  await prisma.$transaction([
+    prisma.moneyJar.update({ where: { id: jar.id }, data: { deleteNeedsApproval: false } }),
+    prisma.jarRequest.deleteMany({ where: { jarId: jar.id } }),
+  ]);
+  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "APPROVAL_SET", data: { on: false } });
+  revalidatePath(`${jarPath(jar.id)}/settings`);
+  return { ok: "Off." };
+}
+
+/** OK or no to a request; the person who asked can take theirs back (yes = false). */
+export async function answerJarRequest(jarId: string, requestId: string, yes: boolean): Promise<FormState> {
+  const { jar, viewer } = await requireJar(jarId);
+  const result = await answer(jar, viewer, String(requestId).slice(0, 64), yes);
+  if ("deleted" in result) redirect("/finances");
+  revalidatePath(`${jarPath(jar.id)}/settings`);
+  return result;
 }
 
 export async function connectSimpleFin(jarId: string, _prev: FormState, formData: FormData): Promise<FormState> {

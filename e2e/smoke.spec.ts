@@ -1074,6 +1074,14 @@ test("a card statement CSV is checked on a few rows, imported, and removed again
   await page.getByRole("button", { name: "Remove this import" }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("Removed 6 transactions.")).toBeVisible();
+
+  // Deleting says what goes; asking first needs someone else in the jar to give the OK.
+  const danger = page.locator("section", { has: page.getByRole("heading", { name: "Delete this jar" }) });
+  await expect(danger.getByRole("listitem").first()).toHaveText(/^\d+ accounts?$/);
+  await expect(danger).toContainText("its history, alerts and settings");
+  const approval = page.locator("#approval");
+  await approval.getByRole("button", { name: "Turn it on" }).click();
+  await expect(approval.getByText("Add someone to the jar first: they're who gives the OK.")).toBeVisible();
   problems.expectNone();
 });
 

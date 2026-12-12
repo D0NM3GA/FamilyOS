@@ -71,6 +71,10 @@ export const EVENT_DATA = {
   CATEGORY_ADDED: z.object({ name, emoji: emoji.nullable(), kind: z.enum(["SPEND", "INCOME"]) }),
   CATEGORY_RENAMED: z.object({ from: name, to: name, emoji: emoji.nullable() }),
   CATEGORY_REMOVED: z.object({ name, to: name }),
+  // 2026-12: deleting the jar needs another member's yes (lib/finance/approvals.ts).
+  APPROVAL_SET: z.object({ on: z.boolean() }),
+  APPROVAL_ASKED: z.object({ kind: z.enum(["DELETE", "STOP_APPROVALS"]) }),
+  APPROVAL_ANSWERED: z.object({ kind: z.enum(["DELETE", "STOP_APPROVALS"]), yes: z.boolean(), own: z.boolean() }),
 } satisfies Record<JarEventKind, z.ZodType>;
 
 type EventData<K extends JarEventKind> = z.infer<(typeof EVENT_DATA)[K]>;
@@ -192,6 +196,15 @@ export function describeEvent(kind: JarEventKind, raw: unknown, actor: string): 
       return d.emoji ? `${actor} changed ${d.to}'s emoji to ${d.emoji}` : `${actor} took the emoji off ${d.to}`;
     case "CATEGORY_REMOVED":
       return `${actor} removed ${d.name} (moved its charges to ${d.to})`;
+    case "APPROVAL_SET":
+      return d.on ? `${actor} made deleting the jar need another member's OK` : `${actor} turned off asking before deleting the jar`;
+    case "APPROVAL_ASKED":
+      return d.kind === "DELETE" ? `${actor} asked to delete the jar` : `${actor} asked to stop asking before deleting the jar`;
+    case "APPROVAL_ANSWERED": {
+      const what = d.kind === "DELETE" ? "deleting the jar" : "no longer asking before deleting the jar";
+      if (d.own) return `${actor} took back asking for ${what}`;
+      return d.yes ? `${actor} OK'd ${what}` : `${actor} said no to ${what}`;
+    }
   }
 }
 

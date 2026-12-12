@@ -2,10 +2,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { eligibleMemberWhere, requireJar } from "@/lib/finance/access";
-import { addMember, allowChatList, connectPrivacy, checkStatement, connectSimpleFin, deleteJar, disconnect, importStatement, removeStatementImport, removeMember, mergeAccounts, renameJar, scanOrdersNow, setCushion, setJarChat, setMyAlerts, setLeftOut, setOrderMail, setSpendingAccounts, stopJarChat, testJarChat } from "../../actions";
+import { addMember, answerJarRequest, setDeleteApproval, allowChatList, connectPrivacy, checkStatement, connectSimpleFin, deleteJar, disconnect, importStatement, removeStatementImport, removeMember, mergeAccounts, renameJar, scanOrdersNow, setCushion, setJarChat, setMyAlerts, setLeftOut, setOrderMail, setSpendingAccounts, stopJarChat, testJarChat } from "../../actions";
 import { chatLabel, myGroupChats } from "@/lib/teams/jar-chat";
 import { recentImports } from "@/lib/finance/statement-import";
 import { leftOutAccountIds } from "@/lib/finance/left-out";
+import { whatGoes } from "@/lib/finance/approvals";
 import { StatementImport } from "./statement-import";
 import { ActionForm, ConfirmSubmit, Submit, SyncButton } from "../../forms";
 import { backLink, btn, card, field } from "@/components/styles";
@@ -54,7 +55,21 @@ export default async function JarSettingsPage({
     prisma.householdAlerts.findUnique({ where: { householdId: viewer.householdId }, select: { teamsAppId: true } }),
     prisma.moneyJar.findUniqueOrThrow({ where: { id: jar.id }, select: { teamsChatId: true, teamsChatName: true, teamsChatError: true, cushionCents: true } }),
   ]);
-  const [recent, leftOut] = await Promise.all([recentImports(jar.id), leftOutAccountIds(jar.id)]);
+  const [recent, leftOut, goes, approval] = await Promise.all([
+    recentImports(jar.id),
+    leftOutAccountIds(jar.id),
+    whatGoes(jar.id),
+    prisma.moneyJar.findUniqueOrThrow({
+      where: { id: jar.id },
+      select: { deleteNeedsApproval: true, requests: { select: { id: true, kind: true, createdAt: true, requestedBy: { select: { id: true, firstName: true } } } } },
+    }),
+  ]);
+  // Deleting needs an OK only while someone else in the jar can give one (lib/finance/approvals.ts).
+  const othersInJar = members.filter((m) => m.person.id !== viewer.id).length;
+  const asking = approval.deleteNeedsApproval && othersInJar > 0;
+  const deleteAsked = approval.requests.find((r) => r.kind === "DELETE");
+  const stopAsked = approval.requests.find((r) => r.kind === "STOP_APPROVALS");
+  const goesList = deleteWarning(goes);
   const feedAccounts = accounts.filter((a) => a.source === "SIMPLEFIN");
   // Phase 70e: a statement account with a feed account in its currency to merge into.
   const mergeable = (a: (typeof accounts)[number]) => a.source === "MANUAL" && !leftOut.has(a.id) && feedAccounts.some((f) => !leftOut.has(f.id) && f.currency === a.currency);
@@ -495,14 +510,124 @@ export default async function JarSettingsPage({
         </section>
       )}
 
+      <section id="approval" className={card}>
+        <h2 className="font-extrabold">🤝 Ask before deleting</h2>
+        <p className="text-sm text-muted-foreground">
+          When this is on, deleting the jar needs an OK from someone else in it, and so does turning this off. Anyone in the jar can say yes
+          or no.
+        </p>
+        {approval.deleteNeedsApproval && othersInJar === 0 && (
+          <p className="mt-1 text-sm font-semibold">You&apos;re the only one in the jar now, so there&apos;s no one to ask.</p>
+        )}
+        {stopAsked ? (
+          <RequestRow
+            jarId={jar.id}
+            request={stopAsked}
+            viewerId={viewer.id}
+            what="turn this off"
+            yesQuestion={`Stop asking before ${jar.name} is deleted? Anyone in it could then delete it on their own.`}
+            yesLabel="OK, turn it off"
+          />
+        ) : (
+          <ActionForm action={setDeleteApproval.bind(null, jar.id, !approval.deleteNeedsApproval)} className="mt-2 flex flex-col items-start gap-1">
+            {approval.deleteNeedsApproval ? (
+              <Submit className={btn}>{othersInJar > 0 ? "Ask to turn it off" : "Turn it off"}</Submit>
+            ) : (
+              <Submit className={btn}>Turn it on</Submit>
+            )}
+          </ActionForm>
+        )}
+      </section>
+
       <section className="rounded-2xl border-2 border-dashed border-tomato/60 p-4">
         <h2 className="font-extrabold text-tomato">Delete this jar</h2>
-        <p className="text-sm text-muted-foreground">Removes its accounts, transactions and connections for everyone in it.</p>
-        <ActionForm action={deleteJar.bind(null, jar.id)} className="mt-2 flex flex-wrap gap-2">
-          <input name="confirm" required placeholder={`Type "${jar.name}"`} aria-label="Type the jar's name to confirm" className={`${field} min-w-0 flex-1`} />
-          <Submit className="inline-flex min-h-11 items-center justify-center rounded-xl bg-tomato px-4 font-bold text-ink disabled:opacity-50 sm:min-h-9">Delete</Submit>
-        </ActionForm>
+        <p className="text-sm">Deleting {jar.name} removes, for everyone in it:</p>
+        <ul className="mt-1 list-disc pl-5 text-sm">
+          {goesList.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <p className="mt-1 text-sm text-muted-foreground">
+          The banks and Privacy.com keep their own records; the connections to them are what goes. It can&apos;t be undone here: only a
+          household backup from before can bring it back.
+        </p>
+        {deleteAsked ? (
+          <RequestRow
+            jarId={jar.id}
+            request={deleteAsked}
+            viewerId={viewer.id}
+            what={`delete ${jar.name}`}
+            yesQuestion={`Delete ${jar.name} and everything listed above, for everyone in it? This can't be undone.`}
+            yesLabel={`Yes, delete ${jar.name}`}
+          />
+        ) : (
+          <ActionForm action={deleteJar.bind(null, jar.id)} className="mt-2 flex flex-wrap gap-2">
+            <input name="confirm" required placeholder={`Type "${jar.name}"`} aria-label="Type the jar's name to confirm" className={`${field} min-w-0 flex-1`} />
+            <Submit className="inline-flex min-h-11 items-center justify-center rounded-xl bg-tomato px-4 font-bold text-ink disabled:opacity-50 sm:min-h-9">
+              {asking ? "Ask to delete" : "Delete"}
+            </Submit>
+          </ActionForm>
+        )}
+        {asking && !deleteAsked && <p className="mt-1 text-xs text-muted-foreground">Someone else in the jar has to OK it first.</p>}
       </section>
     </div>
   );
 }
+
+/** What deleting the jar takes with it, as lines; the empty kinds are left out. */
+function deleteWarning(g: Awaited<ReturnType<typeof whatGoes>>): string[] {
+  const n = (count: number, one: string, many: string) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+  const lines = [
+    g.accounts > 0 && n(g.accounts, "account", "accounts"),
+    g.transactions > 0 && `${n(g.transactions, "transaction", "transactions")} and how each was filed`,
+    g.connections > 0 && n(g.connections, "connection to a bank feed or Privacy.com", "connections to a bank feed or Privacy.com"),
+    g.imports > 0 && n(g.imports, "statement import", "statement imports"),
+    g.bills > 0 && n(g.bills, "bill added by hand", "bills added by hand"),
+    g.holdings > 0 && n(g.holdings, "item on Net worth", "items on Net worth"),
+    g.orders > 0 && n(g.orders, "order read from email", "orders read from email"),
+    g.categories > 0 && `${n(g.categories, "category", "categories")}, its budgets, goals and rules`,
+    "its history, alerts and settings",
+    g.members > 1 && `the jar itself for all ${g.members} people in it`,
+  ];
+  return lines.filter((l): l is string => typeof l === "string");
+}
+
+/** A request waiting for an OK: the others say yes or no, the person who asked can take it back. */
+function RequestRow({
+  jarId,
+  request,
+  viewerId,
+  what,
+  yesQuestion,
+  yesLabel,
+}: {
+  jarId: string;
+  request: { id: string; createdAt: Date; requestedBy: { id: string; firstName: string } };
+  viewerId: string;
+  what: string;
+  yesQuestion: string;
+  yesLabel: string;
+}) {
+  const own = request.requestedBy.id === viewerId;
+  const when = request.createdAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <div className="mt-2 rounded-xl bg-muted p-3">
+      <p className="text-sm font-semibold">
+        {own ? `You asked to ${what} (${when}). Waiting for someone else in the jar to OK it.` : `${request.requestedBy.firstName} asked to ${what} (${when}).`}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {!own && (
+          <ActionForm action={answerJarRequest.bind(null, jarId, request.id, true)} className="flex flex-col items-start">
+            <ConfirmSubmit question={yesQuestion} yes={yesLabel}>
+              OK it
+            </ConfirmSubmit>
+          </ActionForm>
+        )}
+        <ActionForm action={answerJarRequest.bind(null, jarId, request.id, false)} className="flex flex-col items-start">
+          <Submit className={btn}>{own ? "Take it back" : "Say no"}</Submit>
+        </ActionForm>
+      </div>
+    </div>
+  );
+}
+
