@@ -91,6 +91,8 @@ export type ShopRow = {
   forName: string | null;
   /** Phase 64c: the shopper's note. */
   note?: string | null;
+  /** A pharmacy pickup's medicine, grown-ups only (getListItems). */
+  medicine?: string | null;
   done: boolean;
 };
 

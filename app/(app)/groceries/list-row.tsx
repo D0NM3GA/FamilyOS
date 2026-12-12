@@ -16,6 +16,8 @@ export type ListRowItem = {
   requestedBy: { firstName: string } | null;
   /** Phase 64c: a note for whoever shops. */
   note?: string | null;
+  /** A pharmacy pickup's medicine, for grown-ups only (lib/groceries/queries.ts getListItems). */
+  medicine?: string | null;
 };
 
 /** The veto's question: the kid's note can't be taken back once it's sent. */
@@ -84,6 +86,7 @@ export function ListRow({ item, href, vetoable = false }: { item: ListRowItem; h
                 for {item.requestedBy.firstName}
               </span>
             )}
+            {item.medicine && <span className="text-xs text-muted-foreground">💊 {item.medicine}</span>}
             {item.note && <span className="text-xs text-muted-foreground">📝 {item.note}</span>}
           </span>
         </span>

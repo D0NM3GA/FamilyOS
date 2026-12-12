@@ -540,7 +540,8 @@ LUKS inside the VM) and the NAS share on an encrypted volume. Check with `lsblk 
 ### In the app: the household backup
 
 **Settings → Data & backups** (`/data`). Any grown-up can download a spreadsheet (CSV) of a
-section. Admins can download a **whole-household backup** (`.json`): everything that lives only in
+section. The medicine spreadsheets are handled like a backup: by the grown-up themselves, signed in
+within 15 minutes, listed in the backup history, and the admins are told. Admins can download a **whole-household backup** (`.json`): everything that lives only in
 the app, without PINs, sign-in links, photos or stored connection secrets. It holds meds,
 contacts, notes and the household's location, so it's **locked with a passphrase** you type when
 you download it (at least 12 characters, twice; a few words works well). The passphrase isn't kept

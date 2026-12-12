@@ -126,8 +126,12 @@ function vehicleEvent(v: SyncSources["vehicles"][number], zone: string): Desired
 }
 
 function taskEvent(t: SyncSources["tasks"][number], zones: Zones): DesiredEvent {
-  const icon = t.domain === "MED" ? "💊" : "🧹";
-  const subject = t.assigneeName ? `${icon} ${t.title} (${t.assigneeName})` : `${icon} ${t.title}`;
+  // A dose names no medicine (owner's call, 2026-12, like lock screens): Outlook shows titles on
+  // phones and watches, and to anyone the calendar is shared with.
+  const subject =
+    t.domain === "MED"
+      ? t.assigneeName ? `💊 ${t.assigneeName}: dose` : "💊 Dose"
+      : t.assigneeName ? `🧹 ${t.title} (${t.assigneeName})` : `🧹 ${t.title}`;
   const key = `${t.domain === "MED" ? "med" : "chore"}:${t.id}`;
   if (!t.timed) {
     return withHash(key, allDay(subject, t.dueDate.getFullYear(), t.dueDate.getMonth() + 1, t.dueDate.getDate(), zones.allDay));

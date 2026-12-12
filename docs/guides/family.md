@@ -350,8 +350,12 @@ search.
 The row of people picks whose doses to see, with each person's total, like on Chores (grown-ups).
 
 **Running low.** A medicine with a count is low with about a week left, at its refill count, or (as
-needed) with a few doses left. Taking a dose then puts a refill on the grocery list, and a
-grown-up gets a reminder. The count never goes below zero.
+needed) with a few doses left. Taking a dose then puts a **Pharmacy pickup** on the grocery list
+(grown-ups see which medicine under it; kids see only "Pharmacy pickup"), and a grown-up gets a
+reminder. The count never goes below zero.
+
+**Two people, one dose.** Tap **Taken** on a dose someone already marked and it says so: "Already
+given by Mom at 8:02 AM". That's the cue not to give it again.
 
 Grown-ups: **+ New medication** and **Manage**. Stock, prescriber and pharmacy are under **More
 options**; people already used as a prescriber or pharmacy come first in those lists.
@@ -374,6 +378,9 @@ moved to a new time says where it was.
 say) and saving asks first: **Already taken** counts this morning's dose as today's 9:00 AM one, so
 nothing new comes due today; **Needed again today** puts the new time on today too. Adding a second
 time beside the first doesn't ask: that's simply a new dose.
+
+**On the Outlook calendar** (if a grown-up turned on med doses there): a dose shows as "💊 Ivy:
+dose" at its time, never the medicine's name, since Outlook shows on phones and watches.
 
 **A course of medicine** (an antibiotic for 10 days): on the medicine's form, **Ends** → **After a
 number of days** (the start day counts) or **On a date**. It shows "Last day Nov 18", makes no doses
@@ -659,7 +666,9 @@ phone.
   to sign in again; the PIN makes that a few digits instead.
 - **Calendar on Home** (Microsoft): which of your Outlook calendars Home shows.
 
-Grown-ups also see **Data & backups**: download any section as a spreadsheet for Excel.
+Grown-ups also see **Data & backups**: download any section as a spreadsheet for Excel. The
+medicine spreadsheets hold health details, so they need a sign-in from the last 15 minutes, and
+the admins are told when one is downloaded.
 
 Admins see more: the household, sign-ins and invites, Make it yours, apps and alerts.
 

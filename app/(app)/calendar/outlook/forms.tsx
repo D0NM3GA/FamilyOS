@@ -93,7 +93,7 @@ export function OptionsForm({ action, options }: { action: Action; options: Opti
         name="includeMeds"
         checked={options.includeMeds}
         label="Med doses, next two weeks"
-        hint="Anyone the calendar is shared with will see who takes what. Leave off unless that's fine."
+        hint={'Shown as "💊 Ivy: dose" at its time, never the medicine\'s name. Anyone the calendar is shared with sees who has a dose when.'}
       />
       <button type="submit" disabled={pending} className={btn}>
         {pending ? "Saving…" : "Save"}

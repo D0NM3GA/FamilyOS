@@ -45,6 +45,7 @@ export type BackupEventInput = {
 export function backupMessage(i: Pick<BackupEventInput, "kind" | "actorName" | "includesMoney" | "moneyRestored">, toJarMate = false): string {
   if (i.kind === "MONEY_BACKUP" && toJarMate) return `🗄️ ${i.actorName} downloaded a copy of a money jar you share.`;
   if (i.kind === "MONEY_BACKUP") return "🗄️ A copy of your money jars was just downloaded. If that wasn't you, tell an admin.";
+  if (i.kind === "MEDS_EXPORT") return `💊 ${i.actorName} downloaded a medicines spreadsheet.`;
   if (i.kind === "HOUSEHOLD_RESTORE" && i.moneyRestored) {
     return `♻️ ${i.actorName} restored the household and its money jars from a backup. Bank feeds need reconnecting in each jar's Settings.`;
   }

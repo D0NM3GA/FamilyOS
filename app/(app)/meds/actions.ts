@@ -15,7 +15,8 @@ import { canTakeYet } from "@/lib/meds/dose-window";
 import { asNeededPays, nextAllowed, notYetWords, whenWords } from "@/lib/meds/as-needed";
 import { searchRxTerms } from "@/lib/meds/rxterms";
 import { courseEnd, medFormSchema } from "@/lib/meds/form";
-import { requestItemByName } from "@/lib/shopping-list";
+import { PHARMACY_PICKUP, requestItemByName } from "@/lib/shopping-list";
+import { makeThrottle } from "@/lib/throttle";
 import { captureError } from "@/lib/observability";
 import { markOlderMissed as markOlderTasksMissed, skipInstance as skipTask, unskipInstance as unskipTask } from "@/lib/tasks/skip";
 import { changeKey, rescheduleToday } from "@/lib/meds/reschedule";
@@ -384,14 +385,35 @@ export async function completeInstance(instanceId: string) {
   revalidatePath("/meds");
   revalidatePath("/meds/manage");
   revalidatePath("/");
+  if (!result.completed) return { already: await alreadyMarked(instanceId) };
 }
 
-/** A "Refill <medicine>" list item, best effort: the dose itself never fails because the list did. */
+/**
+ * Someone marked the dose first (two caregivers, two phones): say who and when, the cue that
+ * stops a second dose, instead of nothing happening (2026-12 review).
+ */
+async function alreadyMarked(instanceId: string): Promise<string> {
+  const now = await prisma.taskInstance.findUnique({
+    where: { id: instanceId },
+    select: { status: true, completedAt: true, completedBy: { select: { firstName: true } } },
+  });
+  if (now?.status === "DONE") {
+    const by = now.completedBy ? ` by ${now.completedBy.firstName}` : "";
+    return `Already given${by}${now.completedAt ? ` at ${formatTimeOfDay(now.completedAt)}` : ""}.`;
+  }
+  if (now?.status === "SKIPPED") return "A grown-up marked this dose skipped.";
+  return "This dose changed. The board is up to date.";
+}
+
+/**
+ * A refill on the grocery list, best effort: the dose itself never fails because the list did.
+ * Named "Pharmacy pickup" when it's tied to the medicine (grown-ups see which one on the row).
+ */
 async function requestRefill(o: { householdId: string; title: string; byId: string; forId: string | null; medicationId: string | null }) {
   try {
     const { created } = await requestItemByName({
       householdId: o.householdId,
-      name: o.title,
+      name: o.medicationId ? PHARMACY_PICKUP : o.title,
       addedById: o.byId,
       requestedById: o.forId,
       // Phase 63a: the list remembers which medicine, so finishing the trip can restock it.
@@ -562,11 +584,16 @@ export async function uncompleteInstance(instanceId: string) {
   revalidatePath("/");
 }
 
+/** Lookups per person a minute: plenty for typing, too few to lean on the outside service. */
+const lookups = makeThrottle(30, 60_000);
+
 /** Proxies RxTerms so the browser never calls a third party directly and a lookup failure
- * can't break form submission — the client just gets an empty suggestion list. */
+ * can't break form submission — the client just gets an empty suggestion list. Grown-ups only,
+ * like the form it's on (2026-12 review), and limited per person. */
 export async function searchMedicationNames(query: string): Promise<string[]> {
-  const profile = await requireActiveProfile();
+  const profile = await requireAdult();
   await assertAppOn(profile.householdId, "meds");
+  if (!lookups(profile.id)) return [];
   return searchRxTerms(query);
 }
 
