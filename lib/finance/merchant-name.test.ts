@@ -3,7 +3,7 @@ import { tidyMerchantName } from "./merchant-name";
 
 test.each([
   ["OAK APARTMENTS RENT ACH", "Oak Apartments Rent"],
-  ["PUBLIX #1234", "Publix"],
+  ["CORNER MARKET #1234", "Corner Market"],
   ["SHELL OIL 57444", "Shell Oil"],
   ["NETFLIX.COM", "Netflix"],
   ["APPLE.COM/BILL", "Apple"],

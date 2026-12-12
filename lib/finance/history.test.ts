@@ -11,7 +11,7 @@ describe("Phase 30: who changed what", () => {
     expect(describeEvent("MEMBER_REMOVED", { name: "Dad", left: true }, "Dad")).toBe("Dad left the jar");
     expect(describeEvent("SURPRISE_MARKED", { for: ["Mom"], until: "2026-12-25" }, "Dad")).toBe("Dad marked a charge 🎁 for Mom until Dec 25");
     expect(describeEvent("ORDER_LINKED", { retailer: "Amazon" }, "Dad")).toBe("Dad linked an Amazon order to a charge");
-    expect(describeEvent("ORDER_UNLINKED", { retailer: "Publix" }, "Mom")).toBe("Mom took a Publix order off a charge");
+    expect(describeEvent("ORDER_UNLINKED", { retailer: "Corner Market" }, "Mom")).toBe("Mom took a Corner Market order off a charge");
     expect(describeEvent("IMPORTED", { count: 1, account: "Checking" }, "Dad")).toBe("Dad imported 1 transaction into Checking");
     expect(describeEvent("BILL_ADDED", { name: "School fees", cents: 12000, cadence: "QUARTERLY" }, "Mom")).toBe("Mom added a bill by hand: School fees, $120.00 every 3 months");
     expect(describeEvent("BILL_CHANGED", { name: "School fees" }, "Dad")).toBe("Dad changed the bill School fees");

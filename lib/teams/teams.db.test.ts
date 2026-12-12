@@ -14,6 +14,8 @@ const RUN = import.meta.env.MODE === "db";
 describe.skipIf(!RUN)("the family's Teams app (database)", () => {
   const env = { ...process.env };
   const ids = { h: "", mom: "", jar: "" };
+  const t = Date.now();
+  const created = { users: [] as string[] };
 
   beforeAll(async () => {
     Object.assign(process.env, { MICROSOFT_CLIENT_ID: "app-id", MICROSOFT_TENANT_ID: "tenant-id", MICROSOFT_CLIENT_SECRET: "secret" });
@@ -26,6 +28,7 @@ describe.skipIf(!RUN)("the family's Teams app (database)", () => {
   beforeEach(() => resetAppTokenCache());
   afterAll(async () => {
     await prisma.household.deleteMany({ where: { id: ids.h } });
+    await prisma.user.deleteMany({ where: { id: { in: created.users } } });
     process.env = { ...env };
   });
 
@@ -64,7 +67,7 @@ describe.skipIf(!RUN)("the family's Teams app (database)", () => {
   test("a jar's chat must be one from the member's own list, freshly read", async () => {
     const list = async () => ({
       ok: true as const,
-      chats: [{ id: "19:parkers@thread.v2", topic: "The Parkers", members: [{ name: "Dad Parker", outside: false }, { name: "Mom Parker", outside: false }] }],
+      chats: [{ id: "19:parkers@thread.v2", topic: "The Parkers", members: [{ name: "Mom Parker", outside: false, email: `mom-${t}@example.com` }] }],
     });
     const install = vi.fn(async () => {});
     const jar = { id: ids.jar, householdId: ids.h };
@@ -73,6 +76,19 @@ describe.skipIf(!RUN)("the family's Teams app (database)", () => {
     expect(stranger).toEqual({ ok: false, error: "That chat isn't one of your group chats anymore. Choose again." });
     expect(install).not.toHaveBeenCalled();
     expect((await prisma.moneyJar.findUniqueOrThrow({ where: { id: ids.jar } })).teamsChatId).toBeNull();
+
+    // Everyone in the chat has to be in the jar (2026-12 review): Mom isn't yet.
+    expect(await chooseJarChat(jar, "19:parkers@thread.v2", { list, install })).toEqual({ ok: false, error: "Everyone in the chat has to be in this jar. Not in it: Mom Parker." });
+    expect(install).not.toHaveBeenCalled();
+    const user = await prisma.user.create({ data: { id: `teams-mom-${t}`, name: "Mom", email: `Mom-${t}@example.com` } });
+    created.users.push(user.id);
+    await prisma.person.update({ where: { id: ids.mom }, data: { authUserId: user.id } });
+    await prisma.moneyJarMember.create({ data: { jarId: ids.jar, personId: ids.mom } });
+    const withGuest = async () => ({
+      ok: true as const,
+      chats: [{ id: "19:parkers@thread.v2", topic: "The Parkers", members: [{ name: "Mom Parker", outside: false, email: `mom-${t}@example.com` }, { name: "Cousin", outside: true, email: "cousin@example.org" }] }],
+    });
+    expect(await chooseJarChat(jar, "19:parkers@thread.v2", { list: withGuest, install })).toEqual({ ok: false, error: "Everyone in the chat has to be in this jar. Not in it: Cousin." });
 
     expect(await chooseJarChat(jar, "19:parkers@thread.v2", { list, install })).toEqual({ ok: true, name: "The Parkers" });
     expect(install).toHaveBeenCalledWith("19:parkers@thread.v2", "catalog-1");

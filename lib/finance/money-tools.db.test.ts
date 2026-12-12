@@ -12,7 +12,8 @@ import { readManualBills } from "./manual-bills";
  */
 const RUN = import.meta.env.MODE === "db";
 
-const who = { profile: null as null | Record<string, unknown> };
+const who = { profile: null as null | Record<string, unknown>, fresh: true };
+vi.mock("@/lib/session", async (orig) => ({ ...(await orig<typeof import("@/lib/session")>()), signedInRecently: async () => who.fresh }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -198,6 +199,12 @@ describe.skipIf(!RUN)("money tools (database)", { timeout: 60_000 }, () => {
     const lines = async (res: Response) => (await res.text()).replace(/^\uFEFF/, "").trim().split("\r\n");
 
     await as(ids.dad);
+    // A sign-in older than 15 minutes goes back to the jar to sign in again (2026-12 review).
+    who.fresh = false;
+    const stale = await download(ids.jar, month);
+    expect(stale.status).toBe(303);
+    expect(stale.headers.get("location")).toBe(`http://localhost:3000/finances/${ids.jar}?stepup=fresh`);
+    who.fresh = true;
     const mine = await download(ids.jar, month);
     expect(mine.status).toBe(200);
     expect(mine.headers.get("content-type")).toBe("text/csv; charset=utf-8");
@@ -224,10 +231,12 @@ describe.skipIf(!RUN)("money tools (database)", { timeout: 60_000 }, () => {
     // A month that can't be, another site, or someone outside the jar: no file.
     expect((await download(ids.jar, "1999-01")).status).toBe(400);
     expect((await download(ids.jar, null)).status).toBe(400);
-    expect((await download(ids.jar, month, "cross-site")).status).toBe(403);
+    // Refused: a 403, or (a form post that can't prove where it came from) back to the jar.
+    const noFile = (res: Response) => res.status === 403 || (res.status === 303 && res.headers.get("location")!.endsWith("?stepup=blocked"));
+    expect(noFile(await download(ids.jar, month, "cross-site"))).toBe(true);
     // A browser without Fetch Metadata: the Origin header decides.
-    expect((await download(ids.jar, month, "", "https://evil.example")).status).toBe(403);
-    expect((await download(ids.jar, month, "", null)).status).toBe(403);
+    expect(noFile(await download(ids.jar, month, "", "https://evil.example"))).toBe(true);
+    expect(noFile(await download(ids.jar, month, "", null))).toBe(true);
     await as(ids.outsider);
     await expect(download(ids.jar, month)).rejects.toThrow("NOT_FOUND");
     expect(await events("EXPORTED")).toHaveLength(2);

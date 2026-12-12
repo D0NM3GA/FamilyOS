@@ -444,7 +444,7 @@ profile email can't make someone a member of another person's jar. Syncs are hel
 ## Phase 29 — Order emails into money jars
 
 The owner's calls: per-person opt-in on their own mailbox (delegated `Mail.Read`), results only
-in a jar they're in, never store mail bodies. Parsers for Amazon, Apple and Publix pickup order
+in a jar they're in, never store mail bodies. Parsers for Amazon, Apple and grocery pickup order
 emails.
 
 - Only allowlisted sender and subject pairs are opened, and the topmost
@@ -453,7 +453,7 @@ emails.
  
 - A linear, size-capped HTML-to-lines reader; synthetic fixtures. Scans run on the person's own
   visit (the Graph token is self-only), bounded, in `after()`.
-- Matching uses retailer, total and a per-retailer date window (Publix totals within 15%).
+- Matching uses retailer, total and a per-retailer date window (grocery pickup totals within 15%).
  
 - Everyone in the jar sees matched orders except where a charge is a surprise, because the two
   parents share one bank and Privacy.com account.
@@ -2724,3 +2724,29 @@ From the 2026-12 review, the owner's calls:
   in memory: the app is one process).
 - Left as they are, on purpose: later doses can still be marked early (an evening dose given at
   dinner), and as-needed doses still earn stickers.
+
+### After Phase 70: money details stay with the jar
+
+From the private money and medicine review (2026-12):
+
+- **A jar's Teams chat holds only the jar's members** (`lib/teams/jar-chat.ts`). The chat list now
+  carries each member's sign-in address, and a chat with anyone who isn't a member (by sign-in or
+  profile email; anyone from another tenant or with no address counts as not) is refused and
+  greyed out with their names. Removing a member turns the chat off with a note in Settings.
+  Graph doesn't tell us when someone joins the chat later, so the guide says to keep it to the
+  jar's members.
+- **Jar spreadsheets need a fresh sign-in** (the activity and the year), like the money copy:
+  `authorizeExport` with `stepUpPath`, and `FreshDownload` on the two pages.
+- **Money alerts on phones are general** (owner's call): `phoneText` in `lib/alerts/dispatch.ts`
+  gives the push body for the `MONEY_*` kinds; the bell, Teams and email keep the full title.
+- **Histories are append-only for the app's login** (`scripts/app-role.mjs`): `jar_event`,
+  `dose_undo` and `backup_event`, like the change record. Deleting a jar still takes its history
+  (a foreign key's cascade runs with the owner's rights; `app-role.db.test.ts` checks it). The
+  job that trimmed jar history after about a year is gone: money history is kept as long as the
+  jar (owner's call: money and medicine history kept indefinitely).
+- **The grocery order reader names no store.** Its sender and name are `GROCERY_ORDER_SENDER` and
+  `GROCERY_ORDER_STORE` in `.env` (unset: not read), the stored value is `GROCERY`, and the
+  fixtures use the made-up Corner Market. The address is checked before it goes into the Graph
+  filter. The first order-mail migration still holds the old value's name; migrations can't be
+  edited once applied.
+- Left as is on purpose (owner's call): restore keeps putting jars back as they were in the backup.

@@ -82,6 +82,6 @@ describe("the grown-up apps refuse a kid on the server", () => {
   test.each(routes)("%s checks for an adult", (file) => {
     const text = fs.readFileSync(path.join(ROOT, file), "utf8");
     // Every CSV download goes through serveCsvExport, which authorizes an adult itself.
-    expect(/authorizeExport\(request, "(adult|admin)"\)|serveCsvExport\(/.test(text)).toBe(true);
+    expect(/authorizeExport\(request, "(adult|admin)"[,)]|serveCsvExport\(/.test(text)).toBe(true);
   });
 });

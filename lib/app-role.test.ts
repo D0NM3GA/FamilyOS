@@ -17,6 +17,7 @@ describe("the app's database login (Phase 61c)", () => {
     expect(sql).toContain(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "public" TO "familyos_app";`);
     expect(sql).toContain(`REVOKE INSERT, UPDATE, DELETE ON TABLE "public"."_prisma_migrations" FROM "familyos_app";`);
     expect(sql).toContain(`REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "public"."change_record" FROM "familyos_app";`);
+    for (const t of ["jar_event", "dose_undo", "backup_event"]) expect(sql).toContain(`REVOKE UPDATE, DELETE, TRUNCATE ON TABLE "public"."${t}" FROM "familyos_app";`);
     expect(sql).toContain(`ALTER DEFAULT PRIVILEGES FOR ROLE "familyos" IN SCHEMA "public" GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "familyos_app";`);
     expect(sql).toContain("NOSUPERUSER NOCREATEDB NOCREATEROLE");
     expect(sql).not.toMatch(/GRANT (ALL|CREATE)/);
