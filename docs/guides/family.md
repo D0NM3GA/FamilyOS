@@ -384,7 +384,7 @@ moved to a new time says where it was.
 **Changing the times.** Change a medicine's times after today's dose was taken (8:00 AM to 9:00 AM,
 say) and saving asks first: **Already taken** counts this morning's dose as today's 9:00 AM one, so
 nothing new comes due today; **Needed again today** puts the new time on today too. Adding a second
-time beside the first doesn't ask: that's simply a new dose.
+time beside the first doesn't ask: that's a new dose.
 
 **On the Outlook calendar** (if a grown-up turned on med doses there): a dose shows as "💊 Ivy:
 dose" at its time, never the medicine's name, since Outlook shows on phones and watches.
