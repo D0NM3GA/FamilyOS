@@ -4,7 +4,7 @@
 # 7 days old; keep .node-version's major the same. A plain FROM line, not a build argument:
 # Dependabot updates FROM lines. Debian 13 (trixie): Debian 12 left regular security support in
 # 2026.
-FROM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
 
 # ---- os: what the two shipped images start from. The Node image is rebuilt only every week or
 # two, so Debian's security fixes published since are applied here, on every build (the weekly

@@ -118,7 +118,7 @@ docs/BUILD.md), not with a real Microsoft sign-in.
 
 ## Prerequisites
 
-- Node 24 LTS (`.node-version` says 24.21.0) with **npm 11.19 or newer** (`npm -v`; the install
+- Node 26 LTS (`.node-version` says 26.14.0) with **npm 11.19 or newer** (`npm -v`; the install
   refuses an older npm, see "Dependencies" below), Docker Desktop (with WSL2 on Windows).
   macOS and Windows both work; nothing in the scripts is tied to one.
 - Optional: a Microsoft Entra app registration in the family's Microsoft 365 tenant, for
@@ -367,6 +367,13 @@ our own glob patterns, dev only).
   where it expands the plugin's own patterns for finding this project's app folders. Dev only,
   never in the app, no outside input: accepted until a fixed `braces` or plugin ships.
 
+**Updated 2026-12-14:** Node 24 → 26.14.0 (26 became the long-term-support line on 2026-10-28,
+supported to April 2029; 24 is in maintenance to April 2028). One change moves the Dockerfile's
+image, `.node-version` and `@types/node` (20 → 26.6.11, so the types match the Node that runs);
+`lib/deploy-guard.test.ts` keeps the image and `.node-version` on one major. The one code change:
+the key type in `lib/security/cf-access.ts` is now `webcrypto.JsonWebKey`, which the new types
+no longer re-export as `JsonWebKey`. Next 16.5, Prisma 7.10 and argon2 all support Node 26.
+
 **Updated 2026-10-12 (Phase 40.1):** `better-auth` 1.6.23 → 1.7.7 (published 2026-09-30; 1.7 is
 what the passkey sign-in builds on, and 1.7.7 carries the fix for a critical magic-link advisory,
 GHSA-965c-763c-88jm, though magic links aren't used here), with `@better-auth/passkey` 1.7.7
@@ -402,9 +409,8 @@ or rehash check (the package's own README says it will wrap the built-in once th
 
 **Not needed now, worth doing on purpose later** (age on 2026-10-08): minor updates for
 react/react-dom 19.3.0 (29 days), zod 4.6.5 (24), tailwindcss/@tailwindcss/postcss 4.3.3 (84), tsx 4.23.15 (18),
-better-auth 1.7.x (a week; wait a little longer); @types/node to 24 to match
-Node 24. Bigger moves, each its own change: ESLint 10 (9.x is out of support), TypeScript 7,
-Vitest 5, Prisma 8 (still a release candidate).
+better-auth 1.7.x (a week; wait a little longer). Bigger moves, each its own change: ESLint 10
+(9.x is out of support), TypeScript 7, Vitest 5, Prisma 8 (still a release candidate).
 
 **Updated 2026-10-22 (Phase 42):** `npm audit` showed three critical advisories in Next.js 16.3.8
 (GHSA-2464-fhr4-w9xw, remote code execution in the image optimizer with SVG files;
