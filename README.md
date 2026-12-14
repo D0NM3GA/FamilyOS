@@ -328,8 +328,8 @@ high or critical one stops the publish (`container.yml`), and the server keeps i
 GitHub's CodeQL scans the code itself on pull requests to `main`, on `main`, and weekly
 (`.github/workflows/codeql.yml`; findings in the repository's Security tab).
 
-**Kept up by Dependabot (2026-12).** The weekly scan sat red for a month while nobody was
-looking, so updates no longer wait for someone to remember. Every Monday Dependabot
+**Dependabot (2026-12).** Added after the weekly scan failed four weeks in a row
+(2026-11-09 to 2026-11-30) without anyone acting on it. Every Monday Dependabot
 (`.github/dependabot.yml`) opens pull requests for npm packages, the Node base image, the
 images production pulls and the workflows' actions, each version at least 7 days old. Patch
 and minor updates come as one "routine" pull request per ecosystem; the Dependabot workflow
@@ -338,7 +338,10 @@ production audit on it, then turns on auto-merge, so it merges itself once CI is
 major update comes on its own and waits for the owner, and so does any update that changes an
 install-script package (Prisma and argon2 come in their own "install-scripts" pull request: their
 `allowScripts` entry names the exact version, so the install fails until someone reads the new
-script and approves it). A new Postgres major is never proposed.
+script and approves it). Not proposed at all: a new Postgres major (it needs a dump and
+restore), TypeScript 7 (typescript-eslint and `eslint-config-next` support TypeScript below 6.1
+as of 2026-12-14), and a new `@types/node` major (it changes with the Node version, in the
+same pull request as the Dockerfile and `.node-version`).
 
 The shipped images also apply Debian's security fixes when they're built (the `os` stage in the
 `Dockerfile`) and carry no npm, yarn or corepack, so a fix in Debian or a hole in npm's own

@@ -17,6 +17,15 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     versioning-strategy: increase
+    ignore:
+      # TypeScript 7 (the compiler rewritten in Go): typescript-eslint 8.76 and eslint-config-next
+      # 16.5 support TypeScript below 6.1 (2026-12-14). Remove this once both support 7.
+      - dependency-name: typescript
+        versions: [">=7"]
+      # @types/node's major follows the Node version in .node-version and the Dockerfile; all three
+      # move together in one pull request (README "Dependencies", 2026-12-14).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       # Packages with an install script: package.json "allowScripts" approves each by exact version,
       # so a new one fails the install until the owner reads its script and approves it. Kept out
