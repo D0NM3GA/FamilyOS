@@ -788,7 +788,7 @@ and who made it (the profile in use and the sign-in behind it, or the background
 "(hidden)". The app's own database login can read it but can't add, change or delete a line, so
 a fault in the app can't rewrite history. A few housekeeping tables aren't recorded (sign-in
 sessions, rate limits, job heartbeats, "already sent" markers, and copies of outside calendars).
-It's kept for good for now. The same goes for a jar's history, undone doses and the backup
+It's kept indefinitely. The same goes for a jar's history, undone doses and the backup
 history: the app's login can add to them but not change or delete them, and a jar's history is
 kept as long as the jar. There's no page for the change record yet; look with `psql` as the owner:
 
@@ -866,7 +866,7 @@ alerts on again.
   invites, resets, backups and restores are also logged and announced, and break-glass tells
   every admin.
 - **Backups are kept, copied off the VM and practiced.** Nightly, 14 days, on the NAS, with a drill
-  that proves they restore and records when it last did.
+  that confirms they restore and records when it last did.
 - **The containers are locked down:** read-only, no extra privileges, not running as root, with
   memory, CPU and process limits, base images pinned, dependencies pinned and checked (README
   "Dependencies").

@@ -367,12 +367,17 @@ our own glob patterns, dev only).
   where it expands the plugin's own patterns for finding this project's app folders. Dev only,
   never in the app, no outside input: accepted until a fixed `braces` or plugin ships.
 
-**Updated 2026-12-14:** Node 24 → 26.14.0 (26 became the long-term-support line on 2026-10-28,
-supported to April 2029; 24 is in maintenance to April 2028). One change moves the Dockerfile's
-image, `.node-version` and `@types/node` (20 → 26.6.11, so the types match the Node that runs);
-`lib/deploy-guard.test.ts` keeps the image and `.node-version` on one major. The one code change:
-the key type in `lib/security/cf-access.ts` is now `webcrypto.JsonWebKey`, which the new types
-no longer re-export as `JsonWebKey`. Next 16.5, Prisma 7.10 and argon2 all support Node 26.
+**Updated 2026-12-14:** Node 24.23.0 → 26.14.0.
+- Why: Node 26 has been the long-term-support release since 2026-10-28, with security fixes
+  until April 2029. Node 24 entered maintenance on 2026-10-20 and ends in April 2028.
+- Files: the Dockerfile's base image, `.node-version`, and `@types/node` 20.19.43 → 26.6.11.
+  `@types/node` was still on 20 while the app ran on 24; it now matches the running version.
+  `lib/deploy-guard.test.ts` fails if the Dockerfile image and `.node-version` have different
+  major versions, so they change together.
+- Code: `lib/security/cf-access.ts` imports the key type as `webcrypto.JsonWebKey`.
+  `@types/node` 26 removed the `JsonWebKey` export from `node:crypto`.
+- Support: Next 16.5 requires Node 20.9 or later, Prisma 7.10 supports Node 24 or later, and
+  argon2 uses Node-API prebuilt binaries, which work on any Node version.
 
 **Updated 2026-10-12 (Phase 40.1):** `better-auth` 1.6.23 → 1.7.7 (published 2026-09-30; 1.7 is
 what the passkey sign-in builds on, and 1.7.7 carries the fix for a critical magic-link advisory,
@@ -1517,7 +1522,7 @@ saves without one, including bulk updates and cascading deletes.
 - **New tables:** call `SELECT attach_change_record('"the_table"', ARRAY['secretColumn']);` in the
   migration, or add the table to `UNRECORDED_TABLES` with the reason.
   `lib/audit/change-record.db.test.ts` fails until one of them is done.
-- Kept for good for now, in the nightly dumps but not the household backup. There's no page for
+- Kept indefinitely, in the nightly dumps but not the household backup. There's no page for
   it yet (admin guide, section 16, shows how to read it). When production logs go to a log
   server, this is the table to ship.
 

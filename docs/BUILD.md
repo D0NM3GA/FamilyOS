@@ -2568,9 +2568,9 @@ background work) found nothing critical or high. Fixed:
 Left for the owner: whether reminders should hide medicine names (lock screens, Teams, email),
 and whether to clear sign-in history after a year. Both decided next.
 
-### After Phase 70: medicine names stay in the app, and sign-in history keeps 90 days
+### After Phase 70: medicine names hidden outside the app, and sign-in history kept 90 days
 
-The owner's calls on the second review's two open questions:
+The second security review left two open questions. The owner decided both:
 
 - **A medicine reminder doesn't name the medicine outside the app.** A reminder can carry
   `outsideTitle` (`lib/reminders/plan.ts`), stored on `Notification.outsideTitle` and sent by
@@ -2578,41 +2578,43 @@ The owner's calls on the second review's two open questions:
   title. A dose due or missed says whose and when ("Ivy's 8:00 AM dose wasn't marked"), running
   low says "A medicine is running low" with what's left. Applied to Teams and email as well as
   phones, since their previews show on a lock screen too. A phone alert's replace tag still hashes
-  the full title, so two medicines due at once don't replace each other. The morning summary only
-  counted doses already.
+  the full title, so two medicines due at once don't replace each other. The morning summary
+  already showed a count of doses, without names, so it was not changed.
 - **Sign-in history keeps 90 days** (the owner plans a log server for the long record). The
   cleanup job (`lib/retention.ts`) drops `SignInEvent` rows older than that, in batches like the
   rest, and each event is also a `sign_in.event` log line (kind, household and the two people's
   ids, no names or detail) so a collector of the app's stdout keeps them. Recent changes on
   Settings → Sign-in and My passkeys says "From the last 90 days."
 
-### After Phase 70: catching up on security updates, and keeping up without anyone watching
+### After Phase 70: security updates, and weekly Dependabot updates
 
 The weekly supply-chain run had failed four weeks running (2026-11-09 to 11-30): `npm audit`
 found 1 critical and 3 high advisories in what ships (cross-spawn and effect under Prisma's CLI),
 seven moderate ones in Next.js, and Trivy found 15 high or critical Debian fixes waiting in the
-published image's base. All closed, each version at least 7 days old:
+published image's base. All were fixed with versions published at least 7 days earlier:
 
 - Next.js 16.4.2 to 16.4.6 (and `eslint-config-next`), `@sentry/nextjs` 11.8.0 to 11.23.0
   (its build plugin's glob), and overrides for `effect` 3.22.6, `cross-spawn` 7.1.2 and
   `fast-uri` 3.1.9 until Prisma ships them. `npm audit` now reports nothing.
 - Node 24.23.0 on Debian 13 (trixie; Debian 12 left regular security support in 2026). A new
   `os` stage applies Debian's security fixes on every build and removes npm, yarn and corepack
-  from the two shipped images: nothing there installs packages, and npm's bundled `tar` was
-  the rest of what Trivy found. Both images now scan clean.
+  from the two shipped images: the shipped images don't install packages at run time, and npm's bundled `tar` caused
+  the remaining Trivy findings. Both images now scan clean.
 - The base image is a plain `FROM … AS node` line instead of a build argument, because
   Dependabot updates FROM lines. `lib/deploy-guard.test.ts` checks it's pinned by digest and its
   major matches `.node-version`.
-- Dependabot (owner's call: routine updates merge themselves when green). README
-  "Dependencies" says what merges itself and what waits.
+- Dependabot opens update pull requests every Monday. Patch and minor updates merge
+  automatically when every check passes (owner's call). README "Dependencies" lists what merges
+  automatically and what waits for the owner.
 
 ### After Phase 70: a record of every change
 
 The owner's call after the 2026-12 review: every change anywhere has a record, with what it was
-before and after. Built in the database rather than the app, so nothing can skip it: a trigger
+before and after. It is built in the database, not the app, so every write is recorded, including writes that
+don't go through the app's code: a trigger
 on every table but twelve housekeeping ones writes `change_record` in the same transaction (README
-"The change record"). Who made it rides on each statement as a SQL comment from Prisma's SQL
-commenter. The app's login can only read it. Choices made here:
+"The change record"). The person who made the change is sent with each statement as a SQL comment (Prisma's SQL
+commenter). The app's login can only read it. Choices made here:
 
 - A web request's "who" is kept on Next's own request store (read synchronously, as
   `next/headers` does), because the profile is learned partway through the request and an
@@ -2622,7 +2624,7 @@ commenter. The app's login can only read it. Choices made here:
   "(hidden)".
 - Not recorded: sessions, sign-in challenges, rate limits, heartbeats, "already sent" markers and
   copies of outside calendars (`lib/audit/tables.ts` says why for each).
-- Kept for good, no page yet. A view needs the same rules as the data it shows (money only to
+- Records are kept indefinitely. There is no page to view them yet: a view needs the same rules as the data it shows (money only to
   a jar's members), so it comes with each app's own history: medicine first.
 
 ### After Phase 70: dose safety
@@ -2644,8 +2646,8 @@ The owner's calls after the 2026-12 review:
 
 ### After Phase 70: asking before a jar is deleted
 
-The owner asked for deleting a jar to be able to need an OK, as an option rather than always, with
-a clear warning of what goes. Choices made here:
+The owner asked for an optional setting that makes deleting a jar need a second member's
+approval, and for a clear warning of what deleting removes. Choices made here:
 
 - **The members set it, not an admin.** A jar is private to its members, and an admin outside it
   can't see it, so the OK comes from another member (a grown-up with their own sign-in, the only
@@ -2661,7 +2663,7 @@ a clear warning of what goes. Choices made here:
 - **The warning counts what goes** (accounts, transactions, connections, imports, bills, Net worth
   items, orders, categories), leaving out the kinds the jar doesn't have, and says only a
   household backup from before can bring it back.
-- The setting rides in the sealed money backup. Asks and answers are in the jar's Activity and
+- The setting is stored in the sealed money backup. Asks and answers are in the jar's Activity and
   the change record.
 
 ### After Phase 70: build, release and recovery hardening
@@ -2679,8 +2681,8 @@ go-live. Choices made here:
   fix available fails it, and nothing is published. Unfixed ones don't block, as in the weekly
   scan, since there's nothing to move to. Both images scanned clean when this went in. The
   weekly scan moved to the same Trivy.
-- **HSTS with `includeSubDomains`.** It only reaches names under the app's own hostname, never a
-  sibling on the same domain, so it pins nothing that isn't the app's. No `preload`: that list is
+- **HSTS with `includeSubDomains`.** It applies only to names under the app's own hostname, not to
+  other names on the same domain. No `preload`: that list is
   for whole domains, and hard to leave.
 - **Container limits** on every production service (memory, CPU, processes), sized for the
   2-core, 4 GB VM: the app and the database 1 GB and one core each, migrate 512 MB, the tunnel,
@@ -2693,10 +2695,10 @@ go-live. Choices made here:
   `FAMILYOS_APP_DIGEST` and `FAMILYOS_MIGRATE_DIGEST`, appended to the tag only when set, so the
   CI tests, the drill and a local build still run by tag. A backup runs before the migrations;
   any failure stops it, and a failure after `.env` changed says where the old pins are.
-- **Off-site copies the server can't remove**: documented rather than built, since it's the
-  bucket's job. An S3-compatible bucket with object lock in compliance mode, a lifecycle rule for
+- **Off-site copies the server can't remove**: documented, not built, because object lock is a setting on
+  the storage bucket. An S3-compatible bucket with object lock in compliance mode, a lifecycle rule for
   the tidying, and a key that can add and read but not delete, with `BACKUP_RCLONE_PRUNE=0`
-  (Phase 67c), which already left the script with no delete calls off site.
+  (Phase 67c), which already stops the backup script from deleting anything off site.
 - **Restore drills leave a record**: one JSON line, event `restore_drill.ok`, appended to
   `restore-drills.log` beside the backups. A file rather than the System card, since the drill
   runs on a throwaway database and the real one may be the thing being recovered.
@@ -2707,9 +2709,9 @@ go-live. Choices made here:
 - **Retention** (the owner's call): medicine and money history are kept for good. Written in the
   README and the runbook.
 
-### After Phase 70: medicine details stay where they belong
+### After Phase 70: medicine details kept inside the app
 
-From the 2026-12 review, the owner's calls:
+Changes from the 2026-12 security review (owner's calls):
 
 - **Refills are a "Pharmacy pickup"** on the shared list, one row per medicine (tied by
   `medicationId`, so finishing the trip still restocks the right one). Grown-ups see the
@@ -2719,21 +2721,21 @@ From the 2026-12 review, the owner's calls:
   the person's own sign-in within 15 minutes, a `MEDS_EXPORT` backup event, and the admins are
   told. A refused one comes back to /data?from=meds with the reason.
 - **A dose someone already marked says so** ("Already given by Mom at 8:02 AM") instead of
-  nothing happening.
+  showing no response.
 - **The medicine name lookup is for grown-ups**, at most 30 a minute each (`lib/throttle.ts`,
   in memory: the app is one process).
-- Left as they are, on purpose: later doses can still be marked early (an evening dose given at
+- Not changed (owner's call): later doses can still be marked early (an evening dose given at
   dinner), and as-needed doses still earn stickers.
 
 ### After Phase 70: money details stay with the jar
 
-From the private money and medicine review (2026-12):
+Changes from the 2026-12 money and medicine security review:
 
 - **A jar's Teams chat holds only the jar's members** (`lib/teams/jar-chat.ts`). The chat list now
   carries each member's sign-in address, and a chat with anyone who isn't a member (by sign-in or
   profile email; anyone from another tenant or with no address counts as not) is refused and
   greyed out with their names. Removing a member turns the chat off with a note in Settings.
-  Graph doesn't tell us when someone joins the chat later, so the guide says to keep it to the
+  Microsoft Graph doesn't notify the app when someone joins the chat later, so the guide says to keep it to the
   jar's members.
 - **Jar spreadsheets need a fresh sign-in** (the activity and the year), like the money copy:
   `authorizeExport` with `stepUpPath`, and `FreshDownload` on the two pages.
@@ -2749,11 +2751,11 @@ From the private money and medicine review (2026-12):
   fixtures use the made-up Corner Market. The address is checked before it goes into the Graph
   filter. The first order-mail migration still holds the old value's name; migrations can't be
   edited once applied.
-- Left as is on purpose (owner's call): restore keeps putting jars back as they were in the backup.
+- Not changed (owner's call): restore keeps putting jars back as they were in the backup.
 
 ### After Phase 70: private medicines
 
-Every grown-up used to see, edit and export every other grown-up's medicines. The owner asked for
+Before this change, every adult could see, edit and export every other adult's medicines. The owner asked for
 an optional "only me and the admins" switch per medicine, off by default. Choices made here:
 
 - **One flag, on the medicine row** (`Medication.private`, default off), and **one rule in one
@@ -2784,5 +2786,5 @@ an optional "only me and the admins" switch per medicine, off by default. Choice
 - **Backups** carry the flag (format v19; older files restore with it off). The whole-household
   backup is the admins', so it holds every medicine.
 - `lib/meds/private-guard.test.ts` fails when a file that reads medicines doesn't use the helper
-  (or pass `seenBy`), with a short exempt list saying why; `lib/meds/private.db.test.ts` walks
-  Grandma's private medicine through every surface as Mom, Grandma and Dad.
+  (or pass `seenBy`), with a short exempt list saying why; `lib/meds/private.db.test.ts` checks
+  Grandma's private medicine on every page and export as Mom, Grandma and Dad.

@@ -45,7 +45,7 @@ From the password manager (names only here, never the values):
 
    ```bash
    cd /opt/familyos && git fetch && git checkout <a commit on main>
-   # Compose needs a version for every command; step 7 writes it to .env for good.
+   # Compose needs a version for every command; step 7 saves it in .env.
    export FAMILYOS_VERSION=sha-$(git rev-parse HEAD)
    ```
 
@@ -122,5 +122,5 @@ Check the copy each time a key changes, and in the routine every few months.
 
 ## What's kept
 
-The owner's call: medicine and money history are kept for good. Nothing in the app removes them,
+The owner's call: medicine and money history are kept indefinitely. Nothing in the app removes them,
 and a restore brings them back with everything else.

@@ -77,3 +77,31 @@ stranger about the family that runs it.
   family do or see, update `docs/guides/admin.md` and `docs/guides/family.md` in the same
   pull request. They follow the privacy rules above: the made-up Parker family, `example.com`,
   and "the app", never a product or family name.
+
+# Writing
+
+The owner's call (2026-12-14). Applies to pull request titles and descriptions, commit
+messages, the README, everything in `docs/`, code comments, and replies to the owner.
+
+- **State facts.** Say what changed, where (file, setting, table, page) and why. Give versions,
+  numbers, dates and file paths rather than describing them.
+- **No opinion or feeling words.** Leave out words that judge or reassure instead of inform:
+  "just", "simply", "only a small", "safe", "careful", "clean", "nice", "proves", "of course".
+  When a claim needs support, give the evidence: a test, a command and its result, or a source.
+- **No narration.** Don't describe how the work went ("I noticed", "it turns out", "first I
+  tried"). Describe the result.
+- **Plain language.** Short sentences in the active voice. Explain a technical term the first
+  time it appears, or use a common word. No metaphors or informal phrases ("rides on", "where
+  it belongs", "without anyone watching").
+- **Real names.** Refer to a file, test, setting or job by its name (`lib/deploy-guard.test.ts`),
+  not a nickname ("the guard").
+- **Pull request descriptions** use these sections in this order, leaving out empty ones:
+  - `## What changed`: one bullet per change, starting with the file or area.
+  - `## Why`: the reason, with its source when there is one.
+  - `## How it was checked`: each command or test run and its result, for example
+    "`npm test`: 2302 passed".
+  - `## After merge`: steps someone has to do by hand.
+- **Dated notes** (README "Dependencies", docs/BUILD.md) give the date, what changed (from and
+  to), why, and the files involved.
+- The family and admin guides (`docs/guides/`) are written for the family: plain and friendly,
+  still factual, no internal file names.
