@@ -31,10 +31,12 @@ describe.skipIf(!RUN)("calendar bills (database)", { timeout: 60_000 }, () => {
     const [dad, mom, ivy] = await Promise.all([person("Dad", "ADMIN"), person("Mom", "ADULT"), person("Ivy", "KID")]);
     const jar = await prisma.moneyJar.create({ data: { householdId: h.id, name: "Family", members: { create: [{ personId: dad.id }] } } });
     const account = await prisma.finAccount.create({ data: { jarId: jar.id, source: "MANUAL", externalId: `a-${t}`, name: "Checking" } });
-    // A water bill each month for four months: found as a regular bill.
+    // A water bill every 30 days, the last a month ago: found as a regular bill that's due about
+    // now. Dated from today, not a fixed day of the month, which reads as stopped once it's a
+    // week late.
     const today = new Date();
     for (let m = 4; m >= 1; m--) {
-      const on = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - m, 5));
+      const on = new Date(Date.parse(civil(today) + "T00:00:00Z") - 30 * m * 86_400_000);
       await prisma.finTransaction.create({
         data: { jarId: jar.id, accountId: account.id, source: "MANUAL", externalId: `w-${m}-${t}`, postedOn: on, amountCents: -5000, description: "CITY WATER", merchantKey: "city water" },
       });
