@@ -174,9 +174,11 @@ describe.skipIf(!RUN)("my passkeys (scratch database)", { timeout: 180_000 }, ()
     const options = await (await call(dad.jar, `/passkey/generate-register-options?context=${encodeURIComponent(ticket)}`)).json();
     const signedOut = dad.jar.without("session_token");
     const res = await call(signedOut, "/passkey/verify-registration", { method: "POST", body: { response: new SoftAuthenticator(RP_ID, ORIGIN).register(options), createSession: true } });
-    // Signed out after setup it's the invite path (40.2b), where a ticket is no invite.
-    expect(res.status).toBe(403);
-    expect((await res.json()).message).toMatch(/invite has expired/);
+    // Better Auth refuses a registration with no session and no invite before our hooks run;
+    // whichever layer says no, no passkey is added and no one is signed in.
+    expect(res.status).toBe(401);
+    expect((await res.json()).code).toBe("SESSION_REQUIRED");
+    expect(signedOut.has("session_token")).toBe(false);
     expect(await m.prisma.passkey.count({ where: { userId: dad.userId } })).toBe(2);
   });
 

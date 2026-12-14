@@ -103,7 +103,10 @@ describe.skipIf(!RUN)("first-visitor setup with a passkey (scratch database)", {
       const res = await call(jar, "/passkey/verify-authentication", { method: "POST", body: { response: device.signIn(options, { userVerified }) } });
       return { res, jar };
     };
-    expect((await signIn(false)).res.status).toBe(401);
+    const unlocked = await signIn(false);
+    expect(unlocked.res.status).toBe(400);
+    expect((await unlocked.res.json()).code).toBe("AUTHENTICATION_FAILED");
+    expect(unlocked.jar.has("session_token")).toBe(false);
     const ok = await signIn(true);
     expect(ok.res.status).toBe(200);
     expect(ok.jar.has("session_token")).toBe(true);
