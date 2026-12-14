@@ -1,4 +1,4 @@
-import { createPublicKey, verify, type JsonWebKey, type KeyObject } from "node:crypto";
+import { createPublicKey, verify, type KeyObject, type webcrypto } from "node:crypto";
 
 /**
  * Phase 42: only requests that came through Cloudflare Access reach the app (proxy.ts). Access
@@ -43,7 +43,7 @@ async function fetchKeys(cfg: AccessConfig, cache: KeyCache, now: number, fetchF
   try {
     const res = await fetchFn(cfg.certsUrl, { signal: AbortSignal.timeout(5000), redirect: "error" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const body = (await res.json()) as { keys?: (JsonWebKey & { kid?: string; kty?: string })[] };
+    const body = (await res.json()) as { keys?: (webcrypto.JsonWebKey & { kid?: string; kty?: string })[] };
     const keys = new Map<string, KeyObject>();
     for (const jwk of body.keys ?? []) {
       if (jwk.kty !== "RSA" || !jwk.kid) continue;
