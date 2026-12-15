@@ -635,13 +635,16 @@ step_deploy() {
 
 step_jobs() {
   step_start "Nightly backup and break-glass jobs"
-  local hh="${BACKUP_TIME%%:*}" mm="${BACKUP_TIME##*:}" env_line="" file=/etc/cron.d/familyos new
+  local hh="${BACKUP_TIME%%:*}" mm="${BACKUP_TIME##*:}" env_line="" file=/etc/cron.d/familyos new kept=""
   [ "$NAS_TYPE" = none ] || env_line+="BACKUP_NAS_DIR=$NAS_DIR "
   [ -z "$RCLONE_REMOTE" ] || env_line+="BACKUP_RCLONE_REMOTE=$RCLONE_REMOTE "
+  # Setting lines the admin added (BACKUP_PING_URL=..., BACKUP_RCLONE_PRUNE=0) stay when the file is rewritten.
+  if [ -f "$file" ]; then kept="$(grep -E '^[A-Z_][A-Z0-9_]*=' "$file" | grep -vE '^(SHELL|PATH)=' || true)"; fi
   new="$(
-    echo "# Written by scripts/setup/install.sh; run it again to change these (admin guide \"Backups\", \"Break-glass\")."
+    echo "# Written by scripts/setup/install.sh; run it again to change the jobs. Setting lines (NAME=value) added below PATH are kept (admin guide \"Backups\", \"Break-glass\")."
     echo "SHELL=/bin/bash"
     echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    if [ -n "$kept" ]; then printf '%s\n' "$kept"; fi
     echo "$((10#$mm)) $((10#$hh)) * * * $OWNER ${env_line}$APP_DIR/scripts/backup-prod.sh >> /var/log/familyos-backup.log 2>&1"
     if [ "$BREAK_GLASS" = yes ]; then
       echo "0 4 * * 1 root $APP_DIR/scripts/break-glass-cert.sh >> /var/log/familyos-cert.log 2>&1"

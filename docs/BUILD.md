@@ -2836,3 +2836,24 @@ inside the Debian 13 machine first, with a Proxmox script that makes the VM to f
   (`.github/dependabot.yml`).
 - **Not yet:** the admin guide, README and `docs/runbooks/server-gone.md` still describe the
   steps by hand beside the installer; a follow-up rewrites them around it.
+
+### After Phase 70: the setup docs follow the installer
+
+Changed 2026-12-15, following the installer above.
+
+- **Why:** the setup was written in three places (the admin guide, the README and
+  `docs/runbooks/server-gone.md`), each with its own copy of the steps by hand, and the installer
+  asks for Cloudflare, Microsoft and backup-key values that the admin guide explained after the
+  server section.
+- **Changed:** `docs/guides/admin.md` runs in setup order: §3 Cloudflare, §4 Microsoft 365, §5 the
+  backup key, §6 the server (disk encryption, Debian, the installer, the `familyos` command), §7
+  what each setting and secret file is. The old §7 "First start" and the steps by hand moved to a
+  new §19, "Setting up by hand". §12 to §16 and §18 use `familyos` commands and
+  `/etc/cron.d/familyos`. Sections 8 to 18 keep their numbers. The README's server, Cloudflare
+  and break-glass setup point to the admin guide instead of repeating it.
+  `docs/runbooks/server-gone.md` puts `familyos.env` and `db_password` back, then runs the
+  installer, which keeps existing keys, then restores.
+- **Fixed:** running the installer again rewrote `/etc/cron.d/familyos` and dropped setting lines
+  an admin had added, such as `BACKUP_PING_URL` and `BACKUP_RCLONE_PRUNE=0`, which the guide says
+  to add there. `scripts/setup/install.sh` now keeps `NAME=value` lines below `PATH=`;
+  `scripts/setup/test/run.sh` adds one before its second run and checks it is still there.
