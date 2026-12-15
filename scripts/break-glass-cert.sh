@@ -24,7 +24,11 @@ email="$(setting CONTACT_EMAIL)"
 [ -n "$email" ] || { echo "Set CONTACT_EMAIL in $env_file (Let's Encrypt's contact)." >&2; exit 1; }
 
 mkdir -p "$lego_dir" "$certs"
-"${compose[@]}" --profile cert run --rm cert --accept-tos --email "$email" --domains "$host" --dns cloudflare --path /data run
+# lego 5 takes the command first, then its options; `run` gets a certificate or renews it when due.
+# FAMILYOS_ACME_SERVER points it at another ACME server, such as Let's Encrypt's staging server
+# (scripts/setup/test/run.sh); unset, it's Let's Encrypt.
+"${compose[@]}" --profile cert run --rm cert run --accept-tos --email "$email" --domains "$host" --dns cloudflare --path /data \
+  ${FAMILYOS_ACME_SERVER:+--server "$FAMILYOS_ACME_SERVER"}
 
 crt="$(find "$lego_dir" -name "$host.crt" -print -quit)"
 key="$(find "$lego_dir" -name "$host.key" -print -quit)"
