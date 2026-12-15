@@ -32,7 +32,7 @@ mkdir -p "$lego_dir" "$certs"
 
 crt="$(find "$lego_dir" -name "$host.crt" -print -quit)"
 key="$(find "$lego_dir" -name "$host.key" -print -quit)"
-[ -n "$crt" ] && [ -n "$key" ] || { echo "lego made no certificate for $host in $lego_dir" >&2; exit 1; }
+if [ -z "$crt" ] || [ -z "$key" ]; then echo "lego made no certificate for $host in $lego_dir" >&2; exit 1; fi
 install -m 600 "$crt" "$certs/site.crt"
 install -m 600 "$key" "$certs/site.key"
 echo "$(date -u +%FT%TZ) break-glass certificate for $host is current"

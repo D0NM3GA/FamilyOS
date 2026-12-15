@@ -57,8 +57,9 @@ ui_header "Server setup ($VERSION_LABEL)" "$SETUP_LOG"
 say_title "This machine"
 # shellcheck source=/dev/null
 . /etc/os-release
-[ "${ID:-}" = debian ] && [ "${VERSION_ID:-}" = 13 ] \
-  || die "This is ${PRETTY_NAME:-an unknown system}; the installer needs Debian 13 (trixie)."
+if [ "${ID:-}" != debian ] || [ "${VERSION_ID:-}" != 13 ]; then
+  die "This is ${PRETTY_NAME:-an unknown system}; the installer needs Debian 13 (trixie)."
+fi
 arch="$(dpkg --print-architecture)"
 case "$arch" in amd64 | arm64) ;; *) die "This is $arch; the app's images are built for amd64 and arm64." ;; esac
 say_ok "$PRETTY_NAME, $arch"
@@ -586,7 +587,7 @@ step_release() {
   echo "$out" >> "$SETUP_LOG"
   APP_REF="$(sed -n 's/.* deploy: app     //p' <<< "$out")"
   MIGRATE_REF="$(sed -n 's/.* deploy: migrate //p' <<< "$out")"
-  [ -n "$APP_REF" ] && [ -n "$MIGRATE_REF" ] || die "scripts/deploy.sh --check didn't name both images."
+  if [ -z "$APP_REF" ] || [ -z "$MIGRATE_REF" ]; then die "scripts/deploy.sh --check didn't name both images."; fi
   step_done "Version ${TARGET:0:12}, signatures checked"
 }
 
