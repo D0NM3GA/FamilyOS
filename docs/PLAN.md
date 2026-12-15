@@ -2035,7 +2035,8 @@ scope review (same day) is folded in below.
   (`age-keygen`), keep the private key in Bitwarden, put the public key on the server, set up the
   OneDrive remote with a folder of its own. Disk encryption: the VM's disk and the NAS share
   should be encrypted (LUKS or the hypervisor's), since database files are plaintext at rest;
-  say how to check.
+  say how to check. (Changed 2026-12-14, owner's call: disk encryption is optional; admin guide
+  §3, "Disk encryption (optional)".)
 
 ### 61c — A database login that can only touch data
 

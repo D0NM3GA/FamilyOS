@@ -37,7 +37,9 @@ From the password manager (names only here, never the values):
 
 ## Steps
 
-1. **A new VM.** Debian, 2 cores, 4 GB of memory, 32 GB of disk, with its disk encrypted. Docker
+1. **A new VM.** Debian, 2 cores, 4 GB of memory, 32 GB of disk. Disk encryption is optional
+   (admin guide §3): decide before installing Debian, and keep any new passphrase in the
+   password manager. Docker
    from Docker's own packages, and `git`, `age` and `rclone`. Admin guide §3: only you in the
    `docker` group, the code cloned to `/opt/familyos`, the backup folders made, the NAS mounted.
    Check the code out at the newest commit on `main` (the newest code runs any older backup: its

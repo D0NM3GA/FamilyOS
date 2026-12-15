@@ -2788,3 +2788,22 @@ an optional "only me and the admins" switch per medicine, off by default. Choice
 - `lib/meds/private-guard.test.ts` fails when a file that reads medicines doesn't use the helper
   (or pass `seenBy`), with a short exempt list saying why; `lib/meds/private.db.test.ts` checks
   Grandma's private medicine on every page and export as Mom, Grandma and Dad.
+
+### After Phase 70: disk encryption is optional
+
+The owner's call (2026-12-14): disk encryption is recommended where it fits, not required.
+
+- **Why:** encryption inside the VM needs a passphrase typed at every boot, so after a power cut,
+  an update reboot or a Proxmox HA move the app stays down until someone types it. A cloud
+  provider usually encrypts disks already. Automatic unlock on the home network (Clevis and Tang)
+  was considered and left out: it needs a separate device kept running, and in one rack a thief
+  takes that device too.
+- **Changed:** `docs/guides/admin.md` §3 has a step to decide before installing Debian and a
+  section, "Disk encryption (optional)", with what it protects, the options and their trade-offs,
+  how to set up and check encryption inside the VM, and the rules for every option: encrypt
+  whole-disk copies such as hypervisor backups, and wipe disks before they leave. §12 points to it
+  and says the NAS share doesn't need an encrypted volume for the app's `age`-encrypted backups.
+  The README's server steps, `docs/runbooks/server-gone.md` step 1 and the plan entry for the
+  backups phase say the same.
+- **Not changed:** the app's own encryption (stored connection secrets with
+  `INTEGRATION_ENCRYPTION_KEY`, backups with `age`, sealed money jars).
