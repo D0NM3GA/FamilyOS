@@ -2,9 +2,10 @@
 
 Two guides for the people who use the app, kept in the repository so they change with the code:
 
-- **[The admin guide](admin.md)**: for whoever runs the server. Setting up the server, Cloudflare
-  and Microsoft 365, the first run, people and sign-in, alerts, backups and the restore drill,
-  break-glass, updates, logs and troubleshooting, and the security in plain words.
+- **[The admin guide](admin.md)**: for whoever runs the server. Cloudflare, Microsoft 365 and the
+  backup key, the server installer and the `familyos` command, the first run, people and sign-in,
+  alerts, backups and the restore drill, break-glass, updates, logs and troubleshooting, and the
+  security in plain words.
 - **[The family guide](family.md)**: for everyone in the family. Getting in, each app in everyday
   words, notifications, a page for kids, and "what if…".
 

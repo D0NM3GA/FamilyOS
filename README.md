@@ -447,9 +447,11 @@ be on Cloudflare; and Cloudflare Access keeps everyone but the family away from 
 
 ### The server (once)
 
-**The installer** (`scripts/setup/install.sh`) does the steps below, the first start and the cron
-jobs on a fresh Debian 13 machine, asking for each answer and checking the result
-(`docs/guides/admin.md` §3, "The installer"). As root:
+**The installer** (`scripts/setup/install.sh`) sets up a fresh Debian 13 machine: Docker from
+Docker's own packages, the GitHub CLI, the folders and the settings file with its keys, the NAS
+mount, the first start, the nightly backup and the break-glass jobs. It asks for each answer,
+then checks the result. Before it, prepare Cloudflare, Microsoft (optional) and the backup key
+(`docs/guides/admin.md` §3 to §5). As root:
 
 ```bash
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/D0NM3GA/FamilyOS/main/install.sh)"
@@ -459,43 +461,24 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/D0NM3GA/FamilyOS/ma
 `scripts/setup/install.sh` from the clone. To read the scripts before anything runs, clone the
 repository and run `sudo scripts/setup/install.sh` yourself. `scripts/setup/doctor.sh` checks a
 server (`sudo familyos check`); `scripts/familyos` (installed as `/usr/local/bin/familyos`) runs
-updates, roll-backs, backups, the restore drill and break-glass. Without the installer:
+updates, roll-backs, backups, the restore drill and break-glass. The admin guide has the whole
+procedure: §6 for the installer, §7 for each setting, §19 for every step done by hand.
 
-1. **A Debian VM on Proxmox** (2 cores, 4 GB of memory, 32 GB of disk is plenty), with Docker
-   from Docker's own packages (docs.docker.com, "Install Docker Engine on Debian") and git. Only
-   the owner is in the `docker` group: anyone in it can read the settings (`docker inspect`).
-   Disk encryption is optional: `docs/guides/admin.md` §3, "Disk encryption (optional)", says
-   what it protects, what it costs, and how to set it up. Decide before installing Debian.
-2. **The code:** `git clone` the repository to `/opt/familyos`. The app itself comes from the
-   published images ("Start, update, roll back"); the checkout holds the compose file and the
-   scripts.
-3. **Settings:** copy `familyos.env.example` to `/etc/familyos/familyos.env` and fill it in.
-   Never name it `.env.production` (`next build` would read that). Compose reads it as the user
-   who runs it, so it and its folder belong to the owner:
-   `sudo chown <you> /etc/familyos /etc/familyos/familyos.env`, then `chmod 700 /etc/familyos` and
-   `chmod 600 /etc/familyos/familyos.env`. The secrets (Docker mounts these itself) go in
-   `/etc/familyos/secrets` (700): `db_password` (the owner's, the same password as in `MIGRATE_DATABASE_URL`, mode
-   600) and `tunnel_token`, the tunnel's token. `cloudflared` runs as a non-root user (65532), so
-   its token belongs to it: `sudo chown 65532:65532 /etc/familyos/secrets/tunnel_token` and
-   `sudo chmod 400 /etc/familyos/secrets/tunnel_token`. **Keep a copy of `familyos.env` in the
-   password manager:** a backup is only usable with its `BETTER_AUTH_SECRET` and
-   `INTEGRATION_ENCRYPTION_KEY`.
-4. **Pick the hostname for good** (`BETTER_AUTH_URL`): passkeys are bound to it, so changing it
-   later strands every one. Choose it before the first passkey is made.
+Two things to settle before installing: **the hostname** (`BETTER_AUTH_URL`) is permanent,
+because passkeys are bound to it; and **disk encryption** is set up in the Debian installer, so
+decide on it first (admin guide §6, "Disk encryption (optional)"). Only the owner is in the
+`docker` group: anyone in it can read the settings (`docker inspect`). **Keep a copy of
+`familyos.env` in the password manager:** a backup is only usable with its `BETTER_AUTH_SECRET`
+and `INTEGRATION_ENCRYPTION_KEY`.
 
 ### Cloudflare (once, in the dashboard)
 
-1. Put the family's domain on Cloudflare DNS.
-2. **Zero Trust → Networks → Tunnels:** create a tunnel (Cloudflared), copy its token into
-   `tunnel_token`, and add a public hostname (the one in `BETTER_AUTH_URL`) for the service
-   `http://app:3000`.
-3. **Zero Trust → Access → Applications:** a self-hosted application for that hostname, with a
-   policy that allows only the family: Microsoft Entra as the login method (the family's
-   Microsoft 365 accounts), or one-time PINs to the family's email addresses. A session of about
-   a month means each device signs in to Cloudflare about once a month; a shared kids' tablet
-   needs a grown-up to do that once.
-4. With Microsoft sign-in, add `<BETTER_AUTH_URL>/api/auth/callback/microsoft` as a redirect URI
-   in the Entra app registration.
+`docs/guides/admin.md` §3 has the steps: the domain on Cloudflare DNS, a tunnel with a public
+hostname (the one in `BETTER_AUTH_URL`) for the service `http://app:3000`, a self-hosted Access
+application that allows only the family, and a DNS-only API token for break-glass. The installer
+asks for the tunnel's token, the team domain and the application's AUD tag. With Microsoft
+sign-in, the Entra app registration needs `<BETTER_AUTH_URL>/api/auth/callback/microsoft` as a
+redirect URI (§4).
 
 ### Start, update, roll back
 
@@ -507,8 +490,9 @@ The version it runs is pinned in a `.env` file beside the compose file. Compose 
 every command, the cron scripts included, and an image build never sees it (`.dockerignore`).
 Only the pins go there; settings stay in `/etc/familyos/familyos.env`.
 
-After Phase 70, `scripts/deploy.sh` does a start, an update or a rollback in one go, and stops
-at the first thing that fails:
+On a server set up by the installer, `sudo familyos update [commit]` and `sudo familyos rollback`
+do this (admin guide §15). After Phase 70, `scripts/deploy.sh` does a start, an update or a
+rollback in one go, and stops at the first thing that fails:
 
 ```bash
 cd /opt/familyos
@@ -624,30 +608,21 @@ advance, skips only Cloudflare's gate (everyone still signs in with their passke
 admin when it starts and ends, shows a banner on every page, and switches itself off after 24
 hours.
 
-Once:
-
-1. In Cloudflare, make an API token that can only **edit DNS for the family's zone** and put it in
-   `/etc/familyos/secrets/cf_dns_token` (600).
-2. Put the VM's home-network address in `familyos.env` as `BREAK_GLASS_LAN_IP` (give the VM a
-   fixed address on the router).
-3. Root's cron (`sudo crontab -e`):
-
-   ```bash
-   0 4 * * 1   /opt/familyos/scripts/break-glass-cert.sh >> /var/log/familyos-cert.log 2>&1
-   */10 * * * * /opt/familyos/scripts/break-glass.sh check >> /var/log/familyos-break-glass.log 2>&1
-   ```
-
-   Run `sudo /opt/familyos/scripts/break-glass-cert.sh` once now to get the first certificate.
+Once: the installer sets it up when break-glass is chosen: the DNS-only token in
+`/etc/familyos/secrets/cf_dns_token`, `BREAK_GLASS_LAN_IP` in `familyos.env` (give the VM a fixed
+address on the router), two root jobs in `/etc/cron.d/familyos` (the certificate every Monday at
+04:00, `break-glass.sh check` every 10 minutes) and the first certificate. By hand: admin guide
+§19, steps 7, 11 and 12.
 
 In an emergency, at home:
 
-1. On the server (Proxmox console, or SSH): `sudo /opt/familyos/scripts/break-glass.sh on`
-   (24 hours; `on 4` for four).
+1. On the server (Proxmox console, or SSH): `sudo familyos break-glass on` (24 hours; `on 4` for
+   four), or `sudo /opt/familyos/scripts/break-glass.sh on` without the installer.
 2. Point the hostname at the VM for the devices that need it: a local DNS override on the router
    or Pi-hole, or a line in one device's hosts file (`<VM address>  <hostname>`). Browsers using
    their own secure DNS may skip the router's answer; the hosts file always wins.
-3. Sign in as usual. When Cloudflare is back: `sudo /opt/familyos/scripts/break-glass.sh off` and
-   remove the override.
+3. Sign in as usual. When Cloudflare is back: `sudo familyos break-glass off` and remove the
+   override.
 
 Rehearse it every few months with the restore drill: switch it on, sign in from one device through
 a hosts-file line, switch it off. `scripts/break-glass-test.sh` rehearses it against the image (CI
@@ -655,11 +630,14 @@ runs it).
 
 ### Nightly backups
 
-A host cron job, as the owner:
+A host cron job, as the owner, which the installer writes in `/etc/cron.d/familyos`:
 
 ```bash
-15 3 * * *  BACKUP_NAS_DIR=/mnt/nas/familyos BACKUP_RCLONE_REMOTE=onedrive:Backups/app /opt/familyos/scripts/backup-prod.sh >> /var/log/familyos-backup.log 2>&1
+15 3 * * * <owner> BACKUP_NAS_DIR=/mnt/nas/familyos BACKUP_RCLONE_REMOTE=onedrive:Backups/app /opt/familyos/scripts/backup-prod.sh >> /var/log/familyos-backup.log 2>&1
 ```
+
+Running the installer again rewrites the job lines and keeps setting lines (`NAME=value`) added
+below `PATH=`, such as `BACKUP_PING_URL` or `BACKUP_RCLONE_PRUNE=0`.
 
 It dumps the database (`pg_dump -Fc` through the running database container), checks the file
 with `pg_restore --list`, keeps 14 days in `/var/backups/familyos` (600 files in a 700 folder),
@@ -681,7 +659,7 @@ prune stays in the top folder and each longer-kept folder has its own. For an of
 server can't delete (a compromised server could otherwise wipe all three), give rclone a
 credential that can only add files, turn on the provider's versioning or retention rules, and set
 `BACKUP_RCLONE_PRUNE=0` so the script never deletes there ("Off-site copies the server can't
-remove", below). Setting up the key and OneDrive: `docs/guides/admin.md` §12; optional disk encryption: §3. To restore one (Phase 42 turns this into a practiced drill): stop the app, restore in one
+remove", below). Setting up the key: `docs/guides/admin.md` §5; OneDrive: §12; optional disk encryption: §6. To restore one (Phase 42 turns this into a practiced drill): stop the app, restore in one
 transaction (a failed restore leaves the database as it was), then start everything again so
 any newer migrations run before the app:
 

@@ -5,22 +5,25 @@ getting back in when something breaks. The family's own guide is [family.md](fam
 
 This guide pulls together what's spread across the [README](../../README.md),
 [docs/PLAN.md](../PLAN.md) and [docs/BUILD.md](../BUILD.md), checked against the code and
-scripts as of Phase 45 plus Phases 42 and 43 (October 2026). It's kept current every phase.
-Screenshots come once the screens settle after Phase 44.
+scripts as of the server installer (December 2026). It's kept current every phase.
 
 In the examples the household is the made-up Parker family (Dad, Mom, Grandma, Grandpa, kids Ivy
 and Max), the address is `familyos.example.com`, and `<you>` is your own user on the server.
 Swap in your own.
 
+Setting up takes four parts, in this order: choose the address (section 2), prepare Cloudflare,
+Microsoft and the backup key in their own websites and on your computer (sections 3 to 5), run
+the installer on the server (section 6), then set up the household in the app (section 8).
+
 **Contents**
 
 1. [What you need](#1-what-you-need)
 2. [Choose the address for good](#2-choose-the-address-for-good)
-3. [The server](#3-the-server)
-4. [The settings file and the secrets](#4-the-settings-file-and-the-secrets)
-5. [Cloudflare](#5-cloudflare)
-6. [Microsoft 365 (optional)](#6-microsoft-365-optional)
-7. [First start](#7-first-start)
+3. [Cloudflare](#3-cloudflare)
+4. [Microsoft 365 (optional)](#4-microsoft-365-optional)
+5. [The backup key](#5-the-backup-key)
+6. [The server](#6-the-server)
+7. [The settings file and the secrets](#7-the-settings-file-and-the-secrets)
 8. [First run: setup and the guided setup](#8-first-run-setup-and-the-guided-setup)
 9. [People and sign-in](#9-people-and-sign-in)
 10. [Make it yours, and turning apps off](#10-make-it-yours-and-turning-apps-off)
@@ -32,21 +35,26 @@ Swap in your own.
 16. [Logs and troubleshooting](#16-logs-and-troubleshooting)
 17. [Security in plain words](#17-security-in-plain-words)
 18. [A routine](#18-a-routine)
+19. [Setting up by hand](#19-setting-up-by-hand)
 
 ---
 
 ## 1. What you need
 
-- **A server.** The reference setup is a Debian VM on Proxmox: 2 cores, 4 GB of memory and
-  32 GB of disk is plenty. Give it a fixed address on your router (break-glass needs it).
+- **A server running Debian 13** ("trixie"), on an Intel/AMD (amd64) or ARM (arm64) processor.
+  The reference setup is a VM on Proxmox: 2 cores, 4 GB of memory and 32 GB of disk is plenty
+  (the installer needs at least 2 GB of memory and 10 GB free). Give it a fixed address on your
+  router (break-glass needs it).
 - **A domain on Cloudflare DNS**, and a free Cloudflare Zero Trust account. The app is reached
   through a Cloudflare Tunnel, so no router ports are opened.
 - **A way for the family to prove who they are to Cloudflare:** the family's Microsoft 365
   accounts (Microsoft Entra), or one-time codes sent to their email addresses.
 - **A password manager**, for the settings file and the keys in it.
-- **A NAS share** (or any network share you can mount on the VM) for the nightly backup copies.
-- **Optional: disk encryption** for the server. Decide before installing (§3, "Disk encryption
-  (optional)").
+- **`age` on your own computer**, to make the backup key (section 5).
+- **A GitHub account** (any account; the server only reads with it).
+- **A NAS share** (or any network share the server can mount) for the nightly backup copies.
+- **Optional: disk encryption** for the server. Decide before installing Debian (section 6, "Disk
+  encryption (optional)").
 - **Optional:** a Microsoft 365 tenant, for Microsoft sign-in, the Outlook calendar, Teams and
   email alerts, order emails and receipt reading. Without it, grown-ups sign in with passkeys
   (the device's own fingerprint, face or PIN).
@@ -57,187 +65,16 @@ Pick the address the family will use, for example `https://familyos.example.com`
 anyone makes a passkey**. Passkeys are bound to that exact hostname: change it later and every
 passkey stops working, and everyone has to be invited again. It goes in `BETTER_AUTH_URL`.
 
-## 3. The server
-
-### The installer
-
-The installer sets up a fresh Debian 13 machine: this section, section 4, the first start in
-section 7, the nightly backup in section 12 and the break-glass jobs in section 14. Run the
-one-line command from the README ("The server (once)") as root, or clone the repository and run
-`sudo scripts/setup/install.sh` to read the scripts first.
-
-Have these ready before you start:
-
-- the app's address (section 2) and a contact email;
-- from Cloudflare (section 5): the tunnel's token, your team domain and the Access application's
-  AUD tag;
-- the backup's public key (section 12, "The key, once");
-- the NAS share's address, NFS (`server:/path`) or SMB (`//server/share` with an account);
-- for break-glass (section 14): a DNS-only Cloudflare API token, and a fixed home-network address
-  for the server;
-- for Microsoft sign-in (section 6): the tenant ID, client ID and client secret.
-
-What it does:
-
-1. Checks the machine (Debian 13, memory, disk, the clock, internet access) before changing
-   anything.
-2. Asks one question per screen. **Default** asks only what has no default; **Advanced** also asks
-   the owner account, time zone, mount point, backup time, an off-site copy and the version.
-   Secrets aren't shown as you type them.
-3. Shows a summary of the answers. Nothing changes on the machine until you choose **Set up**.
-4. Runs 15 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
-   when it isn't. The details go in `/var/log/familyos-setup.log`.
-5. Checks everything it set up and lists anything left to fix.
-
-If a step fails, fix what it says and run the same command again: finished steps are skipped. It
-never replaces a key or password that already exists. To change an answer later, run
-`sudo familyos setup --reconfigure`.
-
-**Afterwards, `sudo familyos`** opens a menu to check the server, update, roll back, back up now,
-run the restore drill, switch break-glass on or off, and follow the app's log. Each is also a
-command: `sudo familyos check`, `sudo familyos update`, and so on (`sudo familyos --help`).
-
-### By hand
-
-The steps the installer takes, for setting up without it or checking its work:
-
-1. **Decide on disk encryption** (optional; "Disk encryption (optional)" below). Encryption
-   inside the VM is set up in the Debian installer: adding it later means reinstalling.
-2. **Install Debian**, then **Docker from Docker's own packages** (docs.docker.com, "Install
-   Docker Engine on Debian"; that brings the `docker compose` plugin) and `git`.
-3. **Only you in the `docker` group.** Anyone in it can read the app's settings
-   (`docker inspect`) and is as good as root on the VM.
-
-   ```bash
-   sudo usermod -aG docker <you>
-   ```
-
-   Sign out and back in for it to apply.
-4. **The code** goes in `/opt/familyos`, owned by you:
-
-   ```bash
-   sudo install -d -o <you> /opt/familyos
-   git clone <repository URL> /opt/familyos
-   ```
-
-5. **Folders the nightly backup writes to.** The backup runs as you, and Debian only lets root
-   write in `/var/backups` and `/var/log`, so make its folder and log file once:
-
-   ```bash
-   sudo install -d -m 700 -o <you> /var/backups/familyos
-   sudo install -m 600 -o <you> /dev/null /var/log/familyos-backup.log
-   ```
-
-6. **Mount the NAS share** on the VM, for example at `/mnt/nas/familyos`, so it's mounted again
-   after a reboot (an `/etc/fstab` entry). The backup checks it's really mounted before copying.
-
-### Disk encryption (optional)
-
-The app encrypts its stored connection secrets and its backups, but not the database's own files.
-Disk encryption covers those files and the settings in `/etc/familyos/` while the server is off
-or a disk has been removed.
-
-- **It protects against:** someone taking the server or one of its disks, or reading a disk you
-  sold, threw away or sent back under warranty.
-- **It doesn't protect against:** anything while the server is running, such as a break-in
-  through the app, a stolen sign-in or malware on the VM.
-
-| Option | Protects | After a reboot or power cut |
-|---|---|---|
-| None | Nothing on the disk | Starts on its own |
-| The cloud provider's disk encryption | A disk taken from the provider | Starts on its own (usually on by default) |
-| The host's storage encryption (for example ZFS or Ceph encryption on Proxmox) | A single disk taken out or disposed of; not a whole server, whose keys go with it | Starts on its own |
-| Encryption inside the VM, with a passphrase | The whole server being taken | Waits until someone types the passphrase in the VM's console (on Proxmox, the VM's Console tab) |
-
-To set up encryption inside the VM: in the Debian installer's partitioning step, choose "Guided -
-use entire disk and set up encrypted LVM", and keep the passphrase in the password manager.
-Check it on the VM with `lsblk -f`: the root disk has a `crypto_LUKS` layer. For the other
-options, follow your provider's or hypervisor's documentation and check in its storage settings.
-
-Whichever you choose:
-
-- **Whole-disk copies** (hypervisor backups, snapshots, cloned disks) hold the same data as the
-  disk, unencrypted when the disk isn't. Encrypt those backups (for example Proxmox Backup
-  Server's client-side encryption), or keep them somewhere as secure as the server.
-- **Wipe or destroy a disk** before it leaves your hands.
-- **The app's own backups** (§12) are encrypted with `age` either way.
-
-## 4. The settings file and the secrets
-
-Everything the app needs to know lives in **one file outside the repository**,
-`/etc/familyos/familyos.env`, and **three secret files** next to it. Nothing secret goes in the
-code, the image or the database in plain text.
-
-```bash
-sudo install -d -m 700 -o <you> /etc/familyos /etc/familyos/secrets
-cp /opt/familyos/familyos.env.example /etc/familyos/familyos.env
-chmod 600 /etc/familyos/familyos.env
-```
-
-Never name it `.env.production`: the build would read a file by that name and bake it into the
-image.
-
-### What goes in `familyos.env`
-
-| Setting | What to put | Notes |
-| --- | --- | --- |
-| `BETTER_AUTH_URL` | The address from step 2, `https://familyos.example.com` | Permanent (passkeys) |
-| `MIGRATE_DATABASE_URL` | `postgresql://familyos:<db password>@db:5432/familyos?schema=public` | The database's owner: the same password as the `db_password` file. Migrations run as it. Letters and digits only, or percent-encode `@ : / % #` |
-| `DATABASE_URL` | `postgresql://familyos_app:<app password>@db:5432/familyos?schema=public` | The app's own login, which can only read and write data. A different password (`openssl rand -hex 24`); the migrate service makes the login with it on every start |
-| `BETTER_AUTH_SECRET` | `openssl rand -base64 32` | Signs sign-ins and cookies. Make it once and keep it |
-| `INTEGRATION_ENCRYPTION_KEY` | `openssl rand -base64 32` (a different one) | Encrypts stored connections (bank feed, phone-alert keys) and seals money jars in backups. Make it once and keep it |
-| `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet |
-| `TZ` | Optional: a time zone, e.g. `America/New_York` | Only used until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
-| `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, phone alerts use the app's `https://` address instead |
-| `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` | From Cloudflare (section 5). Anything else stops the app with a 503 until fixed |
-| `CF_ACCESS_AUD` | The Access application's Application Audience (AUD) tag | From Cloudflare (section 5) |
-| `CF_ACCESS_DISABLED` | Leave empty | Without both Access values the app refuses every request (its log says why), so a lost value can't leave it open. `1` runs it without Access on purpose |
-| `BREAK_GLASS_LAN_IP` | The VM's home-network address | Section 14 |
-| `MICROSOFT_CLIENT_ID`, `_SECRET`, `_TENANT_ID` | From the Entra app registration | Optional; all three or none (a partial set stops the app at start) |
-| `OIDC_DISCOVERY_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` (and optional `OIDC_SCOPES`) | Your own identity provider | Optional; all four or none. Redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc` |
-| `ALERT_MAILBOX` | The shared mailbox alert emails come from, if it isn't set in Settings → Alerts | Optional (section 11) |
-| `FAMILY_CALENDAR_NAME` | The exact name of a calendar Home shows by default | Optional; each Microsoft grown-up can pick their own in Settings → Calendar on Home |
-| `DOCINTEL_ENDPOINT` | Azure Document Intelligence custom-subdomain endpoint | Optional, for receipt prices (README "Receipts") |
-| `BACKGROUND_JOBS` | Leave unset | On in production. `0` turns money syncs and alerts off |
-
-Leave the phone-alert keys (`VAPID_*`) unset: the server makes its own and keeps them, encrypted,
-in the database. **Never set `DEV_AUTH`**: the app refuses to start with it in production.
-
-Compose reads this file and treats `$` specially: write a literal `$` in a value as `$$`.
-
-### The secret files
-
-| File | Holds | Owner and mode |
-| --- | --- | --- |
-| `/etc/familyos/secrets/db_password` | The database owner's password, the same as in `MIGRATE_DATABASE_URL` | you, `600` |
-| `/etc/familyos/secrets/tunnel_token` | The Cloudflare Tunnel's token (section 5) | **uid 65532**, `400` |
-| `/etc/familyos/secrets/cf_dns_token` | A Cloudflare API token that can only edit DNS for your zone (section 14) | you, `600` |
-
-```bash
-cd /etc/familyos/secrets
-openssl rand -hex 24 > db_password && chmod 600 db_password       # then put the same value in MIGRATE_DATABASE_URL
-# paste the tunnel token into tunnel_token, then:
-sudo chown 65532:65532 tunnel_token && sudo chmod 400 tunnel_token
-# paste the DNS-only API token into cf_dns_token, then:
-chmod 600 cf_dns_token
-```
-
-The tunnel runs as a non-root user, uid 65532, so its token must belong to that user or it can't
-read it.
-
-**Keep a copy of `familyos.env` in the password manager.** A database backup is only usable with
-the same `BETTER_AUTH_SECRET` and `INTEGRATION_ENCRYPTION_KEY`; without the key, sealed money
-jars and stored connections can't come back.
-
-## 5. Cloudflare
+## 3. Cloudflare
 
 All in the Cloudflare dashboard (Cloudflare moves menus now and then; the names below were right
-in October 2026).
+in October 2026). The installer asks for three values from here: the tunnel's token, the team
+domain and the AUD tag.
 
 1. **Put the domain on Cloudflare DNS.**
-2. **The tunnel.** Zero Trust → Networks → Tunnels → create a tunnel (Cloudflared). Copy its
-   token into `tunnel_token` (above). Add a **public hostname**, the one in `BETTER_AUTH_URL`,
-   pointing at the service `http://app:3000`.
+2. **The tunnel.** Zero Trust → Networks → Tunnels → create a tunnel (Cloudflared). Keep its token
+   for the installer. Add a **public hostname**, the address from section 2, pointing at the
+   service `http://app:3000`.
 3. **Microsoft as Cloudflare's login method** (if the family uses Microsoft 365). Cloudflare needs
    its own app registration in Entra, separate from the app's: follow Cloudflare's guide for
    Microsoft Entra ID as an identity provider (its redirect address is
@@ -247,24 +84,28 @@ in October 2026).
    application for the hostname, with a policy that allows only the family (their Microsoft
    accounts or email addresses). Set the session to about a month: each device then signs in to
    Cloudflare about once a month. A shared kids' tablet needs a grown-up to do that once a month.
-5. **The two values for the app.** On the application, copy the **Application Audience (AUD)
-   tag** into `CF_ACCESS_AUD`, and your team domain (`<team>.cloudflareaccess.com`) into
-   `CF_ACCESS_TEAM_DOMAIN`.
+5. **The two values for the app.** On the application, the **Application Audience (AUD) tag**
+   (`CF_ACCESS_AUD`), and your team domain, `<team>.cloudflareaccess.com`
+   (`CF_ACCESS_TEAM_DOMAIN`).
+6. **For break-glass (section 14):** My Profile → API Tokens → create a token with the "Edit zone
+   DNS" template, limited to the family's zone. The installer asks for it if you choose
+   break-glass.
 
-With both set, the app checks Cloudflare's signed token on **every** request and refuses
-anything else, even from inside the house. If Cloudflare itself is down, nobody gets in; that's
-what [break-glass](#14-break-glass-when-cloudflare-is-down) is for.
+With the Access values set, the app checks Cloudflare's signed token on **every** request and
+refuses anything else, even from inside the house. If Cloudflare itself is down, nobody gets in;
+that's what [break-glass](#14-break-glass-when-cloudflare-is-down) is for.
 
-## 6. Microsoft 365 (optional)
+## 4. Microsoft 365 (optional)
 
 Skip this whole section if the family signs in with passkeys only. Everything here is in the
-[Entra admin center](https://entra.microsoft.com).
+[Entra admin center](https://entra.microsoft.com). Microsoft can be added after the first setup:
+`sudo familyos setup --reconfigure` asks again.
 
 1. **The app registration**: single-tenant, a Web redirect URI of
    `<BETTER_AUTH_URL>/api/auth/callback/microsoft` (for example
    `https://familyos.example.com/api/auth/callback/microsoft`), a client secret, and the
-   `email` optional claim. Its client ID, secret and tenant ID go in the three `MICROSOFT_*`
-   settings.
+   `email` optional claim. The installer asks for its tenant ID, client ID and secret (the three
+   `MICROSOFT_*` settings).
 2. **App roles** named exactly `Admin` and `Adult` (a `Kid` role is allowed but gives no access).
    Assign each grown-up one of them. A Microsoft sign-in with neither is turned away. **Give both
    parents `Admin`**: Teams and email alerts go to admins.
@@ -300,37 +141,190 @@ their copy on the next background run.
 People who sign in with Microsoft use Microsoft only (no passkey), so Conditional Access always
 applies to them.
 
-## 7. First start
+## 5. The backup key
 
-The app comes ready-made: every change merged to `main` is tested, scanned and then published as
-an image tagged `sha-<commit>`. Your server runs one of those, pinned in a `.env` beside the
-compose file (only the pins go there; settings stay in `familyos.env`; without it, compose
-refuses to run). Sign the GitHub CLI in once (`gh auth login`, any account: it only reads), then
-pick the newest commit on `main`:
+The nightly backups are encrypted with `age` to a key the server never holds: the server can make
+backups but can't read them. Make the key on your own computer (not the server), with `age`
+installed:
 
 ```bash
-cd /opt/familyos
-git checkout <a commit on main>
-scripts/deploy.sh
+age-keygen -o backup-key.txt        # prints "Public key: age1…"
 ```
 
-`scripts/deploy.sh` checks both images' signed build records (built by this repository on `main`
-from that commit), pins them by digest in `.env`, runs the migrations and starts everything,
-waiting for the app to be healthy. It stops at the first thing that fails and says what.
+Put the line starting `AGE-SECRET-KEY-` from `backup-key.txt` in the password manager (that one
+line is what a restore asks you to paste), then delete the file. The installer asks for the
+**public** key (`age1…`) and writes it to `/etc/familyos/backup-recipients.txt`. Without that file
+the backup script refuses to run.
 
-The first time only, if the pull is refused: the images' packages on GitHub start out private.
-Set each one (`familyos` and `familyos-migrate`) to public in its Package settings.
+**Keys where a second adult can reach them.** The backup key, `familyos.env` and the off-site
+sign-in also go in a shared vault (or a sealed envelope) another grown-up can open without you.
+Lose the keys and every backup is unreadable. [The server is gone](../runbooks/server-gone.md)
+says why, and what to do with them.
 
-This starts the database, runs the database migrations once, starts the app, and then the tunnel
-once the app is healthy. Check it:
+## 6. The server
+
+### Disk encryption (optional)
+
+The app encrypts its stored connection secrets and its backups, but not the database's own files.
+Disk encryption covers those files and the settings in `/etc/familyos/` while the server is off
+or a disk has been removed. Encryption inside the VM is set up in the Debian installer: adding it
+later means reinstalling.
+
+- **It protects against:** someone taking the server or one of its disks, or reading a disk you
+  sold, threw away or sent back under warranty.
+- **It doesn't protect against:** anything while the server is running, such as a break-in
+  through the app, a stolen sign-in or malware on the VM.
+
+| Option | Protects | After a reboot or power cut |
+|---|---|---|
+| None | Nothing on the disk | Starts on its own |
+| The cloud provider's disk encryption | A disk taken from the provider | Starts on its own (usually on by default) |
+| The host's storage encryption (for example ZFS or Ceph encryption on Proxmox) | A single disk taken out or disposed of; not a whole server, whose keys go with it | Starts on its own |
+| Encryption inside the VM, with a passphrase | The whole server being taken | Waits until someone types the passphrase in the VM's console (on Proxmox, the VM's Console tab) |
+
+To set up encryption inside the VM: in the Debian installer's partitioning step, choose "Guided -
+use entire disk and set up encrypted LVM", and keep the passphrase in the password manager.
+Check it on the VM with `lsblk -f`: the root disk has a `crypto_LUKS` layer (the installer's
+first check also says whether it found one). For the other options, follow your provider's or
+hypervisor's documentation and check in its storage settings.
+
+Whichever you choose:
+
+- **Whole-disk copies** (hypervisor backups, snapshots, cloned disks) hold the same data as the
+  disk, unencrypted when the disk isn't. Encrypt those backups (for example Proxmox Backup
+  Server's client-side encryption), or keep them somewhere as secure as the server.
+- **Wipe or destroy a disk** before it leaves your hands.
+- **The app's own backups** (section 12) are encrypted with `age` either way.
+
+### Install Debian
+
+Install Debian 13 with the standard system utilities and an SSH server, and make your own user
+(`<you>`): the installer makes that user the owner of the app's files, and the nightly backup runs
+as it. Nothing else needs installing first.
+
+### The installer
+
+The installer sets up the rest: Docker, the GitHub CLI, the folders, the settings file and its
+keys, the NAS share, the first start, the nightly backup and the break-glass jobs. On the server,
+as root:
 
 ```bash
-docker compose -f docker-compose.prod.yml ps
-docker compose -f docker-compose.prod.yml logs -f app
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/D0NM3GA/FamilyOS/main/install.sh)"
 ```
 
-The app is never published on the VM's own ports: the tunnel is the only way to it (and
-break-glass, when switched on).
+That command installs `git`, clones the repository to `/opt/familyos` and starts
+`scripts/setup/install.sh` from there. To read the scripts before anything runs, clone the
+repository yourself and run `sudo scripts/setup/install.sh`.
+
+Have these ready:
+
+- the address (section 2) and a contact email (push services and Let's Encrypt ask for one);
+- from Cloudflare (section 3): the tunnel's token, the team domain and the AUD tag;
+- the backup's public key (section 5);
+- the NAS share's address: NFS (`server:/path`) or SMB (`//server/share`, with an account);
+- for break-glass (section 14): the DNS-only Cloudflare API token (section 3, step 6), and the
+  server's fixed home-network address;
+- for Microsoft sign-in (section 4): the tenant ID, client ID and client secret;
+- a browser on another device, to sign the GitHub CLI in (it shows a code to enter at
+  github.com/login/device).
+
+What it does:
+
+1. Checks the machine (Debian 13, memory, disk, the clock, internet access) before changing
+   anything.
+2. Asks one question per screen. **Default** asks only what has no default; **Advanced** also asks
+   the owner account, time zone, mount point, backup time, an off-site copy and the version.
+   Secrets aren't shown as you type them.
+3. Shows a summary of the answers. Nothing changes on the machine until you choose **Set up**.
+4. Runs 15 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
+   when it isn't. Two steps stop for you: signing the GitHub CLI in, and, if you chose an off-site
+   copy, `rclone config` for it (section 12). The details go in `/var/log/familyos-setup.log`.
+5. Picks the newest version published from `main`, checks its signed build records and starts it
+   (section 15 says what that checks).
+6. Makes the first backup, then checks everything it set up and lists anything left to fix.
+
+If a step fails, fix what it says and run the same command again: finished steps are skipped. It
+never replaces a key or password that already exists. To change an answer later, run
+`sudo familyos setup --reconfigure`.
+
+Afterwards, **put `/etc/familyos/familyos.env` in the password manager** (section 7 says why),
+then go straight on to section 8.
+
+### The `familyos` command
+
+`sudo familyos` opens a menu to check the server, update, roll back, back up now, run the restore
+drill, switch break-glass on or off, and follow the app's log. Each is also a command:
+
+| Command | Does |
+| --- | --- |
+| `sudo familyos check` | Checks the server, the settings, the app, the backups and break-glass, and says what to fix |
+| `sudo familyos update [commit]` | Moves to the newest version published from `main`, or that commit (section 15) |
+| `sudo familyos rollback` | Goes back to the version that ran before the last update |
+| `sudo familyos backup` | Makes a backup now |
+| `sudo familyos drill [file]` | Runs the restore drill on the newest backup, or that file (section 13) |
+| `sudo familyos break-glass on [hours]`, `off`, `status` | Section 14 |
+| `sudo familyos logs [service]` | Follows the app's log (or `db`, `migrate`, `tunnel`) |
+| `sudo familyos setup [--reconfigure]` | Runs the installer again |
+
+Each run is logged in `/var/log/familyos-admin.log`.
+
+To set up without the installer, or to check its work, section 19 has every step it takes.
+
+## 7. The settings file and the secrets
+
+Everything the app needs to know lives in **one file outside the repository**,
+`/etc/familyos/familyos.env`, and **three secret files** next to it. Nothing secret goes in the
+code, the image or the database in plain text. The installer writes all of them; this section
+says what each one is, for changing one later.
+
+**Changing a setting:** the installer's answers (the address, Cloudflare, Microsoft, break-glass)
+change with `sudo familyos setup --reconfigure`. For anything else, edit `familyos.env` as
+`<you>`, then recreate the app (section 15). Never rename it `.env.production`: the build would
+read a file by that name and bake it into the image.
+
+### What goes in `familyos.env`
+
+| Setting | What to put | Notes |
+| --- | --- | --- |
+| `BETTER_AUTH_URL` | The address from section 2, `https://familyos.example.com` | Permanent (passkeys) |
+| `MIGRATE_DATABASE_URL` | `postgresql://familyos:<db password>@db:5432/familyos?schema=public` | The database's owner: the same password as the `db_password` file. Migrations run as it. Letters and digits only, or percent-encode `@ : / % #` |
+| `DATABASE_URL` | `postgresql://familyos_app:<app password>@db:5432/familyos?schema=public` | The app's own login, which can only read and write data. A different password (`openssl rand -hex 24`); the migrate service makes the login with it on every start |
+| `BETTER_AUTH_SECRET` | `openssl rand -base64 32` | Signs sign-ins and cookies. Make it once and keep it |
+| `INTEGRATION_ENCRYPTION_KEY` | `openssl rand -base64 32` (a different one) | Encrypts stored connections (bank feed, phone-alert keys) and seals money jars in backups. Make it once and keep it |
+| `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet |
+| `TZ` | Optional: a time zone, e.g. `America/New_York` | Only used until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
+| `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, phone alerts use the app's `https://` address instead |
+| `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` | From Cloudflare (section 3). Anything else stops the app with a 503 until fixed |
+| `CF_ACCESS_AUD` | The Access application's Application Audience (AUD) tag | From Cloudflare (section 3) |
+| `CF_ACCESS_DISABLED` | Leave empty | Without both Access values the app refuses every request (its log says why), so a lost value can't leave it open. `1` runs it without Access on purpose |
+| `BREAK_GLASS_LAN_IP` | The VM's home-network address | Section 14 |
+| `MICROSOFT_CLIENT_ID`, `_SECRET`, `_TENANT_ID` | From the Entra app registration | Optional; all three or none (a partial set stops the app at start) |
+| `OIDC_DISCOVERY_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` (and optional `OIDC_SCOPES`) | Your own identity provider | Optional; all four or none. Redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc` |
+| `ALERT_MAILBOX` | The shared mailbox alert emails come from, if it isn't set in Settings → Alerts | Optional (section 11) |
+| `FAMILY_CALENDAR_NAME` | The exact name of a calendar Home shows by default | Optional; each Microsoft grown-up can pick their own in Settings → Calendar on Home |
+| `DOCINTEL_ENDPOINT` | Azure Document Intelligence custom-subdomain endpoint | Optional, for receipt prices (README "Receipts") |
+| `BACKGROUND_JOBS` | Leave unset | On in production. `0` turns money syncs and alerts off |
+
+Leave the phone-alert keys (`VAPID_*`) unset: the server makes its own and keeps them, encrypted,
+in the database. **Never set `DEV_AUTH`**: the app refuses to start with it in production.
+
+Compose reads this file and treats `$` specially: write a literal `$` in a value as `$$`.
+
+### The secret files
+
+| File | Holds | Owner and mode |
+| --- | --- | --- |
+| `/etc/familyos/secrets/db_password` | The database owner's password, the same as in `MIGRATE_DATABASE_URL` | you, `600` |
+| `/etc/familyos/secrets/tunnel_token` | The Cloudflare Tunnel's token (section 3) | **uid 65532**, `400` |
+| `/etc/familyos/secrets/cf_dns_token` | A Cloudflare API token that can only edit DNS for your zone (section 14) | you, `600` |
+
+The tunnel runs as a non-root user, uid 65532, so its token must belong to that user or it can't
+read it.
+
+**Keep a copy of `familyos.env` in the password manager.** A database backup is only usable with
+the same `BETTER_AUTH_SECRET` and `INTEGRATION_ENCRYPTION_KEY`; without the key, sealed money
+jars and stored connections can't come back.
+
 
 ## 8. First run: setup and the guided setup
 
@@ -559,7 +553,8 @@ There are three kinds. Use all three.
 `scripts/backup-prod.sh` dumps the whole database through the running database container, checks
 the dump can be read, **encrypts it** with `age`, keeps 14 days in `/var/backups/familyos` (with a
 `.counts` file beside each for the restore drill: table names and row counts only), and copies each
-to the NAS and to OneDrive: three copies, two kinds of storage, one away from the house. If the NAS
+to the NAS and, when one is set up, off site (OneDrive or another rclone remote): three copies, two
+kinds of storage, one away from the house. If the NAS
 share isn't mounted, or a copy doesn't check out, it stops with an error. Only the encrypted file
 is ever kept. Sunday's backup is also kept for 8 weeks (in `weekly/`) and the 1st of the month's
 for a year (in `monthly/`), in all three places, so a problem noticed weeks later still has a good
@@ -567,52 +562,36 @@ copy to go back to.
 
 **An off-site copy the server can't delete** (recommended): give rclone a OneDrive (or other)
 credential that can only add files, or turn on the provider's version history or retention, and
-add `BACKUP_RCLONE_PRUNE=0` to the crontab line so the script never deletes there. Then tidy the
-off-site folder with the provider's own rules. The strongest is an S3-compatible bucket with
+add the line `BACKUP_RCLONE_PRUNE=0` to `/etc/cron.d/familyos` (below `PATH=`) so the script
+never deletes there. Then tidy the off-site folder with the provider's own rules. The strongest is an S3-compatible bucket with
 object lock and a key that can add and read but never delete: README "Off-site copies the server
 can't remove" has the steps.
 
-**Keys where a second adult can reach them.** The backup key, `familyos.env` and the off-site
-sign-in also go in a shared vault (or a sealed envelope) another grown-up can open without you.
-Lose the keys and every backup is unreadable. [The server is gone](../runbooks/server-gone.md)
-says why, and what to do with them.
+**The key** is made once, before the installer (section 5). Keep it, `familyos.env` and the
+off-site sign-in where a second adult can reach them.
 
-**The key, once.** On your own computer (not the server), with `age` installed:
+**The jobs.** The installer writes the nightly backup into `/etc/cron.d/familyos`, at 03:15 unless
+you chose another time, with the NAS folder and the off-site remote you gave it. Running the
+installer again rewrites the job lines; setting lines you add below `PATH=` (`NAME=value`, such as
+`BACKUP_PING_URL=…` or `BACKUP_RCLONE_PRUNE=0`) are kept. **The off-site copy:** in **Advanced**,
+the installer asks for an rclone remote and folder, for example `onedrive:Backups/app`, and opens
+`rclone config` if the remote doesn't exist yet (a new remote of type OneDrive, signed in with an
+account of the family's tenant). Use a folder for the backups and nothing else.
 
-```bash
-age-keygen -o backup-key.txt        # prints "Public key: age1…"
-```
-
-Put the line starting `AGE-SECRET-KEY-` from `backup-key.txt` in the password manager (that one line
-is what the restore asks you to paste),
-then delete the file. Put the **public** key on the server: `echo age1… >
-/etc/familyos/backup-recipients.txt`. The server can then make backups it can't read; restoring
-one needs the key from the password manager. Without that file the script refuses to run.
-
-**OneDrive, once.** Install `rclone` on the server and run `rclone config` as yourself: a new
-remote named `onedrive`, type OneDrive, signed in with an account of the family's tenant. Make a
-folder for the backups and nothing else (say `Backups/app`), and check `rclone lsd onedrive:` works.
-
-In **your** crontab (`crontab -e`, not root's):
-
-```bash
-15 3 * * *  BACKUP_NAS_DIR=/mnt/nas/familyos BACKUP_RCLONE_REMOTE=onedrive:Backups/app /opt/familyos/scripts/backup-prod.sh >> /var/log/familyos-backup.log 2>&1
-```
-
-Run it once by hand to see it work. **Settings → Data & backups → System** shows the last night's
-run (size and where it was kept), or that it failed and at which step; `BACKUP_PING_URL` (in the
-crontab line) is called after each run, with `/fail` on the end when it failed, for a checker that
-emails you. The log is `/var/log/familyos-backup.log`.
+`sudo familyos backup` makes one now. **Settings → Data & backups → System** shows the last
+night's run (size and where it was kept), or that it failed and at which step. `BACKUP_PING_URL`
+(a setting line in `/etc/cron.d/familyos`) is called after each run, with `/fail` on the end when
+it failed, for a checker that emails you. The log is `/var/log/familyos-backup.log`.
 
 **Changing the encryption key.** If the settings file may have leaked, change
 `INTEGRATION_ENCRYPTION_KEY` with the steps in the README ("Changing the encryption key"): the
 old key goes in `INTEGRATION_ENCRYPTION_KEY_PREVIOUS` until System says everything is re-sealed.
 Keep the old key in the password manager for older backups.
 
-**Disk encryption** is optional: §3, "Disk encryption (optional)", says what it protects and
-how to set it up. The backups this section makes are encrypted with `age`, so the NAS share
+**Disk encryption** is optional: section 6, "Disk encryption (optional)", says what it protects
+and how to set it up. The backups this section makes are encrypted with `age`, so the NAS share
 doesn't need an encrypted volume for them. Whole-disk copies of the VM (hypervisor backups) do:
-see §3.
+see section 6.
 
 ### In the app: the household backup
 
@@ -683,10 +662,12 @@ replaces.
 Every few months, and after any big change, prove a backup really restores:
 
 ```bash
-cd /opt/familyos && scripts/restore-drill.sh /var/backups/familyos/<newest>.dump.age
+sudo familyos drill
 ```
 
-It asks you to paste the backup key from the password manager (or set `AGE_IDENTITY_FILE`), and
+That drills the newest backup; `sudo familyos drill <file>` another one (without the installer:
+`cd /opt/familyos && scripts/restore-drill.sh /var/backups/familyos/<newest>.dump.age`, as
+`<you>`). It asks you to paste the backup key from the password manager (or set `AGE_IDENTITY_FILE`), and
 removes it again with everything else it made.
 
 It restores the dump into a throwaway stack beside the real one (its own database, network and
@@ -710,35 +691,28 @@ and ends, shows a banner on every page, and switches itself off after 24 hours a
 
 ### Once
 
-1. In Cloudflare, make an **API token that can only edit DNS for the family's zone** and put it in
-   `/etc/familyos/secrets/cf_dns_token` (section 4).
-2. Put the VM's home-network address in `familyos.env` as `BREAK_GLASS_LAN_IP`, and make sure
-   `CONTACT_EMAIL` is set (Let's Encrypt's contact).
-3. In **root's** crontab (`sudo crontab -e`):
+The installer sets break-glass up when you answer **Yes** to "Break-glass entrance": it saves the
+DNS-only API token (section 3, step 6) in `/etc/familyos/secrets/cf_dns_token` and the server's
+home-network address as `BREAK_GLASS_LAN_IP`, adds two jobs to `/etc/cron.d/familyos`, and gets
+the first certificate. The first job renews the certificate every Monday at 04:00 (by DNS
+challenge, so it works while nothing points at the server); the second, every 10 minutes, ends an
+entrance that has run out. To add it later: `sudo familyos setup --reconfigure`. Without the
+installer: section 19, steps 7, 11 and 12.
 
-   ```bash
-   0 4 * * 1   /opt/familyos/scripts/break-glass-cert.sh >> /var/log/familyos-cert.log 2>&1
-   */10 * * * * /opt/familyos/scripts/break-glass.sh check >> /var/log/familyos-break-glass.log 2>&1
-   ```
-
-   The first renews the certificate every Monday (by DNS challenge, so it works while nothing
-   points at the VM); the second ends an entrance that has run out.
-4. Get the first certificate now:
-
-   ```bash
-   sudo /opt/familyos/scripts/break-glass-cert.sh
-   ```
+If getting the certificate fails, the installer carries on and says so; `sudo familyos check`
+shows whether there is a certificate and when it runs out. The certificate log is
+`/var/log/familyos-cert.log`.
 
 ### In an emergency, at home
 
 1. On the server (the Proxmox console, or SSH):
 
    ```bash
-   sudo /opt/familyos/scripts/break-glass.sh on
+   sudo familyos break-glass on
    ```
 
-   That's 24 hours; `on 4` is four. `sudo /opt/familyos/scripts/break-glass.sh status` says
-   whether it's on and until when.
+   That's 24 hours; `on 4` is four. `sudo familyos break-glass status` says whether it's on and
+   until when. (Without the installer: `sudo /opt/familyos/scripts/break-glass.sh on`.)
 2. **Point the address at the VM** on the devices that need it: a local DNS override on the router
    or Pi-hole, or a line in one device's hosts file:
 
@@ -751,7 +725,7 @@ and ends, shows a banner on every page, and switches itself off after 24 hours a
 4. When Cloudflare is back:
 
    ```bash
-   sudo /opt/familyos/scripts/break-glass.sh off
+   sudo familyos break-glass off
    ```
 
    and remove the DNS override or hosts line.
@@ -761,10 +735,14 @@ line, switch it off.
 
 ## 15. Updating and rolling back
 
-On a server set up by the installer, `sudo familyos update` moves to the newest published version
-and `sudo familyos rollback` back to the one before; both do the steps below.
+**Update:**
 
-**Update:** move the checkout to the new commit, then deploy it:
+```bash
+sudo familyos update
+```
+
+That moves to the newest version published from `main`; `sudo familyos update <commit>` moves to
+that commit. Without the installer, as `<you>`:
 
 ```bash
 cd /opt/familyos
@@ -772,7 +750,7 @@ git fetch && git checkout <a newer commit on main>
 scripts/deploy.sh
 ```
 
-It checks the images' signed build records, takes a backup, pins the images by digest in `.env`
+Either way it checks the images' signed build records, takes a backup, pins the images by digest in `.env`
 (the old pins stay in `.env.previous`), runs any new migrations, then replaces the app. Read the
 pull request or docs/BUILD.md for the phase first: some updates ask for a step of their own. A
 commit with no published image, or one whose record doesn't check out, stops it before anything
@@ -785,8 +763,9 @@ restart doesn't):
 docker compose -f docker-compose.prod.yml up -d --force-recreate app
 ```
 
-**Roll back:** the same steps with the previous commit (`git checkout <previous commit>`, then
-`scripts/deploy.sh`). A migration the
+**Roll back:** `sudo familyos rollback` goes back to the version in `.env.previous`, the one that
+ran before the last update. Without the installer: the same steps as an update, with the previous
+commit (`git checkout <previous commit>`, then `scripts/deploy.sh`). A migration the
 older code doesn't know stays applied (the restore drill checks that still works). To go back
 further, restore a backup (section 13).
 
@@ -836,13 +815,21 @@ purpose, at least 7 days after a release.
 | Nightly backups | `/var/log/familyos-backup.log` |
 | Break-glass | `/var/log/familyos-break-glass.log`, `journalctl -t familyos` |
 | Break-glass certificate | `/var/log/familyos-cert.log` |
-| Rotating those logs | Once: `sudo cp /opt/familyos/deploy/logrotate/familyos /etc/logrotate.d/` (weekly, 8 kept). The containers' own logs are capped at 50 MB each already. |
+| The installer | `/var/log/familyos-setup.log` |
+| The `familyos` command | `/var/log/familyos-admin.log` |
+| Rotating those logs | `/etc/logrotate.d/familyos`, put there by the installer (weekly, 8 kept). The containers' own logs are capped at 50 MB each already. |
 | Sign-in changes | Settings → Sign-in → Recent changes (90 days); older ones: `sign_in.event` lines in the app's log |
 | Backups and restores | Settings → Data & backups → Backup history |
 | Did the jobs and the nightly backup run? | Settings → Data & backups → System |
 | Who changed what, anywhere | The change record: the `change_record` table (below) |
 
-Run the `docker compose` lines from `/opt/familyos`.
+Run the `docker compose` lines from `/opt/familyos`. `sudo familyos logs` follows the app's log
+(`sudo familyos logs tunnel` the tunnel's).
+
+**Start with `sudo familyos check`.** It checks the machine, Docker, the settings and secret files
+(owners and modes included), whether the database, app and tunnel are up and the tunnel is
+connected, the backups (the job, the NAS mount, a backup in the last 26 hours, a restore drill in
+the last 120 days) and break-glass, and prints what to run to fix each problem.
 
 **The app's log** is one JSON line per event (`time`, `level`, `event` and a few fields, never a
 name), so it filters well: `docker compose -f docker-compose.prod.yml logs app | grep '"level":"error"'`.
@@ -900,7 +887,7 @@ that's down makes the app unhealthy and Docker restarts it. Look at
 `docker compose -f docker-compose.prod.yml logs db`.
 
 **The tunnel doesn't start.** It waits for the app to be healthy. If the app is healthy, check the
-tunnel's log: if it can't read its token, `tunnel_token` isn't owned by uid 65532 (section 4).
+tunnel's log: if it can't read its token, `tunnel_token` isn't owned by uid 65532 (section 7).
 
 **The app stopped at start with a settings error.** A partial set of `MICROSOFT_*` or `OIDC_*`,
 or `DEV_AUTH` set. The log names it.
@@ -956,9 +943,99 @@ alerts on again.
 
 ## 18. A routine
 
-- **Weekly:** a glance at `/var/log/familyos-backup.log`.
+- **Weekly:** `sudo familyos check`.
 - **Monthly:** update (section 15), after reading what changed.
-- **Every few months:** the restore drill and a break-glass rehearsal. Check the password manager
+- **Every few months:** the restore drill (`sudo familyos drill`) and a break-glass rehearsal. Check the password manager
   still has the current `familyos.env`, and that the second adult's copy of the keys does too.
 - **When someone leaves or loses a phone:** Settings → Sign-in (reset or take away), remove their
   phone from alerts, and take them out of the Cloudflare Access policy (and Entra).
+
+## 19. Setting up by hand
+
+The steps the installer takes, for a server set up without it or to check its work. Do them as
+`<you>` unless a line says `sudo`.
+
+1. **Docker** from Docker's own packages (docs.docker.com, "Install Docker Engine on Debian";
+   that brings the `docker compose` plugin), and `git`, `age`, `openssl`, `jq` and `cron`. For
+   NFS add `nfs-common`, for SMB `cifs-utils`, and `rclone` for an off-site copy.
+2. **The GitHub CLI**, version 2.49 or newer, from cli.github.com ("Installation", Debian), signed
+   in once: `gh auth login` (any account; it only reads).
+3. **Only you in the `docker` group.** Anyone in it can read the app's settings
+   (`docker inspect`) and is as good as root on the VM.
+
+   ```bash
+   sudo usermod -aG docker <you>
+   ```
+
+   Sign out and back in for it to apply.
+4. **The code** goes in `/opt/familyos`, owned by you:
+
+   ```bash
+   sudo install -d -o <you> /opt/familyos
+   git clone https://github.com/D0NM3GA/FamilyOS.git /opt/familyos
+   ```
+
+5. **Folders and log files.** The nightly backup runs as you, and Debian only lets root write in
+   `/var/backups` and `/var/log`:
+
+   ```bash
+   sudo install -d -m 700 -o <you> /etc/familyos /etc/familyos/secrets /var/backups/familyos
+   sudo install -m 600 -o <you> /dev/null /var/log/familyos-backup.log
+   sudo cp /opt/familyos/deploy/logrotate/familyos /etc/logrotate.d/
+   ```
+
+6. **The settings file** (section 7 says what each setting is):
+
+   ```bash
+   cp /opt/familyos/familyos.env.example /etc/familyos/familyos.env
+   chmod 600 /etc/familyos/familyos.env
+   ```
+
+   Make `BETTER_AUTH_SECRET` and `INTEGRATION_ENCRYPTION_KEY` with `openssl rand -base64 32`
+   each, and the app's database password in `DATABASE_URL` with `openssl rand -hex 24`.
+7. **The secret files and the backup's public key:**
+
+   ```bash
+   cd /etc/familyos/secrets
+   openssl rand -hex 24 > db_password && chmod 600 db_password       # then put the same value in MIGRATE_DATABASE_URL
+   # paste the tunnel token into tunnel_token, then:
+   sudo chown 65532:65532 tunnel_token && sudo chmod 400 tunnel_token
+   # paste the DNS-only API token into cf_dns_token (empty without break-glass), then:
+   chmod 600 cf_dns_token
+   echo age1… > /etc/familyos/backup-recipients.txt
+   ```
+
+8. **Mount the NAS share**, for example at `/mnt/nas/familyos`, with an `/etc/fstab` entry so
+   it's mounted again after a reboot. The backup checks it's mounted before copying.
+9. **The off-site copy** (optional): `rclone config` as yourself, a remote named `onedrive`, type
+   OneDrive, signed in with an account of the family's tenant. Make a folder for the backups and
+   nothing else (say `Backups/app`), and check `rclone lsd onedrive:` works.
+10. **First start.** Pick the newest commit on `main` that has published images, then:
+
+    ```bash
+    cd /opt/familyos
+    git checkout <a commit on main>
+    scripts/deploy.sh
+    ```
+
+    `scripts/deploy.sh` checks both images' signed build records (built by this repository on
+    `main` from that commit), pins them by digest in `.env` beside the compose file, runs the
+    migrations and starts everything, waiting for the app to be healthy. It stops at the first
+    thing that fails and says what. Check it with
+    `docker compose -f docker-compose.prod.yml ps`.
+11. **The jobs**, in `/etc/cron.d/familyos` (owned by root, mode 644):
+
+    ```bash
+    SHELL=/bin/bash
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    15 3 * * * <you> BACKUP_NAS_DIR=/mnt/nas/familyos BACKUP_RCLONE_REMOTE=onedrive:Backups/app /opt/familyos/scripts/backup-prod.sh >> /var/log/familyos-backup.log 2>&1
+    0 4 * * 1 root /opt/familyos/scripts/break-glass-cert.sh >> /var/log/familyos-cert.log 2>&1
+    */10 * * * * root /opt/familyos/scripts/break-glass.sh check >> /var/log/familyos-break-glass.log 2>&1
+    ```
+
+    The last two only with break-glass (section 14). Leave out `BACKUP_RCLONE_REMOTE=…` without
+    an off-site copy.
+12. **The first break-glass certificate** (with break-glass): `sudo /opt/familyos/scripts/break-glass-cert.sh`.
+13. **A first backup**, to see it work: `/opt/familyos/scripts/backup-prod.sh` with the same
+    settings as the cron line.
+14. **Check it all:** `sudo /opt/familyos/scripts/setup/doctor.sh`.

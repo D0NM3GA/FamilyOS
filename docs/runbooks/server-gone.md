@@ -34,81 +34,91 @@ From the password manager (names only here, never the values):
 - The Microsoft app registration's details (`MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID`,
   `MICROSOFT_CLIENT_SECRET`), if the family signs in with Microsoft.
 - A GitHub sign-in for `gh` (any account; it only reads).
+- The installer's other answers: the backup's public key, the NAS share's address (and its
+  account for SMB), the off-site remote and folder, and the server's home-network address for
+  break-glass. The rest are in `familyos.env`: the address (`BETTER_AUTH_URL`), `CONTACT_EMAIL`,
+  `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, the `MICROSOFT_*` settings and `BREAK_GLASS_LAN_IP`.
 
 ## Steps
 
-1. **A new VM.** Debian, 2 cores, 4 GB of memory, 32 GB of disk. Disk encryption is optional
-   (admin guide §3): decide before installing Debian, and keep any new passphrase in the
-   password manager. Docker
-   from Docker's own packages, and `git`, `age` and `rclone`. Admin guide §3: only you in the
-   `docker` group, the code cloned to `/opt/familyos`, the backup folders made, the NAS mounted.
-   Check the code out at the newest commit on `main` (the newest code runs any older backup: its
-   migrations bring the data forward):
+1. **A new VM with Debian 13.** 2 cores, 4 GB of memory, 32 GB of disk, and your own user. Disk
+   encryption is optional (admin guide section 6, "Disk encryption (optional)"): decide before
+   installing Debian, and keep any new passphrase in the password manager.
+
+2. **Put the settings and the database password back, before the installer.** The installer
+   keeps keys and passwords that are already there, so the new server uses the old ones:
 
    ```bash
-   cd /opt/familyos && git fetch && git checkout <a commit on main>
-   # Compose needs a version for every command; step 7 saves it in .env.
-   export FAMILYOS_VERSION=sha-$(git rev-parse HEAD)
+   sudo install -d -m 700 -o <you> /etc/familyos /etc/familyos/secrets
+   sudo install -m 600 -o <you> /dev/null /etc/familyos/familyos.env
+   sudo install -m 600 -o <you> /dev/null /etc/familyos/secrets/db_password
    ```
 
-   Stay in this shell until step 7.
+   Paste `familyos.env` from the password manager into the first file and the database owner's
+   password into the second (as `<you>`, with an editor such as `nano`).
 
-2. **Settings and secrets.** Admin guide §4. Put `familyos.env` back from the password manager
-   into `/etc/familyos/familyos.env` (600), `db_password` and `cf_dns_token` into
-   `/etc/familyos/secrets` (the tunnel's token comes in step 6: an empty `tunnel_token` until then), and the
-   backup's **public** key into `/etc/familyos/backup-recipients.txt`. Keep the same
-   `BETTER_AUTH_URL`: passkeys only work at the address they were made for.
+3. **The tunnel.** If the old tunnel's token is in the password manager, use it. Otherwise, in
+   Cloudflare Zero Trust → Networks → Tunnels, delete the old tunnel, make a new one with the same
+   public hostname to `http://app:3000`, and use its token. The Access application and its policy
+   don't change.
 
-3. **The newest backup.** From the NAS if it survived, otherwise off site. The newest
-   `familyos-<time>.dump.age` and its `.counts` file, into `/var/backups/familyos`:
+4. **Run the installer** (admin guide section 6, "The installer"):
 
    ```bash
-   rclone lsf <remote> --include 'familyos-*' | sort | tail -n 2
+   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/D0NM3GA/FamilyOS/main/install.sh)"
+   ```
+
+   Give it **the same address** as before: passkeys only work at the address they were made for.
+   Its "Settings and keys" step ends in "(keys kept)"; if it says it made `BETTER_AUTH_SECRET` or
+   `INTEGRATION_ENCRYPTION_KEY`, step 2 didn't take: stop and check `familyos.env`. It installs
+   the newest version from `main` (the newest code runs any older backup: its migrations bring
+   the data forward), mounts the NAS, writes the nightly jobs and starts the app on an empty
+   database. Don't open the address yet: the empty app would offer to set up a new household.
+
+   Its first backup is of that empty database, so in the next step choose the backup by its time,
+   not the newest file.
+
+5. **The backup to restore.** From the NAS if it survived (the installer mounted it), otherwise
+   off site. The newest `familyos-<time>.dump.age` from before the server was lost, and its
+   `.counts` file, into `/var/backups/familyos`. As `<you>`:
+
+   ```bash
+   ls /mnt/nas/familyos | tail -n 6
+   cp /mnt/nas/familyos/familyos-<time>.* /var/backups/familyos/
+   # or off site:
+   rclone lsf <remote> --include 'familyos-*' | sort | tail -n 4
    rclone copy <remote> /var/backups/familyos --include 'familyos-<time>.*'
    ```
 
-   If the newest one won't decrypt or restore, take the night before; the `weekly/` and
-   `monthly/` folders go further back.
+   If it won't decrypt or restore, take the night before; the `weekly/` and `monthly/` folders go
+   further back.
 
-4. **Prove it restores** (optional when time is short, but it's quick). It asks for the backup
+6. **Prove it restores** (optional when time is short, but it's quick). It asks for the backup
    key, restores into a throwaway stack and checks the row counts:
 
    ```bash
-   scripts/restore-drill.sh /var/backups/familyos/familyos-<time>.dump.age
+   sudo familyos drill /var/backups/familyos/familyos-<time>.dump.age
    ```
 
-5. **Start the database and restore into it.**
-
-   ```bash
-   docker compose -f docker-compose.prod.yml up -d --wait db
-   ```
-
-   Then the restore commands in admin guide §13 ("Putting back a nightly dump"), up to and
-   including `shred` (skip `stop app`: the app isn't running). Don't start the app yet.
-
-6. **The tunnel.** If the old tunnel's token is in the password manager, put it back in
-   `/etc/familyos/secrets/tunnel_token` (owned by 65532, mode 400). Otherwise, in Cloudflare Zero
-   Trust → Networks → Tunnels, delete the old tunnel, make a new one with the same public
-   hostname to `http://app:3000`, and use its token. The Access application and its policy
-   don't change.
-
-7. **Deploy.** `scripts/deploy.sh` checks the images' signed records, backs up the restored
-   database once more, pins the images, runs the migrations (which also make the app's own
-   database login again) and starts the app and the tunnel.
+7. **Restore it.** The commands in admin guide section 13 ("Putting back a nightly dump"), from
+   `stop app` to `up -d`. They replace the empty database; `up -d` runs any newer migrations
+   (which also make the app's own database login again) before the app starts.
 
 8. **Check.**
-   - `docker compose -f docker-compose.prod.yml ps`: everything up, the app healthy.
+   - `sudo familyos check`: no problems.
    - Sign in at `https://familyos.example.com` from a phone, through Cloudflare Access.
    - Settings → Data & backups → **System**: the encryption key check says all on the current key
      (a wrong `INTEGRATION_ENCRYPTION_KEY` shows here).
    - Something recent is there (yesterday's chores, the last dose given) and money jars open
      for their members.
 
-9. **Back to normal running.** Put back the nightly backup in your crontab and root's
-   break-glass lines (admin guide §12 and §14), run the backup once by hand, and get the first
-   break-glass certificate. Tell the family what, if anything, was lost since the backup.
-   Bank feeds and Microsoft connections carry over; anything that fails to sync gets reconnected
-   in its own settings.
+9. **Back to normal running.** `sudo familyos backup` makes a backup of the restored database and
+   copies it. The nightly job and the break-glass jobs are already in `/etc/cron.d/familyos`.
+   Tell the family what, if anything, was lost since the backup. Bank feeds and Microsoft
+   connections carry over; anything that fails to sync gets reconnected in its own settings.
+
+Without the installer, admin guide section 19 has each step it takes; do steps 2 and 3 above in
+place of making new keys.
 
 ## Key escrow
 
