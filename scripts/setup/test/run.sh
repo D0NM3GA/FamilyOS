@@ -82,6 +82,8 @@ unexpected="$(grep -Ev "^BETTER_AUTH_URL is 'https://home.example.com'$|^Tunnel 
 [ -z "$unexpected" ] || { echo "unexpected problems:"; echo "$unexpected"; exit 1; }
 
 log "3. a second run changes nothing"
+# A setting line added by the admin must survive the rewrite of /etc/cron.d/familyos.
+in_vm sed -i '/^PATH=/a BACKUP_KEEP_WEEKS=8' /etc/cron.d/familyos
 in_vm env FAMILYOS_SETUP_ANSWERS=/root/answers.env NO_COLOR=1 bash /src/scripts/setup/install.sh > "$out/second" 2>&1 || true
 cat "$out/second"
 done_steps="$(grep -cE '^ *ok \[[0-9]+/[0-9]+\] .*(already done|not chosen)$' "$out/second" || true)"
@@ -90,6 +92,7 @@ total="$(grep -oE '\[[0-9]+/([0-9]+)\]' "$out/second" | head -n1 | sed -E 's#.*/
 # break-glass certificate can't be made here.
 [ "$done_steps" -ge $((total - 3)) ] || { echo "only $done_steps of $total steps were already done"; exit 1; }
 grep -q 'keys kept' "$out/second"
+in_vm grep -qx 'BACKUP_KEEP_WEEKS=8' /etc/cron.d/familyos || { echo "the added setting line in /etc/cron.d/familyos was dropped"; exit 1; }
 
 log "4. the first backup restores"
 in_vm bash -c 'cp /root/backup-key.txt /home/admin/key.txt && chown admin /home/admin/key.txt && chmod 600 /home/admin/key.txt'
