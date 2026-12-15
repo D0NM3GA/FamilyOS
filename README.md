@@ -211,6 +211,7 @@ Three kinds of tests, all run by GitHub Actions on every pull request and every 
 | Lint, types, privacy check, unit tests | `npm run lint`, `npx tsc --noEmit`, `npm run privacy:check`, `npm test` | the two keys in `.env` (no database) |
 | Migrations match the schema, database tests | `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`, `npm run test:db` | Postgres (`npm run db:up`); the tests make and drop their own scratch databases |
 | Browser tests | `npm run test:e2e` | Postgres, and Chromium once: `npx playwright install --no-shell chromium` (on Linux, add `--with-deps` for its system libraries) |
+| The server installer on Debian 13 (`.github/workflows/setup.yml`, when a change touches it, and every Monday) | `GH_TOKEN=<any token> scripts/setup/test/run.sh` | Docker; it boots a Debian 13 container with systemd and installs the newest published images from `main` |
 
 The **browser tests** (`e2e/`, Playwright) play one made-up household's first day on a brand-new
 install (`e2e/smoke.spec.ts`): Dad sets the app up with a passkey, invites Mom, who joins from a
@@ -445,6 +446,20 @@ Cloudflare handles HTTPS, so it handles the family's traffic in transit; the dom
 be on Cloudflare; and Cloudflare Access keeps everyone but the family away from the sign-in page.
 
 ### The server (once)
+
+**The installer** (`scripts/setup/install.sh`) does the steps below, the first start and the cron
+jobs on a fresh Debian 13 machine, asking for each answer and checking the result
+(`docs/guides/admin.md` §3, "The installer"). As root:
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/D0NM3GA/FamilyOS/main/install.sh)"
+```
+
+`install.sh` installs git and whiptail, clones the repository to `/opt/familyos` and starts
+`scripts/setup/install.sh` from the clone. To read the scripts before anything runs, clone the
+repository and run `sudo scripts/setup/install.sh` yourself. `scripts/setup/doctor.sh` checks a
+server (`sudo familyos check`); `scripts/familyos` (installed as `/usr/local/bin/familyos`) runs
+updates, roll-backs, backups, the restore drill and break-glass. Without the installer:
 
 1. **A Debian VM on Proxmox** (2 cores, 4 GB of memory, 32 GB of disk is plenty), with Docker
    from Docker's own packages (docs.docker.com, "Install Docker Engine on Debian") and git. Only

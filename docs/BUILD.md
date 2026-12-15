@@ -2807,3 +2807,32 @@ The owner's call (2026-12-14): disk encryption is recommended where it fits, not
   backups phase say the same.
 - **Not changed:** the app's own encryption (stored connection secrets with
   `INTEGRATION_ENCRYPTION_KEY`, backups with `age`, sealed money jars).
+
+### After Phase 70: the server installer
+
+Added 2026-12-14, the owner's call (2026-12-14): one command sets up a server, in the style of the
+Proxmox community helper scripts (a header, one dialog per question, one status line per step),
+inside the Debian 13 machine first, with a Proxmox script that makes the VM to follow.
+
+- **Why:** a review of the setup guide found steps that had never been run on Debian 13. Debian's
+  own `gh` is 2.46, older than `gh attestation` (2.49), which `scripts/deploy.sh` needs.
+  `scripts/break-glass-cert.sh` gave lego 5 its options before the `run` command, which lego 5
+  refuses ("flag provided but not defined"); the lego 5 image and that script arrived together
+  in the first public commit (2026-10-23), and no test ran the script.
+- **Added:** `install.sh` (the one-line start), `scripts/setup/install.sh` (15 steps, each
+  skipped when already done; answers in `/etc/familyos/setup.conf`, secrets only in
+  `familyos.env` and `secrets/`; an answers file for no questions,
+  `scripts/setup/answers.example.env`), `scripts/setup/doctor.sh` (about 35 checks),
+  `scripts/familyos` (the admin command and menu), `scripts/setup/lib.sh` (the screens).
+  The installer installs `gh` from cli.github.com and Docker from Docker's repository, and
+  writes the cron jobs to `/etc/cron.d/familyos` instead of two crontabs.
+- **Fixed:** `scripts/break-glass-cert.sh` puts `run` first. `FAMILYOS_ACME_SERVER` points it at
+  another ACME server (the test uses Let's Encrypt's staging server).
+- **Tested:** `scripts/setup/test/run.sh` boots Debian 13 with systemd and Docker in a container,
+  installs the newest published images from answers, checks the doctor, a second run (every step
+  already done), a restore drill of the installer's first backup, and lego accepting the
+  certificate command. `.github/workflows/setup.yml` runs it when a change touches the installer
+  or what it sets up, and every Monday. Dependabot keeps its Debian image current
+  (`.github/dependabot.yml`).
+- **Not yet:** the admin guide, README and `docs/runbooks/server-gone.md` still describe the
+  steps by hand beside the installer; a follow-up rewrites them around it.

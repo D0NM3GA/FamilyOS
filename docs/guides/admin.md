@@ -59,6 +59,48 @@ passkey stops working, and everyone has to be invited again. It goes in `BETTER_
 
 ## 3. The server
 
+### The installer
+
+The installer sets up a fresh Debian 13 machine: this section, section 4, the first start in
+section 7, the nightly backup in section 12 and the break-glass jobs in section 14. Run the
+one-line command from the README ("The server (once)") as root, or clone the repository and run
+`sudo scripts/setup/install.sh` to read the scripts first.
+
+Have these ready before you start:
+
+- the app's address (section 2) and a contact email;
+- from Cloudflare (section 5): the tunnel's token, your team domain and the Access application's
+  AUD tag;
+- the backup's public key (section 12, "The key, once");
+- the NAS share's address, NFS (`server:/path`) or SMB (`//server/share` with an account);
+- for break-glass (section 14): a DNS-only Cloudflare API token, and a fixed home-network address
+  for the server;
+- for Microsoft sign-in (section 6): the tenant ID, client ID and client secret.
+
+What it does:
+
+1. Checks the machine (Debian 13, memory, disk, the clock, internet access) before changing
+   anything.
+2. Asks one question per screen. **Default** asks only what has no default; **Advanced** also asks
+   the owner account, time zone, mount point, backup time, an off-site copy and the version.
+   Secrets aren't shown as you type them.
+3. Shows a summary of the answers. Nothing changes on the machine until you choose **Set up**.
+4. Runs 15 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
+   when it isn't. The details go in `/var/log/familyos-setup.log`.
+5. Checks everything it set up and lists anything left to fix.
+
+If a step fails, fix what it says and run the same command again: finished steps are skipped. It
+never replaces a key or password that already exists. To change an answer later, run
+`sudo familyos setup --reconfigure`.
+
+**Afterwards, `sudo familyos`** opens a menu to check the server, update, roll back, back up now,
+run the restore drill, switch break-glass on or off, and follow the app's log. Each is also a
+command: `sudo familyos check`, `sudo familyos update`, and so on (`sudo familyos --help`).
+
+### By hand
+
+The steps the installer takes, for setting up without it or checking its work:
+
 1. **Decide on disk encryption** (optional; "Disk encryption (optional)" below). Encryption
    inside the VM is set up in the Debian installer: adding it later means reinstalling.
 2. **Install Debian**, then **Docker from Docker's own packages** (docs.docker.com, "Install
@@ -718,6 +760,9 @@ Rehearse it with the restore drill: switch it on, sign in from one device throug
 line, switch it off.
 
 ## 15. Updating and rolling back
+
+On a server set up by the installer, `sudo familyos update` moves to the newest published version
+and `sudo familyos rollback` back to the one before; both do the steps below.
 
 **Update:** move the checkout to the new commit, then deploy it:
 

@@ -38,9 +38,10 @@ updates:
     commit-message:
       prefix: Update
 
-  # The Node base image (Dockerfile) and the images production pulls (docker-compose.prod.yml).
+  # The Node base image (Dockerfile), and the Debian 13 image the installer test boots
+  # (scripts/setup/test/Dockerfile).
   - package-ecosystem: docker
-    directory: /
+    directories: ["/", "/scripts/setup/test"]
     schedule:
       interval: weekly
       day: monday

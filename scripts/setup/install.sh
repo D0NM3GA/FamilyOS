@@ -1,0 +1,719 @@
+#!/usr/bin/env bash
+# The server installer (admin guide "The server"). Sets up a fresh Debian 13 machine to run the
+# app: packages, folders, settings and keys, the NAS share, the signed images, the nightly backup
+# and the break-glass certificate, then runs scripts/setup/doctor.sh. Started by install.sh at
+# the top of the repository, or from a checkout:
+#
+#   sudo scripts/setup/install.sh                 # asks, then sets up
+#   sudo scripts/setup/install.sh --reconfigure   # asks every question again, saved answers filled in
+#   sudo FAMILYOS_SETUP_ANSWERS=answers.env scripts/setup/install.sh   # no questions (CI, a rebuild)
+#
+# Every step looks at what's already there first and leaves it as it is, so running it again
+# after a failure carries on where it stopped. It never replaces a key or password that exists:
+# a new one would make the database and every backup unreadable.
+#
+# Answers (not secrets) are kept in /etc/familyos/setup.conf for the next run. An answers file
+# uses the same names (scripts/setup/answers.example.env) and may hold the secrets too; delete it
+# afterwards.
+set -Eeuo pipefail
+
+# Runs from a copy: a later step checks out another commit of the folder this came from.
+if [ -z "${FAMILYOS_SETUP_COPY:-}" ]; then
+  from="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  copy="$(mktemp -d /tmp/familyos-setup.XXXXXX)"
+  cp "$from"/*.sh "$copy/"
+  FAMILYOS_SETUP_COPY="$copy" exec bash "$copy/install.sh" "$@"
+fi
+here="$FAMILYOS_SETUP_COPY"
+# shellcheck source=scripts/setup/lib.sh
+. "$here/lib.sh"
+
+APP_DIR="${FAMILYOS_DIR:-/opt/familyos}"
+ETC=/etc/familyos
+ENV_FILE="$ETC/familyos.env"
+SECRETS="$ETC/secrets"
+SAVED="$ETC/setup.conf"
+BACKUP_DIR=/var/backups/familyos
+VERSION_LABEL="setup 1.0"
+
+reconfigure=""
+for arg in "$@"; do
+  case "$arg" in
+    --reconfigure) reconfigure=1 ;;
+    -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "unknown option $arg (--help)" >&2; exit 1 ;;
+  esac
+done
+
+ui_setup
+trap 'ui_on_exit; rm -rf "$FAMILYOS_SETUP_COPY"' EXIT
+
+[ "$(id -u)" = 0 ] || die "Run it as root: sudo $0"
+ui_log_open "install.sh $*"
+ui_header "Server setup ($VERSION_LABEL)" "$SETUP_LOG"
+
+# ---- Checks before anything changes ----------------------------------------------------------
+
+say_title "This machine"
+# shellcheck source=/dev/null
+. /etc/os-release
+if [ "${ID:-}" != debian ] || [ "${VERSION_ID:-}" != 13 ]; then
+  die "This is ${PRETTY_NAME:-an unknown system}; the installer needs Debian 13 (trixie)."
+fi
+arch="$(dpkg --print-architecture)"
+case "$arch" in amd64 | arm64) ;; *) die "This is $arch; the app's images are built for amd64 and arm64." ;; esac
+say_ok "$PRETTY_NAME, $arch"
+
+cpus="$(nproc)"
+mem_mb="$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)"
+free_gb="$(df -BG --output=avail /var | tail -n1 | tr -dc 0-9)"
+((mem_mb >= 1800)) || die "$mem_mb MB of memory; the app needs at least 2 GB (4 GB recommended)."
+((free_gb >= 10)) || die "$free_gb GB free under /var; the app needs at least 10 GB (32 GB disk recommended)."
+if ((cpus >= 2 && mem_mb >= 3500)); then
+  say_ok "$cpus CPUs, $((mem_mb / 1024)).$(((mem_mb % 1024) * 10 / 1024)) GB memory, $free_gb GB free"
+else
+  say_warn "$cpus CPUs, $mem_mb MB memory, $free_gb GB free (recommended: 2 CPUs, 4 GB)"
+fi
+
+if [ "$(timedatectl show -p NTPSynchronized --value 2> /dev/null)" = yes ]; then
+  say_ok "Clock in sync (NTP)"
+else
+  say_warn "Clock not confirmed in sync (timedatectl): sign-ins and certificates need the right time"
+fi
+
+for host in deb.debian.org github.com ghcr.io api.cloudflare.com; do
+  # A connection on port 443 is enough; bash does it itself, so curl needn't be installed yet.
+  timeout 10 bash -c "exec 3<> /dev/tcp/$host/443" 2>> "$SETUP_LOG" \
+    || die "Can't reach https://$host." "The installer needs internet access to Debian, GitHub, GitHub's registry and Cloudflare."
+done
+say_ok "Reaches Debian, GitHub, ghcr.io and Cloudflare"
+
+if lsblk -no FSTYPE 2> /dev/null | has crypto_LUKS; then
+  say_ok "Disk encryption is on"
+else
+  say_info "Disk encryption is off (optional: admin guide, \"Disk encryption\")"
+fi
+
+# ---- Answers ---------------------------------------------------------------------------------
+# The names below are the answers file's and setup.conf's.
+
+ANSWER_NAMES=(OWNER APP_URL CONTACT_EMAIL TIME_ZONE CF_TEAM_DOMAIN CF_AUD MICROSOFT MS_CLIENT_ID MS_TENANT_ID
+  BACKUP_RECIPIENT NAS_TYPE NAS_SOURCE NAS_USER NAS_DIR BACKUP_TIME RCLONE_REMOTE BREAK_GLASS LAN_IP)
+# Read from an answers file, never kept: secrets live in familyos.env and secrets/, and RELEASE is
+# for the first start only (familyos update after that).
+SECRET_NAMES=(TUNNEL_TOKEN MS_CLIENT_SECRET NAS_PASSWORD DNS_TOKEN RELEASE)
+
+load_answers() {
+  local file="$1" name value
+  [ -r "$file" ] || return 0
+  for name in "${ANSWER_NAMES[@]}" "${SECRET_NAMES[@]}"; do
+    value="$(get_setting "$name" "$file")"
+    [ -z "$value" ] || printf -v "$name" '%s' "$value"
+  done
+}
+
+save_answers() {
+  local name
+  [ -e "$SAVED" ] || install -m 600 -o "$OWNER" -g "$OWNER" /dev/null "$SAVED"
+  for name in "${ANSWER_NAMES[@]}"; do set_setting "$name" "${!name:-}" "$SAVED"; done
+}
+
+for name in "${ANSWER_NAMES[@]}" "${SECRET_NAMES[@]}"; do printf -v "$name" '%s' ""; done
+load_answers "$SAVED"
+[ -z "${FAMILYOS_SETUP_ANSWERS:-}" ] || {
+  [ -r "$FAMILYOS_SETUP_ANSWERS" ] || die "Can't read the answers file $FAMILYOS_SETUP_ANSWERS."
+  load_answers "$FAMILYOS_SETUP_ANSWERS"
+}
+
+# Validators: print why a value is refused, or nothing.
+v_url() { [[ "$1" =~ ^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || echo "Use https:// and a hostname in lower case, with no path, for example https://home.example.com"; }
+v_email() { [[ "$1" =~ ^[^@[:space:]\"]+@[^@[:space:]\"]+\.[^@[:space:]\"]+$ ]] || echo "Enter an email address, for example admin@example.com"; }
+v_tz() { [ -n "$1" ] && [ -e "/usr/share/zoneinfo/$1" ] || echo "Not a time zone this system knows. Use a name like America/New_York (timedatectl list-timezones)."; }
+v_team() { [[ "$1" =~ ^[a-z0-9-]+\.cloudflareaccess\.com$ ]] || echo "The team domain looks like yourteam.cloudflareaccess.com"; }
+v_aud() { [[ "$1" =~ ^[0-9a-f]{64}$ ]] || echo "The Application Audience (AUD) tag is 64 characters of 0-9 and a-f."; }
+v_token() { [[ "$1" =~ ^[A-Za-z0-9+/=_-]{50,}$ ]] || echo "Paste the whole token (Cloudflare shows it after --token in the install command)."; }
+v_guid() { [[ "$1" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]] || echo "Enter the ID as Entra shows it: 8-4-4-4-12 characters."; }
+v_secret() { [ ${#1} -ge 8 ] && [[ "$1" != *'"'* ]] && [[ "$1" != *\\* ]] || echo "Paste the client secret's Value (not its ID)."; }
+v_age() { [[ "$1" =~ ^age1[a-z0-9]{58}$ ]] || echo "The public key starts with age1 and is 62 characters long (age-keygen prints it)."; }
+v_nfs() { [[ "$1" =~ ^[A-Za-z0-9.-]+:/[^[:space:]]*$ ]] || echo "An NFS export looks like nas.example.lan:/share/familyos (no spaces)."; }
+v_smb() { [[ "$1" =~ ^//[A-Za-z0-9.-]+/[^[:space:]]+$ ]] || echo "An SMB share looks like //nas.example.lan/familyos (no spaces)."; }
+v_dir() { [[ "$1" =~ ^/[A-Za-z0-9._/-]+$ ]] && [ "$1" != / ] || echo "A folder like /mnt/nas/familyos (letters, digits, . _ - and /)."; }
+v_time() { [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || echo "A time as HH:MM, for example 03:15"; }
+v_ip() { [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || echo "An IPv4 address, for example 192.168.1.20"; }
+v_rclone() { [ -z "$1" ] || [[ "$1" =~ ^[A-Za-z0-9_-]+:[^[:space:]]*$ ]] || echo "A remote and folder, for example onedrive:Backups/app, or empty for none."; }
+v_release() { [ -z "$1" ] || [[ "$1" =~ ^(sha-)?[0-9a-f]{7,40}$ ]] || echo "A commit on main, or empty for the newest published one."; }
+v_user() { local uid; uid="$(id -u "$1" 2> /dev/null)" && ((uid >= 1000)) && [ "$1" != nobody ] || echo "Not an account on this machine (uid 1000 or above). Make one with: adduser <name>"; }
+v_dns() { [ -z "$1" ] || [[ "$1" =~ ^[A-Za-z0-9_-]{30,}$ ]] || echo "Paste the API token Cloudflare showed once when it was made."; }
+
+secret_file_set() { [ -s "$SECRETS/$1" ]; }
+deployed() { [ -s "$APP_DIR/.env" ] && grep -q '^FAMILYOS_VERSION=' "$APP_DIR/.env"; }
+
+ask_all() {
+  local mode="${SETUP_MODE:-default}" advanced=""
+  [ "$mode" = advanced ] && advanced=1
+
+  # The owner: runs the app and the nightly backup, and is the only one in the docker group.
+  if [ -z "$OWNER" ]; then
+    OWNER="${SUDO_USER:-}"
+    [ "$OWNER" != root ] || OWNER=""
+    [ -n "$OWNER" ] || OWNER="$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $1; exit }')"
+  fi
+  if [ -n "$advanced" ] || [ -n "$(v_user "$OWNER")" ]; then
+    ask_text OWNER "The owner" "The account that runs the app and the nightly backup. It goes in the docker group, which is as good as root on this machine: give it to no one else." "$OWNER" v_user
+  fi
+
+  local current_url
+  current_url="$(get_setting BETTER_AUTH_URL "$ENV_FILE")"
+  if deployed && [ -n "$current_url" ]; then
+    APP_URL="$current_url"
+  else
+    ask_text APP_URL "The app's address" "The address the family will use. Passkeys are bound to it: changing it later means every grown-up is invited again.\n\nIt must be a hostname on your Cloudflare domain." "${APP_URL:-https://home.example.com}" v_url
+  fi
+  ask_text CONTACT_EMAIL "Contact email" "Who runs this server. Let's Encrypt, the phone-alert services and the weather service ask for one. It isn't shown to the family." "$CONTACT_EMAIL" v_email
+  local tz_now
+  tz_now="$(timedatectl show -p Timezone --value 2> /dev/null || echo UTC)"
+  if [ -n "$advanced" ] || [ -z "$TIME_ZONE" ]; then
+    ask_text TIME_ZONE "Time zone" "Used until the household sets its own during the guided setup." "${TIME_ZONE:-$tz_now}" v_tz
+  fi
+
+  msgbox "Cloudflare" "The next three answers come from the Cloudflare dashboard (admin guide, \"Cloudflare\"):\n\n1. Zero Trust > Networks > Tunnels: create a tunnel and copy its token. Its public hostname is your address, service http://app:3000.\n2. Zero Trust > Access > Applications: a self-hosted application for the address, allowing only the family.\n3. On that application: the Application Audience (AUD) tag, and your team domain.\n\nDo those now in a browser, then continue."
+  ask_text CF_TEAM_DOMAIN "Cloudflare team domain" "Your Zero Trust team domain." "${CF_TEAM_DOMAIN:-yourteam.cloudflareaccess.com}" v_team
+  ask_text CF_AUD "Cloudflare Access AUD tag" "The Access application's Application Audience (AUD) tag." "$CF_AUD" v_aud
+  if [ -n "$reconfigure" ] || ! secret_file_set tunnel_token; then
+    ask_secret TUNNEL_TOKEN "Cloudflare Tunnel token" "Paste the tunnel's token. What you type isn't shown." v_token
+  fi
+
+  ask_yesno MICROSOFT "Microsoft 365" "Do grown-ups sign in with Microsoft 365 (an Entra app registration, admin guide \"Microsoft 365\")?\n\nChoose No for passkeys only. You can add it later with --reconfigure." "${MICROSOFT:-no}"
+  if [ "$MICROSOFT" = yes ]; then
+    ask_text MS_TENANT_ID "Microsoft: tenant ID" "Directory (tenant) ID, from the app registration's Overview." "$MS_TENANT_ID" v_guid
+    ask_text MS_CLIENT_ID "Microsoft: client ID" "Application (client) ID, from the same page." "$MS_CLIENT_ID" v_guid
+    if [ -n "$reconfigure" ] || [ -z "$(get_setting MICROSOFT_CLIENT_SECRET "$ENV_FILE")" ]; then
+      ask_secret MS_CLIENT_SECRET "Microsoft: client secret" "The client secret's Value. What you type isn't shown." v_secret
+    fi
+  fi
+
+  msgbox "The backup key" "Backups are encrypted to a key the server never holds. On your own computer (not this server), with age installed:\n\n    age-keygen -o backup-key.txt\n\nPut the AGE-SECRET-KEY-... line in the password manager, then delete the file. The next question asks for the public key it printed (age1...)." 16
+  ask_text BACKUP_RECIPIENT "Backup public key" "The public key, starting age1." "$BACKUP_RECIPIENT" v_age
+
+  ask_menu NAS_TYPE "Backup copies on a NAS" "Where the nightly backup copies go, besides this server. The share is mounted at boot; the backup checks it's mounted before copying." "${NAS_TYPE:-nfs}" \
+    nfs "An NFS export" smb "An SMB (Windows) share" none "No NAS for now"
+  case "$NAS_TYPE" in
+    nfs) ask_text NAS_SOURCE "NFS export" "The NAS and export, as server:/path." "$NAS_SOURCE" v_nfs ;;
+    smb)
+      ask_text NAS_SOURCE "SMB share" "The share, as //server/share." "$NAS_SOURCE" v_smb
+      ask_text NAS_USER "SMB user" "The NAS account the server signs in as. Give it this share only." "$NAS_USER"
+      if [ -n "$reconfigure" ] || [ ! -s "$ETC/nas-credentials" ]; then
+        ask_secret NAS_PASSWORD "SMB password" "That account's password. What you type isn't shown."
+      fi
+      ;;
+  esac
+  if [ "$NAS_TYPE" != none ] && { [ -n "$advanced" ] || [ -z "$NAS_DIR" ]; }; then
+    ask_text NAS_DIR "Mount point" "Where the share is mounted on this server." "${NAS_DIR:-/mnt/nas/familyos}" v_dir
+  fi
+
+  if [ -n "$advanced" ]; then
+    ask_text BACKUP_TIME "Backup time" "When the nightly backup runs, in this server's time zone (HH:MM)." "${BACKUP_TIME:-03:15}" v_time
+    ask_text RCLONE_REMOTE "Off-site copy (rclone)" "An rclone remote and folder for the off-site copy, for example onedrive:Backups/app. The installer opens rclone config for it if the remote doesn't exist yet. Leave empty for none." "$RCLONE_REMOTE" v_rclone
+  fi
+
+  ask_yesno BREAK_GLASS "Break-glass entrance" "An emergency way in on the home network when Cloudflare is down (admin guide \"Break-glass\"). It needs a Cloudflare API token that can only edit DNS for your zone, and this server's home-network address.\n\nSet it up now?" "${BREAK_GLASS:-yes}"
+  if [ "$BREAK_GLASS" = yes ]; then
+    local lan
+    lan="$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+    if [ -n "$advanced" ] || [ -z "$LAN_IP" ]; then
+      ask_text LAN_IP "Home-network address" "This server's address on the home network. Give it a fixed address (a DHCP reservation) on the router." "${LAN_IP:-$lan}" v_ip
+    fi
+    if [ -n "$reconfigure" ] || ! secret_file_set cf_dns_token; then
+      ask_secret DNS_TOKEN "Cloudflare DNS token" "An API token with Zone > DNS > Edit for your zone only. What you type isn't shown." v_dns
+    fi
+  fi
+
+  if [ -n "$advanced" ]; then
+    ask_text RELEASE "Version" "A commit on main to run, or empty for the newest one with published images." "$RELEASE" v_release
+  fi
+  : "${BACKUP_TIME:=03:15}" "${NAS_DIR:=/mnt/nas/familyos}"
+}
+
+confirm_all() {
+  [ -n "$INTERACTIVE" ] || return 0
+  local nas="none" bg="off" ms="no (passkeys)"
+  [ "$NAS_TYPE" = none ] || nas="$NAS_SOURCE at $NAS_DIR"
+  [ "$BREAK_GLASS" != yes ] || bg="on, at $LAN_IP"
+  [ "$MICROSOFT" != yes ] || ms="yes, tenant $MS_TENANT_ID"
+  whiptail --backtitle "$WT_TITLE" --title "Ready to set up" --yes-button "Set up" --no-button "Change" --yesno \
+    "Owner          $OWNER
+Address        $APP_URL
+Contact        $CONTACT_EMAIL
+Time zone      $TIME_ZONE
+Cloudflare     $CF_TEAM_DOMAIN
+Microsoft      $ms
+Backups        daily at $BACKUP_TIME, encrypted to ${BACKUP_RECIPIENT:0:16}...
+NAS copy       $nas
+Off-site copy  ${RCLONE_REMOTE:-none}
+Break-glass    $bg
+Version        ${RELEASE:-newest on main}
+
+Nothing has changed on this machine yet." 22 78
+}
+
+if [ -n "$INTERACTIVE" ]; then
+  if ! command -v whiptail > /dev/null; then
+    say_info "Installing whiptail, for the questions"
+    { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q whiptail; } >> "$SETUP_LOG" 2>&1
+  fi
+  SETUP_MODE=default
+  if [ -s "$SAVED" ] && [ -z "$reconfigure" ]; then
+    # A run after the first asks only what's still missing.
+    ASK_ONLY_MISSING=1
+  else
+    ask_menu SETUP_MODE "FamilyOS setup" "Default asks only what has no sensible default. Advanced also asks the owner account, time zone, mount point, backup time, an off-site copy and the version." default \
+      default "Default settings" advanced "Advanced settings"
+  fi
+  while :; do
+    ask_all
+    if [ "$ASKED" = 0 ] || confirm_all; then break; fi
+    SETUP_MODE=advanced
+    ASK_ONLY_MISSING=""
+  done
+else
+  ask_all
+fi
+OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
+# Read from the file: git refuses, as root, to work in a checkout another account owns.
+REPO_SLUG="$(sed -n 's#^[[:space:]]*url = ##p' "$APP_DIR/.git/config" 2> /dev/null | head -n1 | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##' || true)"
+[ -n "$REPO_SLUG" ] || REPO_SLUG="D0NM3GA/FamilyOS"
+
+as_owner() { runuser -u "$OWNER" -- env HOME="$OWNER_HOME" USER="$OWNER" LOGNAME="$OWNER" "$@"; }
+
+echo >&7
+say_title "Setting up"
+
+# ---- Steps -----------------------------------------------------------------------------------
+
+STEPS=(packages docker gh owner folders settings nas gh_login offsite release pull deploy jobs cert backup)
+STEP_TOTAL=${#STEPS[@]}
+
+installed() { dpkg-query -W -f='${Status}' "$1" 2> /dev/null | has 'install ok installed'; }
+apt_install() { DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$@"; }
+
+step_packages() {
+  step_start "System packages"
+  local want=(ca-certificates curl git gnupg openssl age jq whiptail cron logrotate)
+  [ "$NAS_TYPE" = nfs ] && want+=(nfs-common)
+  [ "$NAS_TYPE" = smb ] && want+=(cifs-utils)
+  [ -n "$RCLONE_REMOTE" ] && want+=(rclone)
+  local missing=() p
+  for p in "${want[@]}"; do installed "$p" || missing+=("$p"); done
+  if ((${#missing[@]} == 0)); then step_skip "System packages"; return; fi
+  apt-get update -q >> "$SETUP_LOG" 2>&1
+  apt_install "${missing[@]}" >> "$SETUP_LOG" 2>&1
+  step_done "System packages (${#missing[@]} added)"
+}
+
+step_docker() {
+  step_start "Docker from Docker's packages"
+  local p fresh=""
+  for p in docker.io docker-compose podman-docker; do
+    if installed "$p"; then
+      die "Debian's $p package is installed; Docker's own packages replace it." \
+        "Remove it first (apt-get remove $p), then run this again."
+    fi
+  done
+  if ! installed docker-ce || ! installed docker-compose-plugin || ! installed docker-buildx-plugin; then
+    # docs.docker.com, "Install Docker Engine on Debian", the apt repository method.
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    cat > /etc/apt/sources.list.d/docker.sources << EOF
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: $VERSION_CODENAME
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+    apt-get update -q >> "$SETUP_LOG" 2>&1
+    apt_install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >> "$SETUP_LOG" 2>&1
+    fresh=1
+  fi
+  docker info > /dev/null 2>&1 || systemctl enable --now docker >> "$SETUP_LOG" 2>&1
+  local v
+  v="$(docker version --format '{{.Server.Version}}')"
+  if [ -n "$fresh" ]; then step_done "Docker $v"; else step_skip "Docker $v"; fi
+}
+
+gh_version_ok() {
+  local v
+  v="$(gh --version 2> /dev/null | sed -n 's/^gh version \([0-9.]*\).*/\1/p')"
+  [ -n "$v" ] && [ "$(printf '2.49.0\n%s\n' "$v" | sort -V | head -n1)" = 2.49.0 ]
+}
+
+step_gh() {
+  step_start "GitHub CLI from cli.github.com"
+  # Debian 13's own gh (2.46) is older than `gh attestation` (2.49), which checks the images.
+  if ! gh_version_ok; then
+    if installed gh && ! grep -rqs cli.github.com /etc/apt/sources.list.d/; then
+      apt-get remove -y -q gh >> "$SETUP_LOG" 2>&1
+    fi
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    chmod a+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    echo "deb [arch=$arch signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list
+    apt-get update -q >> "$SETUP_LOG" 2>&1
+    apt_install gh >> "$SETUP_LOG" 2>&1
+    gh_version_ok || die "gh $(gh --version | head -n1) is still older than 2.49."
+    step_done "GitHub CLI $(gh --version | sed -n 's/^gh version \([0-9.]*\).*/\1/p')"
+  else
+    step_skip "GitHub CLI $(gh --version | sed -n 's/^gh version \([0-9.]*\).*/\1/p')"
+  fi
+}
+
+step_owner() {
+  step_start "The owner in the docker group"
+  local others
+  others="$(getent group docker | cut -d: -f4 | tr ',' '\n' | grep -vx "$OWNER" | grep -v '^$' | paste -sd, || true)"
+  if id -nG "$OWNER" | tr ' ' '\n' | has -x docker; then
+    step_skip "$OWNER in the docker group"
+  else
+    usermod -aG docker "$OWNER"
+    step_done "$OWNER in the docker group"
+  fi
+  [ -z "$others" ] || say_warn "      Also in the docker group: $others (each is as good as root here)"
+}
+
+step_folders() {
+  step_start "Folders and permissions"
+  install -d -m 755 -o "$OWNER" -g "$OWNER" "$APP_DIR"
+  if [ ! -d "$APP_DIR/.git" ]; then
+    as_owner git clone --quiet "${FAMILYOS_REPO:-https://github.com/$REPO_SLUG.git}" "$APP_DIR" >> "$SETUP_LOG" 2>&1
+  fi
+  [ "$(stat -c %U "$APP_DIR/.git")" = "$OWNER" ] || chown -R "$OWNER:$OWNER" "$APP_DIR"
+  install -d -m 700 -o "$OWNER" -g "$OWNER" "$ETC" "$SECRETS" "$BACKUP_DIR"
+  install -d -m 755 -o root -g root "$ETC/break-glass"
+  install -d -m 700 -o root -g root "$ETC/break-glass-certs" /var/lib/familyos /var/lib/familyos/lego
+  local f
+  for f in backup cert break-glass; do
+    [ -e "/var/log/familyos-$f.log" ] || install -m 600 -o "$([ $f = backup ] && echo "$OWNER" || echo root)" /dev/null "/var/log/familyos-$f.log"
+  done
+  install -m 644 "$APP_DIR/deploy/logrotate/familyos" /etc/logrotate.d/familyos
+  ln -sfn "$APP_DIR/scripts/familyos" /usr/local/bin/familyos
+  step_done "Folders, owners and modes set"
+}
+
+# write_secret <file> <value> <owner> <mode>
+write_secret() {
+  local file="$SECRETS/$1"
+  [ -e "$file" ] || install -m 600 /dev/null "$file"
+  chown root:root "$file"
+  chmod 600 "$file"
+  printf '%s' "$2" > "$file"
+  chown "$3" "$file"
+  chmod "$4" "$file"
+}
+
+step_settings() {
+  step_start "Settings and keys"
+  local made=() created=""
+  if [ ! -e "$ENV_FILE" ]; then
+    install -m 600 -o "$OWNER" -g "$OWNER" "$APP_DIR/familyos.env.example" "$ENV_FILE"
+    created=1
+  fi
+  chown "$OWNER:$OWNER" "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+
+  # Keys and passwords: made once, never replaced.
+  local db_pass app_pass
+  if ! secret_file_set db_password; then
+    if docker volume inspect familyos_db_data > /dev/null 2>&1; then
+      die "The database already exists but $SECRETS/db_password is empty." \
+        "Put the database owner's password back in it (from the password manager), then run this again."
+    fi
+    db_pass="$(openssl rand -hex 24)"
+    write_secret db_password "$db_pass" "$OWNER:$OWNER" 600
+    set_setting MIGRATE_DATABASE_URL "postgresql://familyos:$db_pass@db:5432/familyos?schema=public" "$ENV_FILE"
+    made+=("database password")
+  fi
+  if get_setting DATABASE_URL "$ENV_FILE" | has 'CHANGE_ME' || [ -z "$(get_setting DATABASE_URL "$ENV_FILE")" ]; then
+    app_pass="$(openssl rand -hex 24)"
+    set_setting DATABASE_URL "postgresql://familyos_app:$app_pass@db:5432/familyos?schema=public" "$ENV_FILE"
+    made+=("app login")
+  fi
+  local key
+  for key in BETTER_AUTH_SECRET INTEGRATION_ENCRYPTION_KEY; do
+    if [ -z "$(get_setting "$key" "$ENV_FILE")" ]; then
+      set_setting "$key" "$(openssl rand -base64 32)" "$ENV_FILE"
+      made+=("$key")
+    fi
+  done
+
+  set_setting BETTER_AUTH_URL "$APP_URL" "$ENV_FILE"
+  set_setting CONTACT_EMAIL "$CONTACT_EMAIL" "$ENV_FILE"
+  set_setting TZ "$TIME_ZONE" "$ENV_FILE"
+  set_setting CF_ACCESS_TEAM_DOMAIN "$CF_TEAM_DOMAIN" "$ENV_FILE"
+  set_setting CF_ACCESS_AUD "$CF_AUD" "$ENV_FILE"
+  if [ "$MICROSOFT" = yes ]; then
+    set_setting MICROSOFT_TENANT_ID "$MS_TENANT_ID" "$ENV_FILE"
+    set_setting MICROSOFT_CLIENT_ID "$MS_CLIENT_ID" "$ENV_FILE"
+    [ -z "$MS_CLIENT_SECRET" ] || set_setting MICROSOFT_CLIENT_SECRET "$MS_CLIENT_SECRET" "$ENV_FILE"
+  else
+    set_setting MICROSOFT_TENANT_ID "" "$ENV_FILE"
+    set_setting MICROSOFT_CLIENT_ID "" "$ENV_FILE"
+    set_setting MICROSOFT_CLIENT_SECRET "" "$ENV_FILE"
+  fi
+  if [ "$BREAK_GLASS" = yes ]; then set_setting BREAK_GLASS_LAN_IP "$LAN_IP" "$ENV_FILE"; fi
+
+  [ -z "$TUNNEL_TOKEN" ] || write_secret tunnel_token "$TUNNEL_TOKEN" 65532:65532 400
+  [ -e "$SECRETS/tunnel_token" ] || die "No tunnel token: run this again and paste it."
+  # Compose needs the file even when break-glass is off; an empty one is never used then.
+  if [ -n "$DNS_TOKEN" ]; then
+    write_secret cf_dns_token "$DNS_TOKEN" "$OWNER:$OWNER" 600
+  elif [ ! -e "$SECRETS/cf_dns_token" ]; then
+    write_secret cf_dns_token "" "$OWNER:$OWNER" 600
+  fi
+  printf '%s\n' "$BACKUP_RECIPIENT" > "$ETC/backup-recipients.txt"
+  chown "$OWNER:$OWNER" "$ETC/backup-recipients.txt"
+  chmod 644 "$ETC/backup-recipients.txt"
+  save_answers
+
+  if ((${#made[@]})); then
+    step_done "Settings in $ENV_FILE; made: ${made[*]}"
+    SETTINGS_NEW_KEYS=1
+  elif [ -n "$created" ]; then
+    step_done "Settings in $ENV_FILE"
+  else
+    step_done "Settings in $ENV_FILE (keys kept)"
+  fi
+}
+
+step_nas() {
+  step_start "NAS share"
+  if [ "$NAS_TYPE" = none ]; then step_skip "No NAS share (copies stay on this server)" "not chosen"; return; fi
+  local line opts marker="# familyos backups"
+  if [ "$NAS_TYPE" = smb ]; then
+    if [ -n "$NAS_PASSWORD" ] || [ ! -s "$ETC/nas-credentials" ]; then
+      [ -n "$NAS_PASSWORD" ] || die "No SMB password: run this again with --reconfigure."
+      install -m 600 -o root -g root /dev/null "$ETC/nas-credentials"
+      printf 'username=%s\npassword=%s\n' "$NAS_USER" "$NAS_PASSWORD" > "$ETC/nas-credentials"
+    fi
+    opts="credentials=$ETC/nas-credentials,uid=$(id -u "$OWNER"),gid=$(id -g "$OWNER"),file_mode=0600,dir_mode=0700,vers=3.0,_netdev,nofail"
+    line="$NAS_SOURCE $NAS_DIR cifs $opts 0 0 $marker"
+  else
+    line="$NAS_SOURCE $NAS_DIR nfs defaults,_netdev,nofail 0 0 $marker"
+  fi
+  # One line, marked, replaced when the answer changes.
+  local before
+  before="$(grep -F "$marker" /etc/fstab || true)"
+  if [ "$before" != "$line" ]; then
+    grep -vF "$marker" /etc/fstab > /etc/fstab.familyos-new || true
+    echo "$line" >> /etc/fstab.familyos-new
+    cat /etc/fstab.familyos-new > /etc/fstab
+    rm -f /etc/fstab.familyos-new
+    systemctl daemon-reload >> "$SETUP_LOG" 2>&1 || true
+    mountpoint -q "$NAS_DIR" && umount "$NAS_DIR"
+  fi
+  mkdir -p "$NAS_DIR"
+  mountpoint -q "$NAS_DIR" || mount "$NAS_DIR" >> "$SETUP_LOG" 2>&1
+  local probe="$NAS_DIR/.familyos-write-test"
+  as_owner sh -c "echo ok > '$probe' && rm -f '$probe'" >> "$SETUP_LOG" 2>&1 \
+    || die "$OWNER can't write to $NAS_DIR." "Give that account write access to the share on the NAS, then run this again."
+  step_done "NAS share mounted at $NAS_DIR"
+}
+
+# A step that needs the owner at the keyboard: the spinner stops while it runs.
+step_gh_login() {
+  step_start "GitHub sign-in (reads the images' signed records)"
+  if [ -n "${GH_TOKEN:-}" ] || as_owner gh auth status --hostname github.com > /dev/null 2>&1; then
+    step_skip "GitHub CLI signed in"
+    return
+  fi
+  [ -n "$INTERACTIVE" ] || die "The GitHub CLI isn't signed in for $OWNER." "Set GH_TOKEN, or run: sudo -u $OWNER gh auth login"
+  spinner_stop
+  say "  ${C_RUN}${I_INFO}${C_0} [$STEP_NO/$STEP_TOTAL] GitHub sign-in: any GitHub account; the app only reads public records with it."
+  say_dim "        Choose HTTPS and \"Login with a web browser\", then enter the code it shows at github.com/login/device."
+  echo >&7
+  as_owner gh auth login --hostname github.com --git-protocol https --web < /dev/tty > /dev/tty 2>&1
+  as_owner gh auth status --hostname github.com >> "$SETUP_LOG" 2>&1
+  STEP_STARTED=$SECONDS
+  step_done "GitHub CLI signed in"
+}
+
+step_offsite() {
+  step_start "Off-site copy (rclone)"
+  if [ -z "$RCLONE_REMOTE" ]; then step_skip "No off-site copy" "not chosen"; return; fi
+  local remote="${RCLONE_REMOTE%%:*}"
+  if as_owner rclone listremotes 2>> "$SETUP_LOG" | has -x "$remote:"; then
+    step_skip "rclone remote $remote: exists"
+    return
+  fi
+  [ -n "$INTERACTIVE" ] || die "No rclone remote named $remote for $OWNER." "Run: sudo -u $OWNER rclone config"
+  spinner_stop
+  say "  ${C_RUN}${I_INFO}${C_0} [$STEP_NO/$STEP_TOTAL] rclone config: make a new remote named $remote (for OneDrive: type onedrive)."
+  echo >&7
+  as_owner rclone config < /dev/tty > /dev/tty 2>&1
+  as_owner rclone listremotes | has -x "$remote:" || die "There's still no rclone remote named $remote."
+  as_owner rclone mkdir "$RCLONE_REMOTE" >> "$SETUP_LOG" 2>&1
+  STEP_STARTED=$SECONDS
+  step_done "rclone remote $remote: made"
+}
+
+TARGET=""
+APP_REF=""
+MIGRATE_REF=""
+
+step_release() {
+  step_start "Choosing the version and checking its signatures"
+  if deployed; then
+    TARGET="$(sed -n 's/^FAMILYOS_VERSION=sha-//p' "$APP_DIR/.env")"
+    step_skip "Running ${TARGET:0:12} (familyos update for a newer one)"
+    ALREADY_RUNNING=1
+    return
+  fi
+  if [ -n "$RELEASE" ]; then
+    TARGET="${RELEASE#sha-}"
+  else
+    # The newest commit on main whose Container run finished, so its images are published.
+    TARGET="$(as_owner gh run list --repo "$REPO_SLUG" --workflow container.yml --branch main --event push \
+      --status success --limit 1 --json headSha --jq '.[0].headSha' 2>> "$SETUP_LOG")"
+    [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || die "Couldn't find a published version of $REPO_SLUG on GitHub."
+  fi
+  as_owner git -C "$APP_DIR" fetch --quiet origin >> "$SETUP_LOG" 2>&1
+  as_owner git -C "$APP_DIR" -c advice.detachedHead=false checkout --quiet "$TARGET" >> "$SETUP_LOG" 2>&1
+  TARGET="$(as_owner git -C "$APP_DIR" rev-parse HEAD)"
+  local out
+  if ! out="$(cd "$APP_DIR" && as_owner scripts/deploy.sh --check 2>&1)"; then
+    echo "$out" >> "$SETUP_LOG"
+    die "scripts/deploy.sh --check refused version ${TARGET:0:12}:" "$(tail -n 2 <<< "$out")"
+  fi
+  echo "$out" >> "$SETUP_LOG"
+  APP_REF="$(sed -n 's/.* deploy: app     //p' <<< "$out")"
+  MIGRATE_REF="$(sed -n 's/.* deploy: migrate //p' <<< "$out")"
+  if [ -z "$APP_REF" ] || [ -z "$MIGRATE_REF" ]; then die "scripts/deploy.sh --check didn't name both images."; fi
+  step_done "Version ${TARGET:0:12}, signatures checked"
+}
+
+# pull_images <ref>...: docker pull each, one progress bar over all of them by layers done.
+pull_images() {
+  local n=$# i=0 ref line id state
+  local -A seen=() fin=()
+  for ref in "$@"; do
+    seen=() fin=()
+    progress $((i * 100)) $((n * 100)) "image $((i + 1)) of $n"
+    while IFS= read -r line; do
+      echo "$line" >> "$SETUP_LOG"
+      if [[ "$line" =~ ^([0-9a-f]{12}):\ (.*)$ ]]; then
+        id="${BASH_REMATCH[1]}" state="${BASH_REMATCH[2]}"
+        seen[$id]=1
+        case "$state" in "Pull complete" | "Already exists") fin[$id]=1 ;; esac
+        progress $((i * 100 + ${#fin[@]} * 100 / ${#seen[@]})) $((n * 100)) "image $((i + 1)) of $n"
+      fi
+    done < <(docker pull "$ref" 2>&1)
+    docker image inspect "$ref" > /dev/null 2>&1 || die "Couldn't download $ref (the log has Docker's reason)."
+    i=$((i + 1))
+  done
+  progress 1 1 "$n images"
+}
+
+step_pull() {
+  step_start "Downloading the images"
+  if [ -n "${ALREADY_RUNNING:-}" ]; then step_skip "Images in place"; return; fi
+  local refs=() other
+  refs=("$APP_REF" "$MIGRATE_REF")
+  while IFS= read -r other; do
+    case "$other" in *familyos*) ;; ?*) refs+=("$other") ;; esac
+  done < <(cd "$APP_DIR" && FAMILYOS_VERSION="sha-$TARGET" docker compose -f docker-compose.prod.yml \
+    --profile cert --profile breakglass config --images 2>> "$SETUP_LOG")
+  pull_images "${refs[@]}"
+  step_done "${#refs[@]} images downloaded"
+}
+
+step_deploy() {
+  step_start "Database, migrations, first start"
+  if [ -n "${ALREADY_RUNNING:-}" ]; then step_skip "The app is running"; return; fi
+  (cd "$APP_DIR" && as_owner scripts/deploy.sh) >> "$SETUP_LOG" 2>&1
+  step_done "The app is running (${TARGET:0:12})"
+}
+
+step_jobs() {
+  step_start "Nightly backup and break-glass jobs"
+  local hh="${BACKUP_TIME%%:*}" mm="${BACKUP_TIME##*:}" env_line="" file=/etc/cron.d/familyos new
+  [ "$NAS_TYPE" = none ] || env_line+="BACKUP_NAS_DIR=$NAS_DIR "
+  [ -z "$RCLONE_REMOTE" ] || env_line+="BACKUP_RCLONE_REMOTE=$RCLONE_REMOTE "
+  new="$(
+    echo "# Written by scripts/setup/install.sh; run it again to change these (admin guide \"Backups\", \"Break-glass\")."
+    echo "SHELL=/bin/bash"
+    echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    echo "$((10#$mm)) $((10#$hh)) * * * $OWNER ${env_line}$APP_DIR/scripts/backup-prod.sh >> /var/log/familyos-backup.log 2>&1"
+    if [ "$BREAK_GLASS" = yes ]; then
+      echo "0 4 * * 1 root $APP_DIR/scripts/break-glass-cert.sh >> /var/log/familyos-cert.log 2>&1"
+      echo "*/10 * * * * root $APP_DIR/scripts/break-glass.sh check >> /var/log/familyos-break-glass.log 2>&1"
+    fi
+  )"
+  if [ -f "$file" ] && [ "$(cat "$file")" = "$new" ]; then
+    step_skip "Jobs in $file"
+    return
+  fi
+  printf '%s\n' "$new" > "$file.new"
+  chmod 644 "$file.new"
+  mv "$file.new" "$file"
+  step_done "Jobs in $file (backup at $BACKUP_TIME)"
+}
+
+step_cert() {
+  step_start "Break-glass certificate"
+  if [ "$BREAK_GLASS" != yes ]; then step_skip "Break-glass off" "not chosen"; return; fi
+  local crt="$ETC/break-glass-certs/site.crt"
+  if [ -s "$crt" ] && openssl x509 -checkend $((30 * 86400)) -noout -in "$crt" > /dev/null 2>&1; then
+    step_skip "Certificate good for 30 days or more"
+    return
+  fi
+  if "$APP_DIR/scripts/break-glass-cert.sh" >> "$SETUP_LOG" 2>&1; then
+    step_done "Certificate for ${APP_URL#https://}"
+  else
+    step_warn "No certificate yet: check the DNS token, then: sudo $APP_DIR/scripts/break-glass-cert.sh"
+    WARNINGS=$((${WARNINGS:-0} + 1))
+  fi
+}
+
+step_backup() {
+  step_start "First backup"
+  if find "$BACKUP_DIR" -maxdepth 1 -name '*.dump.age' -mmin -1440 2> /dev/null | has .; then
+    step_skip "A backup from the last 24 hours exists"
+    return
+  fi
+  local env=()
+  [ "$NAS_TYPE" = none ] || env+=("BACKUP_NAS_DIR=$NAS_DIR")
+  [ -z "$RCLONE_REMOTE" ] || env+=("BACKUP_RCLONE_REMOTE=$RCLONE_REMOTE")
+  if (cd "$APP_DIR" && as_owner env "${env[@]}" scripts/backup-prod.sh) >> "$SETUP_LOG" 2>&1; then
+    step_done "First backup made$([ "$NAS_TYPE" = none ] && [ -z "$RCLONE_REMOTE" ] || echo " and copied")"
+  else
+    step_warn "The first backup failed: see /var/log/familyos-setup.log, then: familyos backup"
+    WARNINGS=$((${WARNINGS:-0} + 1))
+  fi
+}
+
+for step in "${STEPS[@]}"; do "step_$step"; done
+
+# ---- The check, and what's next --------------------------------------------------------------
+
+say_title "Checking everything (scripts/setup/doctor.sh)"
+doctor_ok=yes
+bash "$here/doctor.sh" --from-installer || doctor_ok=no
+
+echo >&7
+if [ "$doctor_ok" = yes ]; then
+  say "${C_OK}${I_OK} The app is set up.${C_0}"
+else
+  say "${C_WARN}${I_WARN} The app is set up, with the problems listed above to fix.${C_0} Run ${C_B}familyos check${C_0} after fixing them."
+fi
+echo >&7
+say "Address     $APP_URL"
+say "Settings    $ENV_FILE"
+[ -z "${SETTINGS_NEW_KEYS:-}" ] || say "            ${C_WARN}New keys were made: copy this file to the password manager now.${C_0}"
+say "Backups     daily at $BACKUP_TIME to $BACKUP_DIR$([ "$NAS_TYPE" = none ] || echo " and $NAS_DIR")"
+say "Log         $SETUP_LOG"
+echo >&7
+say "${C_B}Next${C_0}"
+say "1. Open $APP_URL and finish the guided setup before telling anyone the address:"
+say "   whoever opens it first becomes the household's admin."
+say "2. Later: ${C_B}sudo familyos${C_0} for updates, roll-backs, checks, backups and the restore drill."
+echo >&7

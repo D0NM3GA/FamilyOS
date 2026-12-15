@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# The server's admin command, installed by scripts/setup/install.sh as /usr/local/bin/familyos.
+# Without a command it opens a menu.
+#
+#   sudo familyos                      # the menu
+#   sudo familyos check                # scripts/setup/doctor.sh
+#   sudo familyos update [commit]      # the newest published version on main, or that commit
+#   sudo familyos rollback             # the version that ran before the last update
+#   sudo familyos backup               # a backup now (scripts/backup-prod.sh)
+#   sudo familyos drill [file]         # a restore drill on the newest backup, or that file
+#   sudo familyos break-glass on [hours] | off | status
+#   sudo familyos logs [service]       # follows the app's log (or db, migrate, tunnel)
+#   sudo familyos setup [--reconfigure]  # runs the installer again
+#
+# update and rollback run scripts/deploy.sh as the owner, which checks the images' signed build
+# records, backs up the database first, and pins the images by digest.
+set -Eeuo pipefail
+
+# Runs from a copy: update and rollback check out another commit of the folder this came from.
+if [ -z "${FAMILYOS_CMD_COPY:-}" ]; then
+  self="$(readlink -f "${BASH_SOURCE[0]}")"
+  copy="$(mktemp -d /tmp/familyos-cmd.XXXXXX)"
+  cp "$self" "$copy/familyos"
+  cp "$(dirname "$self")/setup/lib.sh" "$copy/lib.sh"
+  FAMILYOS_CMD_COPY="$copy" FAMILYOS_DIR="${FAMILYOS_DIR:-$(cd "$(dirname "$self")/.." && pwd)}" exec bash "$copy/familyos" "$@"
+fi
+# shellcheck source=scripts/setup/lib.sh
+. "$FAMILYOS_CMD_COPY/lib.sh"
+
+APP_DIR="$FAMILYOS_DIR"
+ETC=/etc/familyos
+SAVED="$ETC/setup.conf"
+BACKUP_DIR=/var/backups/familyos
+SETUP_LOG=/var/log/familyos-admin.log
+
+ui_setup
+trap 'ui_on_exit; rm -rf "$FAMILYOS_CMD_COPY"' EXIT
+WT_TITLE="FamilyOS"
+
+[ "$(id -u)" = 0 ] || die "Run it with sudo: sudo familyos $*"
+OWNER="$(get_setting OWNER "$SAVED")"
+[ -n "$OWNER" ] || OWNER="$(stat -c %U "$ETC/familyos.env" 2> /dev/null || true)"
+[ -n "$OWNER" ] || die "No owner in $SAVED: run the installer first (sudo $APP_DIR/scripts/setup/install.sh)."
+OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
+as_owner() { runuser -u "$OWNER" -- env HOME="$OWNER_HOME" USER="$OWNER" LOGNAME="$OWNER" "$@"; }
+in_app() { (cd "$APP_DIR" && as_owner "$@"); }
+# Read from the file: git refuses, as root, to work in a checkout another account owns.
+REPO_SLUG="$(sed -n 's#^[[:space:]]*url = ##p' "$APP_DIR/.git/config" 2> /dev/null | head -n1 | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##' || true)"
+STEP_TOTAL=1
+
+running_version() { sed -n 's/^FAMILYOS_VERSION=sha-//p' "$APP_DIR/.env" 2> /dev/null | tail -n1 || true; }
+
+backup_env() {
+  BACKUP_ENV=()
+  local nas remote
+  nas="$(get_setting NAS_DIR "$SAVED")"
+  remote="$(get_setting RCLONE_REMOTE "$SAVED")"
+  [ "$(get_setting NAS_TYPE "$SAVED")" = none ] || [ -z "$nas" ] || BACKUP_ENV+=("BACKUP_NAS_DIR=$nas")
+  [ -z "$remote" ] || BACKUP_ENV+=("BACKUP_RCLONE_REMOTE=$remote")
+}
+
+# deploy_to <commit> <what>: check out and run scripts/deploy.sh, one status line.
+deploy_to() {
+  local commit="$1" what="$2"
+  ui_log_open "familyos $what ${commit:0:12}"
+  backup_env
+  STEP_NO=0
+  step_start "$what to ${commit:0:12} (signatures, backup, migrations, start)"
+  {
+    as_owner git -C "$APP_DIR" fetch --quiet origin
+    as_owner git -C "$APP_DIR" -c advice.detachedHead=false checkout --quiet "$commit"
+    in_app env "${BACKUP_ENV[@]}" scripts/deploy.sh
+  } >> "$SETUP_LOG" 2>&1
+  step_done "Running ${commit:0:12}"
+}
+
+# The doctor's own summary says what failed; its exit code is passed on without the error report.
+cmd_check() { bash "$APP_DIR/scripts/setup/doctor.sh" || exit 1; }
+
+cmd_update() {
+  local target="${1:-}" now
+  now="$(running_version)"
+  if [ -z "$target" ]; then
+    target="$(as_owner gh run list --repo "$REPO_SLUG" --workflow container.yml --branch main --event push \
+      --status success --limit 1 --json headSha --jq '.[0].headSha' 2>> "$SETUP_LOG")" \
+      || die "Couldn't ask GitHub for the newest version (is gh signed in? sudo -u $OWNER gh auth status)."
+  fi
+  as_owner git -C "$APP_DIR" fetch --quiet origin
+  target="$(as_owner git -C "$APP_DIR" rev-parse --verify --quiet "${target#sha-}^{commit}")" || die "No commit ${1:-} on GitHub."
+  if [ "$target" = "$now" ]; then say_ok "Already running ${now:0:12}, the newest published version."; return 0; fi
+  say_info "Running ${now:0:12}; updating to ${target:0:12}:"
+  as_owner git -C "$APP_DIR" log --oneline --no-decorate --first-parent "${now:-HEAD}..$target" 2> /dev/null | head -n 15 | sed 's/^/      /' >&7 || true
+  if [ -n "$INTERACTIVE" ]; then
+    whiptail --backtitle "$WT_TITLE" --title "Update" --yesno "Update from ${now:0:12} to ${target:0:12}?\n\nThe database is backed up first. The app is down for about a minute." 11 70 || return 0
+  fi
+  deploy_to "$target" "Update"
+}
+
+cmd_rollback() {
+  local before
+  before="$(sed -n 's/^FAMILYOS_VERSION=sha-//p' "$APP_DIR/.env.previous" 2> /dev/null | tail -n1 || true)"
+  [ -n "$before" ] || die "No earlier version in $APP_DIR/.env.previous."
+  if [ -n "$INTERACTIVE" ]; then
+    whiptail --backtitle "$WT_TITLE" --title "Roll back" --yesno "Go back from $(running_version | cut -c1-12) to ${before:0:12}?\n\nThe database is backed up first. A database a newer version changed still opens (the restore drill checks this)." 12 70 || return 0
+  fi
+  deploy_to "$before" "Roll back"
+}
+
+cmd_backup() {
+  ui_log_open "familyos backup"
+  backup_env
+  STEP_NO=0
+  step_start "Backup (encrypt, check, copy)"
+  in_app env "${BACKUP_ENV[@]}" scripts/backup-prod.sh >> "$SETUP_LOG" 2>&1
+  step_done "Backup made: $(find "$BACKUP_DIR" -maxdepth 1 -name '*.dump.age' -printf '%T@ %f\n' | sort -n | tail -n1 | cut -d' ' -f2)"
+}
+
+cmd_drill() {
+  local file="${1:-}"
+  [ -n "$file" ] || file="$(find "$BACKUP_DIR" -maxdepth 1 -name '*.dump.age' -printf '%T@ %p\n' | sort -n | tail -n1 | cut -d' ' -f2)"
+  [ -n "$file" ] || die "No backup in $BACKUP_DIR yet: familyos backup"
+  say_info "Restore drill on $(basename "$file"). It asks for the backup key (the AGE-SECRET-KEY- line from the password manager)."
+  in_app scripts/restore-drill.sh "$file"
+}
+
+cmd_break_glass() { (cd "$APP_DIR" && scripts/break-glass.sh "$@"); }
+
+cmd_logs() { (cd "$APP_DIR" && docker compose -f docker-compose.prod.yml logs -f --tail 100 "${1:-app}"); }
+
+cmd_setup() { exec bash "$APP_DIR/scripts/setup/install.sh" "$@"; }
+
+menu() {
+  [ -n "$INTERACTIVE" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+  local choice bg
+  while :; do
+    bg="$(cd "$APP_DIR" && scripts/break-glass.sh status 2> /dev/null || echo off)"
+    choice="$(whiptail --backtitle "$WT_TITLE" --title "FamilyOS on $(hostname)" --cancel-button Exit \
+      --menu "Running $(running_version | cut -c1-12). Break-glass: $bg." 20 72 9 \
+      check "Check everything" \
+      update "Update to the newest version" \
+      rollback "Roll back to the version before" \
+      backup "Back up now" \
+      drill "Restore drill" \
+      break-glass "Break-glass on or off" \
+      logs "Follow the app's log (Ctrl-C to stop)" \
+      setup "Change setup answers" 3>&1 1>&2 2>&3)" || exit 0
+    clear
+    case "$choice" in
+      break-glass)
+        if [ "${bg%% *}" = on ]; then cmd_break_glass off; else cmd_break_glass on; fi
+        ;;
+      setup) cmd_setup --reconfigure ;;
+      logs) cmd_logs app || true ;;
+      *) "cmd_$choice" || true ;;
+    esac
+    echo >&7
+    read -rp "  Press Enter for the menu " < /dev/tty
+  done
+}
+
+case "${1:-}" in
+  "") menu ;;
+  check | update | rollback | backup | drill | logs | setup) c="$1"; shift; "cmd_$c" "$@" ;;
+  break-glass) shift; cmd_break_glass "$@" ;;
+  -h | --help | help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "No command $1 (familyos --help)" ;;
+esac
