@@ -45,6 +45,8 @@ Swap in your own.
   accounts (Microsoft Entra), or one-time codes sent to their email addresses.
 - **A password manager**, for the settings file and the keys in it.
 - **A NAS share** (or any network share you can mount on the VM) for the nightly backup copies.
+- **Optional: disk encryption** for the server. Decide before installing (§3, "Disk encryption
+  (optional)").
 - **Optional:** a Microsoft 365 tenant, for Microsoft sign-in, the Outlook calendar, Teams and
   email alerts, order emails and receipt reading. Without it, grown-ups sign in with passkeys
   (the device's own fingerprint, face or PIN).
@@ -57,9 +59,11 @@ passkey stops working, and everyone has to be invited again. It goes in `BETTER_
 
 ## 3. The server
 
-1. **Install Debian**, then **Docker from Docker's own packages** (docs.docker.com, "Install
+1. **Decide on disk encryption** (optional; "Disk encryption (optional)" below). Encryption
+   inside the VM is set up in the Debian installer: adding it later means reinstalling.
+2. **Install Debian**, then **Docker from Docker's own packages** (docs.docker.com, "Install
    Docker Engine on Debian"; that brings the `docker compose` plugin) and `git`.
-2. **Only you in the `docker` group.** Anyone in it can read the app's settings
+3. **Only you in the `docker` group.** Anyone in it can read the app's settings
    (`docker inspect`) and is as good as root on the VM.
 
    ```bash
@@ -67,14 +71,14 @@ passkey stops working, and everyone has to be invited again. It goes in `BETTER_
    ```
 
    Sign out and back in for it to apply.
-3. **The code** goes in `/opt/familyos`, owned by you:
+4. **The code** goes in `/opt/familyos`, owned by you:
 
    ```bash
    sudo install -d -o <you> /opt/familyos
    git clone <repository URL> /opt/familyos
    ```
 
-4. **Folders the nightly backup writes to.** The backup runs as you, and Debian only lets root
+5. **Folders the nightly backup writes to.** The backup runs as you, and Debian only lets root
    write in `/var/backups` and `/var/log`, so make its folder and log file once:
 
    ```bash
@@ -82,8 +86,39 @@ passkey stops working, and everyone has to be invited again. It goes in `BETTER_
    sudo install -m 600 -o <you> /dev/null /var/log/familyos-backup.log
    ```
 
-5. **Mount the NAS share** on the VM, for example at `/mnt/nas/familyos`, so it's mounted again
+6. **Mount the NAS share** on the VM, for example at `/mnt/nas/familyos`, so it's mounted again
    after a reboot (an `/etc/fstab` entry). The backup checks it's really mounted before copying.
+
+### Disk encryption (optional)
+
+The app encrypts its stored connection secrets and its backups, but not the database's own files.
+Disk encryption covers those files and the settings in `/etc/familyos/` while the server is off
+or a disk has been removed.
+
+- **It protects against:** someone taking the server or one of its disks, or reading a disk you
+  sold, threw away or sent back under warranty.
+- **It doesn't protect against:** anything while the server is running, such as a break-in
+  through the app, a stolen sign-in or malware on the VM.
+
+| Option | Protects | After a reboot or power cut |
+|---|---|---|
+| None | Nothing on the disk | Starts on its own |
+| The cloud provider's disk encryption | A disk taken from the provider | Starts on its own (usually on by default) |
+| The host's storage encryption (for example ZFS or Ceph encryption on Proxmox) | A single disk taken out or disposed of; not a whole server, whose keys go with it | Starts on its own |
+| Encryption inside the VM, with a passphrase | The whole server being taken | Waits until someone types the passphrase in the VM's console (on Proxmox, the VM's Console tab) |
+
+To set up encryption inside the VM: in the Debian installer's partitioning step, choose "Guided -
+use entire disk and set up encrypted LVM", and keep the passphrase in the password manager.
+Check it on the VM with `lsblk -f`: the root disk has a `crypto_LUKS` layer. For the other
+options, follow your provider's or hypervisor's documentation and check in its storage settings.
+
+Whichever you choose:
+
+- **Whole-disk copies** (hypervisor backups, snapshots, cloned disks) hold the same data as the
+  disk, unencrypted when the disk isn't. Encrypt those backups (for example Proxmox Backup
+  Server's client-side encryption), or keep them somewhere as secure as the server.
+- **Wipe or destroy a disk** before it leaves your hands.
+- **The app's own backups** (§12) are encrypted with `age` either way.
 
 ## 4. The settings file and the secrets
 
@@ -532,10 +567,10 @@ emails you. The log is `/var/log/familyos-backup.log`.
 old key goes in `INTEGRATION_ENCRYPTION_KEY_PREVIOUS` until System says everything is re-sealed.
 Keep the old key in the password manager for older backups.
 
-**Disk encryption.** The database's own files on the VM aren't encrypted by the app (only its
-stored connection secrets are). Keep the VM's disk encrypted (the hypervisor's disk encryption, or
-LUKS inside the VM) and the NAS share on an encrypted volume. Check with `lsblk -f` on the VM (a
-`crypto_LUKS` layer under the root disk) and in the NAS's storage settings.
+**Disk encryption** is optional: §3, "Disk encryption (optional)", says what it protects and
+how to set it up. The backups this section makes are encrypted with `age`, so the NAS share
+doesn't need an encrypted volume for them. Whole-disk copies of the VM (hypervisor backups) do:
+see §3.
 
 ### In the app: the household backup
 

@@ -449,6 +449,8 @@ be on Cloudflare; and Cloudflare Access keeps everyone but the family away from 
 1. **A Debian VM on Proxmox** (2 cores, 4 GB of memory, 32 GB of disk is plenty), with Docker
    from Docker's own packages (docs.docker.com, "Install Docker Engine on Debian") and git. Only
    the owner is in the `docker` group: anyone in it can read the settings (`docker inspect`).
+   Disk encryption is optional: `docs/guides/admin.md` §3, "Disk encryption (optional)", says
+   what it protects, what it costs, and how to set it up. Decide before installing Debian.
 2. **The code:** `git clone` the repository to `/opt/familyos`. The app itself comes from the
    published images ("Start, update, roll back"); the checkout holds the compose file and the
    scripts.
@@ -664,7 +666,7 @@ prune stays in the top folder and each longer-kept folder has its own. For an of
 server can't delete (a compromised server could otherwise wipe all three), give rclone a
 credential that can only add files, turn on the provider's versioning or retention rules, and set
 `BACKUP_RCLONE_PRUNE=0` so the script never deletes there ("Off-site copies the server can't
-remove", below). Setting up the key, OneDrive and disk encryption: `docs/guides/admin.md` §12. To restore one (Phase 42 turns this into a practiced drill): stop the app, restore in one
+remove", below). Setting up the key and OneDrive: `docs/guides/admin.md` §12; optional disk encryption: §3. To restore one (Phase 42 turns this into a practiced drill): stop the app, restore in one
 transaction (a failed restore leaves the database as it was), then start everything again so
 any newer migrations run before the app:
 
