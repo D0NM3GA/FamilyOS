@@ -1,0 +1,60 @@
+# The server installer (scripts/setup/install.sh) on Debian 13: scripts/setup/test/run.sh boots a
+# Debian 13 container with systemd and its own Docker, installs the newest published images from
+# main with test answers, and checks the doctor, a second run, a restore drill and the
+# break-glass certificate command (README "Testing").
+#
+# Runs when a pull request or a push to main changes the installer or what it sets up, and every
+# Monday, so a change outside this repository (Debian's packages, Docker's or GitHub's package
+# repositories, a published image) shows up within a week. Not a required check: a pull request
+# that touches none of these files never runs it.
+#
+# Same supply-chain rules as ci.yml: actions pinned to full commit SHAs, no token kept. The
+# job's own token reads the public images' signed build records and the Container runs on main.
+name: Setup
+
+on:
+  pull_request:
+    paths:
+      - install.sh
+      - scripts/**
+      - docker-compose.prod.yml
+      - familyos.env.example
+      - deploy/**
+      - .github/workflows/setup.yml
+  push:
+    branches: [main]
+    paths:
+      - install.sh
+      - scripts/**
+      - docker-compose.prod.yml
+      - familyos.env.example
+      - deploy/**
+      - .github/workflows/setup.yml
+  schedule:
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+
+concurrency:
+  group: setup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Installer on Debian 13
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shellcheck
+        run: shellcheck -x -s bash install.sh scripts/familyos scripts/setup/*.sh scripts/setup/test/run.sh scripts/break-glass-cert.sh
+      - name: Install, check, run again, restore, certificate options
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/setup/test/run.sh
