@@ -266,7 +266,9 @@ drill, switch break-glass on or off, and follow the app's log. Each is also a co
 | `sudo familyos logs [service]` | Follows the app's log (or `db`, `migrate`, `tunnel`) |
 | `sudo familyos setup [--reconfigure]` | Runs the installer again |
 
-Each run is logged in `/var/log/familyos-admin.log`.
+Updates, roll-backs and backups are logged in `/var/log/familyos-admin.log`. `update` and
+`rollback` refuse a version from before the `familyos` command existed (December 2026), because
+after it the command would be gone; section 15 has the steps by hand for that case.
 
 To set up without the installer, or to check its work, section 19 has every step it takes.
 

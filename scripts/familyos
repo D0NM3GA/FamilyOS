@@ -63,11 +63,17 @@ backup_env() {
 deploy_to() {
   local commit="$1" what="$2"
   ui_log_open "familyos $what ${commit:0:12}"
+  as_owner git -C "$APP_DIR" fetch --quiet origin >> "$SETUP_LOG" 2>&1
+  # A commit from before this command existed would leave nothing to run familyos rollback with.
+  if ! as_owner git -C "$APP_DIR" cat-file -e "$commit:scripts/familyos" 2> /dev/null; then
+    die "${commit:0:12} is older than the familyos command: after it, sudo familyos (and its rollback) would be gone." \
+      "To run it anyway, by hand: cd $APP_DIR && git checkout ${commit:0:12} && scripts/deploy.sh" \
+      "Back again by hand the same way, with the newer commit (admin guide, \"Updating and rolling back\")."
+  fi
   backup_env
   STEP_NO=0
   step_start "$what to ${commit:0:12} (signatures, backup, migrations, start)"
   {
-    as_owner git -C "$APP_DIR" fetch --quiet origin
     as_owner git -C "$APP_DIR" -c advice.detachedHead=false checkout --quiet "$commit"
     in_app env "${BACKUP_ENV[@]}" scripts/deploy.sh
   } >> "$SETUP_LOG" 2>&1
@@ -120,7 +126,8 @@ cmd_drill() {
   [ -n "$file" ] || file="$(find "$BACKUP_DIR" -maxdepth 1 -name '*.dump.age' -printf '%T@ %p\n' | sort -n | tail -n1 | cut -d' ' -f2)"
   [ -n "$file" ] || die "No backup in $BACKUP_DIR yet: familyos backup"
   say_info "Restore drill on $(basename "$file"). It asks for the backup key (the AGE-SECRET-KEY- line from the password manager)."
-  in_app scripts/restore-drill.sh "$file"
+  # restore-drill.sh prints its own "DRILL FAILED: <reason>"; the error box would only repeat the admin log.
+  in_app scripts/restore-drill.sh "$file" || exit 1
 }
 
 cmd_break_glass() { (cd "$APP_DIR" && scripts/break-glass.sh "$@"); }
