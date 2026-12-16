@@ -70,6 +70,10 @@ deploy_to() {
       "To run it anyway, by hand: cd $APP_DIR && git checkout ${commit:0:12} && scripts/deploy.sh" \
       "Back again by hand the same way, with the newer commit (admin guide, \"Updating and rolling back\")."
   fi
+  if old_check_needs_sign_in "$commit"; then
+    die "${commit:0:12} is older than the image check that needs no GitHub sign-in, and gh isn't signed in." \
+      "Choose a newer version, or sign gh in first: sudo -u $OWNER gh auth login"
+  fi
   backup_env
   STEP_NO=0
   step_start "$what to ${commit:0:12} (signatures, backup, migrations, start)"
@@ -87,9 +91,9 @@ cmd_update() {
   local target="${1:-}" now
   now="$(running_version)"
   if [ -z "$target" ]; then
-    target="$(as_owner gh run list --repo "$REPO_SLUG" --workflow container.yml --branch main --event push \
-      --status success --limit 1 --json headSha --jq '.[0].headSha' 2>> "$SETUP_LOG")" \
-      || die "Couldn't ask GitHub for the newest version (is gh signed in? sudo -u $OWNER gh auth status)."
+    target="$(newest_release "$REPO_SLUG" 2>> "$SETUP_LOG")"
+    [[ "$target" =~ ^[0-9a-f]{40}$ ]] \
+      || die "Couldn't ask GitHub for the newest version of $REPO_SLUG." "Without a sign-in GitHub allows 60 requests an hour per address: try again later, or name a commit: sudo familyos update <commit>"
   fi
   as_owner git -C "$APP_DIR" fetch --quiet origin
   target="$(as_owner git -C "$APP_DIR" rev-parse --verify --quiet "${target#sha-}^{commit}")" || die "No commit ${1:-} on GitHub."

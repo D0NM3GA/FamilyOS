@@ -9,7 +9,8 @@
 # that touches none of these files never runs it.
 #
 # Same supply-chain rules as ci.yml: actions pinned to full commit SHAs, no token kept. The
-# job's own token reads the public images' signed build records and the Container runs on main.
+# job's own token goes to GitHub's API only, for its higher hourly limit on a shared runner
+# address; the install itself needs no GitHub sign-in, and the test checks gh was never signed in.
 name: Setup
 
 on:

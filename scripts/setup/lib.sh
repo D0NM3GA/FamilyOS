@@ -295,6 +295,25 @@ msgbox() {
 # familyos.env is read by Docker Compose: values in double quotes, a literal $ written as $$.
 
 # get_setting <name> <file>: the value, with $$ turned back into $.
+# newest_release <owner/repo>: the newest commit on main whose Container run finished, so its
+# images are published. GitHub's API answers this without a sign-in (60 requests an hour per
+# address); GH_TOKEN, when set, only raises that limit.
+newest_release() {
+  local auth=()
+  [ -z "${GH_TOKEN:-}" ] || auth=(-H "Authorization: Bearer $GH_TOKEN")
+  curl -fsS --retry 3 --max-time 30 -A FamilyOS -H "Accept: application/vnd.github+json" ${auth[@]+"${auth[@]}"} \
+    "https://api.github.com/repos/$1/actions/workflows/container.yml/runs?branch=main&event=push&status=success&per_page=1" \
+    | jq -r '.workflow_runs[0].head_sha // empty'
+}
+
+# old_check_needs_sign_in <commit>: true when that commit's scripts/deploy.sh is from before
+# 2026-12-16, when it needed gh signed in to check the images, and gh isn't signed in for the
+# owner. The installer no longer signs gh in. Needs as_owner and APP_DIR.
+old_check_needs_sign_in() {
+  ! as_owner git -C "$APP_DIR" grep -q -e '--signer-workflow' "$1" -- scripts/deploy.sh 2> /dev/null \
+    && ! as_owner gh auth status --hostname github.com > /dev/null 2>&1
+}
+
 get_setting() {
   [ -r "$2" ] || return 0
   sed -n "s/^$1=//p" "$2" | tail -n1 | sed 's/^"\(.*\)"$/\1/; s/\$\$/$/g'
