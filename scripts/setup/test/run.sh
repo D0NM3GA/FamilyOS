@@ -2,22 +2,26 @@
 # Runs scripts/setup/install.sh end to end on Debian 13 (the setup workflow, or by hand on a
 # machine with Docker):
 #
-#   GH_TOKEN=<any token> scripts/setup/test/run.sh
+#   scripts/setup/test/run.sh
 #
 # In a privileged container booted with systemd (scripts/setup/test/Dockerfile), with its own
 # Docker inside, it:
 #   1. runs the installer from this checkout with answers and no questions: the newest published
 #      images from main, test values for Cloudflare (a well-formed token that can't connect),
-#      no NAS, no off-site copy, break-glass on with no DNS token;
+#      no NAS, no off-site copy, break-glass on with no DNS token; and checks gh on the test
+#      machine was never signed in;
+#   1b. runs this checkout's scripts/deploy.sh --check on the installed version with no token;
 #   2. checks the doctor's problems are only the ones those test values cause;
 #   3. runs the installer again and checks every step says "already done";
 #   4. restores the installer's first backup with scripts/restore-drill.sh;
 #   5. runs scripts/break-glass-cert.sh against Let's Encrypt's staging server and checks lego
 #      accepted its options (the request itself fails: the test token and address aren't real).
-# GH_TOKEN reads the public images' signed build records. KEEP=1 leaves the container running.
+# No GitHub sign-in is needed. GH_TOKEN, when set (the workflow sets it), goes to GitHub's API only,
+# for its higher hourly limit on a shared CI address; gh checks the records without it. Until this
+# change is on main, the installer runs main's older scripts/deploy.sh, which needs GH_TOKEN.
+# KEEP=1 leaves the container running.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-: "${GH_TOKEN:?set GH_TOKEN (any GitHub token: it reads public records)}"
 name=familyos-setup-test
 out="$(mktemp -d)"
 log() { echo "== $*"; }
@@ -73,6 +77,18 @@ in_vm env FAMILYOS_SETUP_ANSWERS=/root/answers.env NO_COLOR=1 bash /src/scripts/
   exit 1
 }
 grep -q 'The app is set up' "$out/first"
+if in_vm runuser -u admin -- env -u GH_TOKEN HOME=/home/admin gh auth status > /dev/null 2>&1; then
+  echo "gh is signed in on the test machine: the install must work without a sign-in"
+  exit 1
+fi
+
+log "1b. this checkout's scripts/deploy.sh checks the installed version with no token at all"
+# The installer ran main's own scripts/deploy.sh (until this change is on main, that one reads
+# GH_TOKEN). This runs the checkout's copy in its place, then puts main's back.
+in_vm cp /src/scripts/deploy.sh /opt/familyos/scripts/deploy.sh
+in_vm runuser -u admin -- env -u GH_TOKEN -u GITHUB_TOKEN HOME=/home/admin bash -c 'cd /opt/familyos && scripts/deploy.sh --check' 2>&1 | tee "$out/check"
+in_vm runuser -u admin -- git -C /opt/familyos checkout --quiet -- scripts/deploy.sh
+grep -q 'both signed records check out' "$out/check"
 
 log "2. the doctor's problems are the test values' only"
 problems="$(grep -E '^ *XX ' "$out/first" | grep -v ' passed' | sed -E 's/^ *XX //' || true)"

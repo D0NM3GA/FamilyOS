@@ -33,7 +33,6 @@ From the password manager (names only here, never the values):
   break-glass (`cf_dns_token`), or make new ones.
 - The Microsoft app registration's details (`MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID`,
   `MICROSOFT_CLIENT_SECRET`), if the family signs in with Microsoft.
-- A GitHub sign-in for `gh` (any account; it only reads).
 - The installer's other answers: the backup's public key, the NAS share's address (and its
   account for SMB), the off-site remote and folder, and the server's home-network address for
   break-glass. The rest are in `familyos.env`: the address (`BETTER_AUTH_URL`), `CONTACT_EMAIL`,

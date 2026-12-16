@@ -51,7 +51,6 @@ the installer on the server (section 6), then set up the household in the app (s
   accounts (Microsoft Entra), or one-time codes sent to their email addresses.
 - **A password manager**, for the settings file and the keys in it.
 - **`age` on your own computer**, to make the backup key (section 5).
-- **A GitHub account** (any account; the server only reads with it).
 - **A NAS share** (or any network share the server can mount) for the nightly backup copies.
 - **Optional: disk encryption** for the server. Decide before installing Debian (section 6, "Disk
   encryption (optional)").
@@ -224,9 +223,10 @@ Have these ready:
 - the NAS share's address: NFS (`server:/path`) or SMB (`//server/share`, with an account);
 - for break-glass (section 14): the DNS-only Cloudflare API token (section 3, step 6), and the
   server's fixed home-network address;
-- for Microsoft sign-in (section 4): the tenant ID, client ID and client secret;
-- a browser on another device, to sign the GitHub CLI in (it shows a code to enter at
-  github.com/login/device).
+- for Microsoft sign-in (section 4): the tenant ID, client ID and client secret.
+
+No GitHub account is needed: the code, the app's images and their signed build records are all
+public.
 
 What it does:
 
@@ -236,9 +236,9 @@ What it does:
    the owner account, time zone, mount point, backup time, an off-site copy and the version.
    Secrets aren't shown as you type them.
 3. Shows a summary of the answers. Nothing changes on the machine until you choose **Set up**.
-4. Runs 15 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
-   when it isn't. Two steps stop for you: signing the GitHub CLI in, and, if you chose an off-site
-   copy, `rclone config` for it (section 12). The details go in `/var/log/familyos-setup.log`.
+4. Runs 14 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
+   when it isn't. If you chose an off-site copy, one step stops for you: `rclone config` for it
+   (section 12). The details go in `/var/log/familyos-setup.log`.
 5. Picks the newest version published from `main`, checks its signed build records and starts it
    (section 15 says what that checks).
 6. Makes the first backup, then checks everything it set up and lists anything left to fix.
@@ -960,8 +960,9 @@ The steps the installer takes, for a server set up without it or to check its wo
 1. **Docker** from Docker's own packages (docs.docker.com, "Install Docker Engine on Debian";
    that brings the `docker compose` plugin), and `git`, `age`, `openssl`, `jq` and `cron`. For
    NFS add `nfs-common`, for SMB `cifs-utils`, and `rclone` for an off-site copy.
-2. **The GitHub CLI**, version 2.49 or newer, from cli.github.com ("Installation", Debian), signed
-   in once: `gh auth login` (any account; it only reads).
+2. **The GitHub CLI**, version 2.102 or newer, from cli.github.com ("Installation", Debian), and
+   `curl` and `jq`. It checks the images' signed build records and needs no sign-in. Debian's own
+   `gh` package is older than 2.102.
 3. **Only you in the `docker` group.** Anyone in it can read the app's settings
    (`docker inspect`) and is as good as root on the VM.
 
@@ -1020,8 +1021,8 @@ The steps the installer takes, for a server set up without it or to check its wo
     scripts/deploy.sh
     ```
 
-    `scripts/deploy.sh` checks both images' signed build records (built by this repository on
-    `main` from that commit), pins them by digest in `.env` beside the compose file, runs the
+    `scripts/deploy.sh` checks both images' signed build records (signed by this repository's
+    Container workflow on `main`, from that commit), pins them by digest in `.env` beside the compose file, runs the
     migrations and starts everything, waiting for the app to be healthy. It stops at the first
     thing that fails and says what. Check it with
     `docker compose -f docker-compose.prod.yml ps`.

@@ -2857,3 +2857,30 @@ Changed 2026-12-15, following the installer above.
   an admin had added, such as `BACKUP_PING_URL` and `BACKUP_RCLONE_PRUNE=0`, which the guide says
   to add there. `scripts/setup/install.sh` now keeps `NAME=value` lines below `PATH=`;
   `scripts/setup/test/run.sh` adds one before its second run and checks it is still there.
+
+### After Phase 70: no GitHub sign-in on the server
+
+Changed 2026-12-16.
+
+- **Why:** the installer signed the GitHub CLI in on the server because `gh` refuses to run
+  without a sign-in, even for public data. A browser sign-in gives a token that can write to every
+  repository of that account, and anyone installing the app would have needed a GitHub account.
+  The code, the images and their signed build records are public.
+- **Changed:** `scripts/deploy.sh` reads each image's signed build record from GitHub's API
+  (`repos/<owner>/<repo>/attestations/<digest>`, no sign-in) and checks it with
+  `gh attestation verify --bundle`, which needs no sign-in. The check names the repository and
+  workflow exactly (`--repo`, `--signer-workflow .../container.yml`, `--source-ref refs/heads/main`,
+  `--deny-self-hosted-runners`) instead of `--owner`, so a build from another repository of the
+  same account no longer passes. The repository comes from the checkout's `origin`, spelled as
+  GitHub's API spells it. `newest_release` in `scripts/setup/lib.sh` finds the newest published
+  version through the same API for the installer and `familyos update`. The installer's GitHub
+  sign-in step is gone (15 steps to 14), and `scripts/setup/doctor.sh` no longer warns about it.
+- **gh 2.102 or newer** (was 2.49): before gh 2.97, a lookalike repository or workflow name could
+  match `--signer-workflow`; before gh 2.102, `--signer-workflow` matched only the start of a
+  workflow path and `--source-ref` ignored case (cli/cli release notes for v2.97.0 and v2.102.0). The installer upgrades gh from
+  cli.github.com; the doctor fails below 2.102.
+- **Limits:** GitHub allows 60 API requests an hour per address without a sign-in. A deploy makes
+  3, an update or install 1 more. `GH_TOKEN`, when set, goes to the API only;
+  `.github/workflows/setup.yml` sets it because CI runners share addresses.
+- **Tests:** `scripts/setup/test/run.sh` no longer needs `GH_TOKEN` and fails if gh on the test
+  machine is signed in.

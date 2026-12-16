@@ -72,19 +72,12 @@ if v="$(docker version --format '{{.Server.Version}}' 2> /dev/null)"; then pass 
 check "Docker Compose plugin" "apt-get install docker-compose-plugin (Docker's packages)" docker compose version
 check "Docker buildx plugin" "apt-get install docker-buildx-plugin (Docker's packages)" docker buildx version
 ghv="$(gh --version 2> /dev/null | sed -n 's/^gh version \([0-9.]*\).*/\1/p')"
-if [ -n "$ghv" ] && [ "$(printf '2.49.0\n%s\n' "$ghv" | sort -V | head -n1)" = 2.49.0 ]; then
+if [ -n "$ghv" ] && [ "$(printf '2.102.0\n%s\n' "$ghv" | sort -V | head -n1)" = 2.102.0 ]; then
   pass "GitHub CLI $ghv"
 else
-  fail "GitHub CLI ${ghv:-missing} (needs 2.49 or newer)" "Run the installer again: it installs gh from cli.github.com."
+  fail "GitHub CLI ${ghv:-missing} (needs 2.102 or newer)" "Run the installer again: it installs gh from cli.github.com."
 fi
-if [ -n "$OWNER" ]; then
-  if [ -n "$is_root" ]; then
-    gh_ok() { runuser -u "$OWNER" -- env HOME="$(getent passwd "$OWNER" | cut -d: -f6)" gh auth status --hostname github.com; }
-  else
-    gh_ok() { gh auth status --hostname github.com; }
-  fi
-  if gh_ok > /dev/null 2>&1; then pass "GitHub CLI signed in for $OWNER"; else warn "GitHub CLI not signed in for $OWNER" "Updates need it: sudo -u $OWNER gh auth login"; fi
-fi
+check "jq (reads GitHub's answers about versions and signed records)" "apt-get install jq" command -v jq
 check "age (encrypts the backups)" "apt-get install age" command -v age
 [ -z "$RCLONE_REMOTE" ] || check "rclone (the off-site copy)" "apt-get install rclone" command -v rclone
 

@@ -211,7 +211,7 @@ Three kinds of tests, all run by GitHub Actions on every pull request and every 
 | Lint, types, privacy check, unit tests | `npm run lint`, `npx tsc --noEmit`, `npm run privacy:check`, `npm test` | the two keys in `.env` (no database) |
 | Migrations match the schema, database tests | `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`, `npm run test:db` | Postgres (`npm run db:up`); the tests make and drop their own scratch databases |
 | Browser tests | `npm run test:e2e` | Postgres, and Chromium once: `npx playwright install --no-shell chromium` (on Linux, add `--with-deps` for its system libraries) |
-| The server installer on Debian 13 (`.github/workflows/setup.yml`, when a change touches it, and every Monday) | `GH_TOKEN=<any token> scripts/setup/test/run.sh` | Docker; it boots a Debian 13 container with systemd and installs the newest published images from `main` |
+| The server installer on Debian 13 (`.github/workflows/setup.yml`, when a change touches it, and every Monday) | `scripts/setup/test/run.sh` | Docker; it boots a Debian 13 container with systemd and installs the newest published images from `main` |
 
 The **browser tests** (`e2e/`, Playwright) play one made-up household's first day on a brand-new
 install (`e2e/smoke.spec.ts`): Dad sets the app up with a passkey, invites Mom, who joins from a
@@ -501,14 +501,17 @@ scripts/deploy.sh
 ```
 
 For that commit it looks up both images' digests in the registry, checks each one's signed build
-record (built by this repository's owner, on `main`, from that very commit), backs up the
+record (signed by this repository's `container.yml` workflow on a GitHub-hosted runner, on
+`main`, from that very commit), backs up the
 database with `scripts/backup-prod.sh` (when one is running; `BACKUP_*` settings pass through),
 writes `FAMILYOS_VERSION`, `FAMILYOS_APP_DIGEST` and `FAMILYOS_MIGRATE_DIGEST` into `.env`
 (keeping the old one as `.env.previous`), pulls, runs the migrations and starts everything,
 waiting for the app to be healthy. A digest is the real pin: re-running CI pushes a `sha-` tag
 again, but a digest never changes. `scripts/deploy.sh --check <commit>` only looks up and checks.
-It needs the GitHub CLI signed in on the server (any account: `gh auth login`; it only reads)
-and Docker's buildx plugin (in Docker's own packages).
+It needs the GitHub CLI 2.102 or newer, `curl`, `jq` and Docker's buildx plugin (in Docker's own
+packages), and no GitHub sign-in: it reads the records from GitHub's API (public; 60 requests an
+hour per address without a sign-in, and a deploy makes 3) and checks them with
+`gh attestation verify --bundle`. `GH_TOKEN`, when set, goes to the API only, for a higher limit.
 
 By hand, without the digest pins or the checks (the tag alone):
 
@@ -535,11 +538,15 @@ logs -f app`.
 - **Where an image came from:** each published image has a signed record of the workflow and
   commit that built it. Check the exact image the server pulled, by its digest (`gh` reads a
   `sha-…` tag as `latest`, so a tag doesn't work here), on any machine with the GitHub CLI
-  signed in:
+  2.102 or newer, signed in or not:
 
   ```bash
   ref="$(docker image inspect ghcr.io/d0nm3ga/familyos:sha-<commit> --format '{{index .RepoDigests 0}}')"
-  gh attestation verify "oci://$ref" --owner D0NM3GA --format json
+  curl -fsS "https://api.github.com/repos/D0NM3GA/FamilyOS/attestations/${ref#*@}" \
+    | jq -c '.attestations[].bundle' > bundle.jsonl
+  gh attestation verify "oci://$ref" --bundle bundle.jsonl --repo D0NM3GA/FamilyOS \
+    --signer-workflow D0NM3GA/FamilyOS/.github/workflows/container.yml \
+    --source-ref refs/heads/main --deny-self-hosted-runners --format json
   ```
 
   It passes only if the image was built by this repository's `container.yml` on a push to

@@ -290,7 +290,7 @@ say_title "Setting up"
 
 # ---- Steps -----------------------------------------------------------------------------------
 
-STEPS=(packages docker gh owner folders settings nas gh_login offsite release pull deploy jobs cert backup)
+STEPS=(packages docker gh owner folders settings nas offsite release pull deploy jobs cert backup)
 STEP_TOTAL=${#STEPS[@]}
 
 installed() { dpkg-query -W -f='${Status}' "$1" 2> /dev/null | has 'install ok installed'; }
@@ -344,12 +344,13 @@ EOF
 gh_version_ok() {
   local v
   v="$(gh --version 2> /dev/null | sed -n 's/^gh version \([0-9.]*\).*/\1/p')"
-  [ -n "$v" ] && [ "$(printf '2.49.0\n%s\n' "$v" | sort -V | head -n1)" = 2.49.0 ]
+  [ -n "$v" ] && [ "$(printf '2.102.0\n%s\n' "$v" | sort -V | head -n1)" = 2.102.0 ]
 }
 
 step_gh() {
   step_start "GitHub CLI from cli.github.com"
-  # Debian 13's own gh (2.46) is older than `gh attestation` (2.49), which checks the images.
+  # Debian 13's own gh (2.46) is older than 2.102, the first whose `gh attestation verify` matches
+  # --signer-workflow and --source-ref exactly. It checks the images; no sign-in is needed.
   if ! gh_version_ok; then
     if installed gh && ! grep -rqs cli.github.com /etc/apt/sources.list.d/; then
       apt-get remove -y -q gh >> "$SETUP_LOG" 2>&1
@@ -361,7 +362,7 @@ step_gh() {
       > /etc/apt/sources.list.d/github-cli.list
     apt-get update -q >> "$SETUP_LOG" 2>&1
     apt_install gh >> "$SETUP_LOG" 2>&1
-    gh_version_ok || die "gh $(gh --version | head -n1) is still older than 2.49."
+    gh_version_ok || die "gh $(gh --version | head -n1) is still older than 2.102."
     step_done "GitHub CLI $(gh --version | sed -n 's/^gh version \([0-9.]*\).*/\1/p')"
   else
     step_skip "GitHub CLI $(gh --version | sed -n 's/^gh version \([0-9.]*\).*/\1/p')"
@@ -520,23 +521,6 @@ step_nas() {
 }
 
 # A step that needs the owner at the keyboard: the spinner stops while it runs.
-step_gh_login() {
-  step_start "GitHub sign-in (reads the images' signed records)"
-  if [ -n "${GH_TOKEN:-}" ] || as_owner gh auth status --hostname github.com > /dev/null 2>&1; then
-    step_skip "GitHub CLI signed in"
-    return
-  fi
-  [ -n "$INTERACTIVE" ] || die "The GitHub CLI isn't signed in for $OWNER." "Set GH_TOKEN, or run: sudo -u $OWNER gh auth login"
-  spinner_stop
-  say "  ${C_RUN}${I_INFO}${C_0} [$STEP_NO/$STEP_TOTAL] GitHub sign-in: any GitHub account; the app only reads public records with it."
-  say_dim "        Choose HTTPS and \"Login with a web browser\", then enter the code it shows at github.com/login/device."
-  echo >&7
-  as_owner gh auth login --hostname github.com --git-protocol https --web < /dev/tty > /dev/tty 2>&1
-  as_owner gh auth status --hostname github.com >> "$SETUP_LOG" 2>&1
-  STEP_STARTED=$SECONDS
-  step_done "GitHub CLI signed in"
-}
-
 step_offsite() {
   step_start "Off-site copy (rclone)"
   if [ -z "$RCLONE_REMOTE" ]; then step_skip "No off-site copy" "not chosen"; return; fi
@@ -572,11 +556,15 @@ step_release() {
     TARGET="${RELEASE#sha-}"
   else
     # The newest commit on main whose Container run finished, so its images are published.
-    TARGET="$(as_owner gh run list --repo "$REPO_SLUG" --workflow container.yml --branch main --event push \
-      --status success --limit 1 --json headSha --jq '.[0].headSha' 2>> "$SETUP_LOG")"
-    [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || die "Couldn't find a published version of $REPO_SLUG on GitHub."
+    TARGET="$(newest_release "$REPO_SLUG" 2>> "$SETUP_LOG")"
+    [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || die "Couldn't find a published version of $REPO_SLUG on GitHub." \
+      "Without a sign-in GitHub allows 60 requests an hour per address: try again later."
   fi
   as_owner git -C "$APP_DIR" fetch --quiet origin >> "$SETUP_LOG" 2>&1
+  if old_check_needs_sign_in "$TARGET"; then
+    die "Version ${TARGET:0:12} is older than the image check that needs no GitHub sign-in, and gh isn't signed in." \
+      "Choose a newer version (RELEASE), or sign gh in first: sudo -u $OWNER gh auth login"
+  fi
   as_owner git -C "$APP_DIR" -c advice.detachedHead=false checkout --quiet "$TARGET" >> "$SETUP_LOG" 2>&1
   TARGET="$(as_owner git -C "$APP_DIR" rev-parse HEAD)"
   local out
