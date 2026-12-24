@@ -5,26 +5,20 @@ import { createPublicKey, verify, type KeyObject, type webcrypto } from "node:cr
  * signs a token for every request it lets through and sends it as `Cf-Access-Jwt-Assertion` (the
  * header, not the `CF_Authorization` cookie, which Cloudflare doesn't guarantee). This checks it
  * with Node's own crypto: RS256 with the team's keys, the application's audience tag, the team as
- * issuer, and the time, with a minute's leeway. On when CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD
- * are both set; it fails closed (the owner's call): no valid token, no entry (42.7's break-glass
- * entrance is the way in during an outage).
- *
- * In production, leaving them empty is refused too, unless CF_ACCESS_DISABLED=1 says so on
- * purpose: a lost settings file would otherwise put the app on the internet with only its own
- * sign-in in front, and a server not yet set up would hand Admin to whoever opened /setup first.
+ * issuer, and the time, with a minute's leeway. It fails closed (the owner's call): no valid
+ * token, no entry (42.7's break-glass entrance is the way in during an outage). Whether it's on is
+ * access-mode.ts's decision.
  */
 export type AccessConfig = { issuer: string; aud: string; certsUrl: string };
 
+/**
+ * The two CF_ACCESS_* values, or null unless both are set. Null doesn't mean "let everyone in":
+ * only accessFrom (access-mode.ts) may read it, and it refuses every request it can't explain.
+ */
 export function accessConfigFrom(env: Record<string, string | undefined>): AccessConfig | null {
   const team = env.CF_ACCESS_TEAM_DOMAIN?.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
   const aud = env.CF_ACCESS_AUD?.trim();
-  if (!team || !aud) {
-    const production = env.NODE_ENV === "production" && env.NEXT_PHASE !== "phase-production-build";
-    if (production && env.CF_ACCESS_DISABLED !== "1") {
-      throw new Error("CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD aren't both set. Set them, or CF_ACCESS_DISABLED=1 to run without Cloudflare Access on purpose.");
-    }
-    return null;
-  }
+  if (!team || !aud) return null;
   // The team's own subdomain of cloudflareaccess.com, never anywhere else to fetch keys from.
   if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/i.test(team)) throw new Error("CF_ACCESS_TEAM_DOMAIN must be <team>.cloudflareaccess.com.");
   return { issuer: `https://${team}`, aud, certsUrl: `https://${team}/cdn-cgi/access/certs` };

@@ -2921,3 +2921,41 @@ Changed 2026-12-24, from the owner's own run through the guided setup.
   setup's "Make it yours" leaves him out. Settings → Make it yours still has him.
 - **Tests:** `e2e/smoke.spec.ts` checks that every page is exactly the window's height, that
   picking an option doesn't scroll the window, that Continue saves, and the mascot's step.
+
+### After Phase 70: one setting for how people reach the app
+
+Changed 2026-12-24. The first of five changes that make Cloudflare optional (the owner's call,
+2026-12-24): next are a one-time setup code, a home https server with compose profiles, the
+installer's questions, and the phone steps for a private certificate.
+
+- **Changed:** `ACCESS_MODE` (`lib/security/access-mode.ts`) is `cloudflare`, `home` or `proxy`.
+  `cloudflare` needs both `CF_ACCESS_*` values; `home` and `proxy` need both empty and a valid
+  `BETTER_AUTH_URL`. Unset, both values mean `cloudflare`, so existing installs need no change, and
+  `CF_ACCESS_DISABLED=1` with neither means `proxy` (its old name; the log says so). Every other
+  combination answers 503 to everything but the health check.
+- **Why a named mode:** without Cloudflare is now a normal way to run the app, and "off" can't be
+  told from "lost". Losing the mode, the Cloudflare values or all of them closes the app. Contradictory
+  settings close it too, instead of one winning: either choice could be the one the admin didn't mean.
+- **Stricter than before:** `CF_ACCESS_DISABLED=1` with only one Cloudflare value used to open the
+  app; it's now a 503. Only `NODE_ENV=development` or `test` skips the rules (before: anything but
+  `production`), and `NEXT_PHASE` no longer does: `next build` never answers a request.
+- **Host check:** with `home` and `proxy`, `proxy.ts` refuses a request whose `Host` isn't
+  `BETTER_AUTH_URL`'s. It stops DNS rebinding: a web page that points its own hostname at the
+  server's home address, so a browser at home treats the app as that page's own site.
+  `X-Forwarded-Host` isn't read for this, since a request can carry any value. Installs that used
+  `CF_ACCESS_DISABLED=1` get the check too, so their proxy must pass on the original `Host`.
+- **The visitor's address:** `lib/auth.ts` reads `CF-Connecting-IP` only with `cloudflare`, and
+  `X-Forwarded-For` with `TRUSTED_PROXIES` otherwise. In Better Auth 1.7.30 (`getIPFromHeader` in
+  `@better-auth/core`), an empty `TRUSTED_PROXIES` believes the header only when it holds one
+  address. With more, the visitor has no address and falls into one limit per path shared by all
+  such visitors (`no-trusted-ip`), so one person's attempts can block the rest. Entries it can't
+  read are dropped, which can leave the list empty. The log warns about both at start
+  (`access.client_address`), and `scripts/setup/doctor.sh` about an empty list. Neither can see a
+  list that names the wrong proxy, or a range that also holds the visitors.
+- **Break-glass** skips Cloudflare's token only, as before. It skips neither the Host check nor a 503.
+- **`home` isn't in the guides yet:** it behaves as `proxy` does until the home https server exists.
+- **Tests:** `lib/security/access-mode.test.ts` (every combination, `Host`, the visitor's address),
+  `lib/security/proxy.test.ts` (`proxy.ts` itself), `lib/rate-limit.db.test.ts` (made-up address
+  headers), `e2e/doors.spec.ts` (another `Host` against the production build).
+  `scripts/break-glass-test.sh` still sets only the `CF_ACCESS_*` values, so it covers installs
+  without `ACCESS_MODE`.

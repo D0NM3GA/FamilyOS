@@ -1,5 +1,5 @@
 import { productionAppUrlProblem } from "@/lib/security/app-url";
-import { accessConfigFrom } from "@/lib/security/cf-access";
+import { accessFrom, clientAddressOptions } from "@/lib/security/access-mode";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -54,21 +54,9 @@ const appURL = new URL(process.env.BETTER_AUTH_URL || "http://localhost:3000");
 const appUrlProblem = productionAppUrlProblem(process.env);
 if (appUrlProblem) throw new Error(appUrlProblem);
 
-// Phase 40.1c: the reverse proxy's address (or subnet), comma-separated, so Better Auth reads the
-// client's real address from X-Forwarded-For, walking past the proxy, for its rate limits. Unset,
-// it only trusts an X-Forwarded-For with exactly one address in it (README "How access works").
-const trustedProxies = (process.env.TRUSTED_PROXIES ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-
-// Phase 42: behind Cloudflare Access (lib/cf-access.ts, checked in proxy.ts) every request comes
-// through Cloudflare, which puts the client's address in CF-Connecting-IP: one value, set by
-// Cloudflare, which a client can't add to as it can to X-Forwarded-For.
-const behindAccess = (() => {
-  try {
-    return accessConfigFrom(process.env) !== null;
-  } catch {
-    return false; // proxy.ts refuses every request then, and says why
-  }
-})();
+// Which header holds the visitor's address depends on how requests get here
+// (lib/security/access-mode.ts; proxy.ts checks each one).
+const ipAddress = clientAddressOptions(accessFrom(process.env), process.env);
 
 /** Phase 42: a sign-in lasts 30 days, then the person signs in again (the owner's call). */
 export const SESSION_DAYS = 30;
@@ -163,12 +151,12 @@ export const auth = betterAuth({
       await recordPasskeyAdded(made.userId, typeof made.name === "string" ? made.name : null).catch(captureError);
     }),
   },
-  // Better Auth limits requests in production only, per client address (see trustedProxies and
-  // behindAccess above, and README "How access works"). Phase 42: kept in the database (the
+  // Better Auth limits requests in production only, per client address (see ipAddress
+  // above, and README "How access works"). Phase 42: kept in the database (the
   // RateLimit table, which Better Auth prunes itself), so a restart doesn't reset them; with the
   // database down, sign-in requests fail rather than go unlimited. The passkey routes get a tighter
   // limit than its default 100 per 10 seconds.
-  advanced: { ipAddress: behindAccess ? { ipAddressHeaders: ["cf-connecting-ip"] } : { trustedProxies } },
+  advanced: { ipAddress },
   rateLimit: {
     storage: "database",
     customRules: Object.fromEntries([...PASSKEY_REGISTER, ...PASSKEY_SIGN_IN].map((path) => [path, { window: 60, max: 10 }])),
