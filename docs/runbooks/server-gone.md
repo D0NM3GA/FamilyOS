@@ -36,7 +36,7 @@ From the password manager (names only here, never the values):
 - The installer's other answers: the backup's public key, the NAS share's address (and its
   account for SMB), the off-site remote and folder, and the server's home-network address for
   break-glass. The rest are in `familyos.env`: the address (`BETTER_AUTH_URL`), `CONTACT_EMAIL`,
-  `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, the `MICROSOFT_*` settings and `BREAK_GLASS_LAN_IP`.
+  `ACCESS_MODE`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, the `MICROSOFT_*` settings and `BREAK_GLASS_LAN_IP`.
 
 ## Steps
 

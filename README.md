@@ -593,19 +593,36 @@ With `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in `familyos.env` (Zero Trust �
 Applications → your app: the team domain, and the Application Audience tag), the app itself
 checks Cloudflare's signed token on every request and refuses anything else, so nothing reaches it
 except through Access, even from inside the house. If Cloudflare is down, nothing gets in: that's
-what break-glass is for. A production server with either value missing refuses every request too
-(the log says so at start), so a lost settings file can't leave the app open with only its own
-sign-in in front; `CF_ACCESS_DISABLED=1` runs it without Access on purpose. `BETTER_AUTH_URL`
-must be `https://` in production (or the server won't start), except on `localhost`.
+what break-glass is for. `BETTER_AUTH_URL` must be `https://` in production (or the server won't
+start), except on `localhost`.
 
 Pages also carry a strict script policy, and sign-in rate limits are kept in the database. A
 sign-in lasts 30 days, then each grown-up signs in again.
 
 If every request is refused, the app's log says why once a minute (`[access] Refused a request
-… (wrong audience)` and the like): check `CF_ACCESS_AUD` and `CF_ACCESS_TEAM_DOMAIN`. A malformed
-team domain is said at start, and every request but the health check gets a 503 until it's
-fixed. The health check (`/api/auth/ok`) goes through the database-backed rate limits, so with
-the database down the app shows as unhealthy and Docker restarts it.
+… (wrong audience)` and the like): check `CF_ACCESS_AUD` and `CF_ACCESS_TEAM_DOMAIN`. The
+health check (`/api/auth/ok`) goes through the database-backed rate limits, so with the database down the app shows as unhealthy and Docker restarts it.
+
+### Without Cloudflare: `ACCESS_MODE`
+
+`ACCESS_MODE` in `familyos.env` says how people reach the app (`lib/security/access-mode.ts`):
+
+| `ACCESS_MODE` | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | What happens |
+| --- | --- | --- |
+| `cloudflare` | Both set | Every request needs Cloudflare's token |
+| `proxy` | Both empty | Your own reverse proxy, with https, passes requests to the app. Only requests whose `Host` is `BETTER_AUTH_URL`'s get in |
+| Not set | Both set | The same as `cloudflare` (installs made before this setting) |
+| Anything else | | Every request but the health check gets a 503, and the log says why at start |
+
+So a lost, misspelled or contradictory setting closes the app. `CF_ACCESS_DISABLED=1` is the old
+name of `ACCESS_MODE=proxy`; it still works when nothing else is set, and the log asks for the new
+one.
+
+With `proxy`, the app's own sign-in is the only one in front of it. The reverse proxy must pass on
+the `Host` the browser sent (nginx: `proxy_set_header Host $host`) and set `X-Forwarded-For`, and
+`TRUSTED_PROXIES` must name its address: that's how sign-in limits tell visitors apart. The log
+warns at start when `TRUSTED_PROXIES` is empty or has an entry that isn't an address or a range.
+`CF-Connecting-IP` is read only with `cloudflare`.
 
 ### Break-glass: when Cloudflare is down (Phase 42.7)
 
@@ -1413,7 +1430,10 @@ dev:lan`'s LAN address: passkeys need a name, not an IP). Better Auth limits sig
 per address in production. Behind a reverse proxy, put the proxy's address (or subnet) in
 `TRUSTED_PROXIES` so it reads the client's real address from `X-Forwarded-For`; without it,
 only a header with exactly one address is believed, so the proxy must then overwrite the header
-rather than add to it.
+rather than add to it. Visitors whose address can't be read share one limit, so one of them can
+block sign-in for the rest. Name the proxy itself, not the home network's range: a device inside
+the range counts as a proxy. Behind Cloudflare Access the address comes from `CF-Connecting-IP`
+instead.
 
 **Your own passkeys (Phase 40.2a).** Settings → My passkeys adds a passkey on another device, or a
 spare, so losing a phone doesn't lock you out; it also renames and removes them. Adding one
