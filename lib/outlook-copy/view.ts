@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { allDayRange, byDay } from "@/lib/event-days";
 import { prisma } from "@/lib/prisma";
 import { shortNames } from "@/lib/people";
 import { isAdult, type RoleBearing } from "@/lib/roles";
@@ -93,7 +94,7 @@ export function shapeCopiedEvents(rows: readonly CopiedRow[], viewer: Viewer, na
       const who = people.map((p) => names.get(p) ?? "").filter(Boolean).join(" & ") || null;
       return { ...event, who, whoId: people.length === 1 ? people[0] : null, driver };
     })
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
+    .sort(byDay);
 }
 
 /** Whether the household copies any Outlook calendar: then Home and Calendar read only the copy. */
@@ -122,9 +123,16 @@ export async function getCopiedEvents(profile: Profile, range: { start: Date; en
   if (calendars.length === 0) return { ok: true, events: [], truncated: false };
   const byId = new Map(calendars.map((c) => [c.id, c]));
   const calendarIds = calendars.map((c) => c.id);
+  const dates = allDayRange(range);
   const [rows, drivers] = await Promise.all([
     prisma.outlookEvent.findMany({
-      where: { outlookCalendarId: { in: calendarIds }, startsAt: { lt: range.end }, endsAt: { gt: range.start } },
+      where: {
+        outlookCalendarId: { in: calendarIds },
+        OR: [
+          { allDay: true, startsAt: { lt: dates.end }, endsAt: { gt: dates.start } },
+          { allDay: false, startsAt: { lt: range.end }, endsAt: { gt: range.start } },
+        ],
+      },
       orderBy: [{ startsAt: "asc" }, { outlookCalendarId: "asc" }, { graphId: "asc" }],
       take: VIEW_LIMIT,
     }),

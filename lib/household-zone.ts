@@ -270,6 +270,9 @@ export async function syncHouseholdZone(householdId: string, save?: { timezone: 
       const from = (now.dayZone && canonicalizeTimeZone(now.dayZone)) || deployZone();
       const counts = await moveStoredDays(tx, householdId, from, target.to);
       await tx.household.update({ where: { id: householdId }, data: { dayZone: target.dayZone, ...(save ? { timezone: target.dayZone } : {}) } });
+      // A school feed's times without a zone were read in the old one: read each feed again in full,
+      // without the version note that lets its server answer "unchanged".
+      if (from !== target.to) await tx.schoolFeed.updateMany({ where: { householdId }, data: { etag: null, lastModified: null, lastFetchedAt: null } });
       applyProcessZone(target.to);
       return from === target.to ? null : { moved: counts, from, to: target.to };
     });

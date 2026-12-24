@@ -6,6 +6,9 @@ import { sharedMedsOnly, visibleMeds, type MedViewer } from "@/lib/tasks/med-vis
 import { getVehiclesWithStatus } from "@/lib/vehicles/queries";
 import { wallClockToInstant } from "@/lib/school/feeds/parse";
 
+/** The most school events one view reads: a six-week grid of every feed, like the Outlook copy's. */
+const SCHOOL_EVENT_LIMIT = 1500;
+
 /**
  * The rows the family calendar is made of, read from each app. Shared by the in-app agenda
  * (/calendar, lib/calendar/queries.ts) and the Outlook write-back (lib/calendar-sync), so
@@ -251,7 +254,7 @@ export async function loadSchoolEvents(viewer: Viewer, firstDay: Date, untilDay:
       feed: { select: FEED_WHO },
     },
     orderBy: { startsAt: "asc" },
-    take: 200,
+    take: SCHOOL_EVENT_LIMIT,
   });
   // Phase 70f: the same event from two feeds shows once, with every kid it's for.
   const folded = foldFeedEvents(

@@ -14,7 +14,8 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 export function goodUntilDefault(nextDueAt: Date | null | undefined, intervalMonths: number | null, today: Date = atMidnight(new Date())): string {
   if (!nextDueAt || !intervalMonths) return "";
   let next = addMonths(nextDueAt, intervalMonths);
-  for (let i = 0; next <= today && i < 600; i++) next = addMonths(next, intervalMonths);
+  // Always from the due day: stepping from Feb 28 would leave the 31st on the 28th for good.
+  for (let i = 2; next <= today && i <= 600; i++) next = addMonths(nextDueAt, i * intervalMonths);
   return ymd(next);
 }
 
