@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { applyProcessZone, lockStoredDays, moveStoredDays, processZone, syncHouseholdZone, withStoredDays } from "./household-zone";
+import { ensureInstancesGenerated } from "@/lib/tasks/instances";
+import { applyProcessZone, followHouseholdZone, lockStoredDays, moveStoredDays, processZone, syncHouseholdZone, withStoredDays } from "./household-zone";
 
 /**
  * Phase 49 against a real database (`npm run test:db`): stored days keep their date and clock
@@ -227,7 +228,7 @@ describe.skipIf(!RUN)("moving stored days between zones (database)", () => {
       order.push("move committed");
     });
     await isLocked;
-    const writer = withStoredDays(async () => {
+    const writer = withStoredDays(await family(), async () => {
       order.push("writer ran");
     });
     await new Promise((r) => setTimeout(r, 200));
@@ -235,5 +236,69 @@ describe.skipIf(!RUN)("moving stored days between zones (database)", () => {
     release();
     await Promise.all([mover, writer]);
     expect(order).toEqual(["move committed", "writer ran"]);
+  });
+
+  test("a request that read the household before a zone change doesn't put the old zone back", async () => {
+    const h = await family({ timezone: "Pacific/Honolulu", dayZone: "Pacific/Honolulu" });
+    await syncHouseholdZone(h);
+    const readBefore = await prisma.household.findUniqueOrThrow({ where: { id: h }, select: { id: true, timezone: true, dayZone: true } });
+    await syncHouseholdZone(h, { timezone: "America/New_York" });
+    expect(processZone()).toBe("America/New_York");
+
+    await followHouseholdZone(readBefore);
+    expect(processZone()).toBe("America/New_York");
+  });
+
+  test("a request that lands while a zone change is saving waits for it, and keeps the new zone", async () => {
+    const h = await family({ timezone: "Pacific/Honolulu", dayZone: "Pacific/Honolulu" });
+    await syncHouseholdZone(h);
+    const readBefore = await prisma.household.findUniqueOrThrow({ where: { id: h }, select: { id: true, timezone: true, dayZone: true } });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let switched!: () => void;
+    const isSwitched = new Promise<void>((resolve) => (switched = resolve));
+    // syncHouseholdZone's own order: the lock, the row, the process zone, then the commit.
+    const save = prisma.$transaction(async (tx) => {
+      await lockStoredDays(tx);
+      await tx.household.update({ where: { id: h }, data: { timezone: "America/New_York", dayZone: "America/New_York" } });
+      applyProcessZone("America/New_York");
+      switched();
+      await held;
+    });
+    await isSwitched;
+    const page = followHouseholdZone(readBefore);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(processZone()).toBe("America/New_York");
+    release();
+    await Promise.all([save, page]);
+    expect(processZone()).toBe("America/New_York");
+  });
+
+  test("doses are written in the zone the stored days are in, whatever zone the process was left in", async () => {
+    const h = await family({ timezone: "America/New_York", dayZone: "America/New_York" });
+    const med = await definition(h, at("2026-05-05T04:00:00Z"), ["08:00"]);
+    applyProcessZone("Pacific/Honolulu");
+    await ensureInstancesGenerated(h, at("2026-05-06T12:00:00Z"), "MED");
+    // 8 AM in New York (EDT), not 8 AM in Honolulu (18:00 UTC).
+    expect((await dues(med.id)).map((d) => d.due)).toEqual(["2026-05-05T12:00:00.000Z", "2026-05-06T12:00:00.000Z"]);
+    expect(processZone()).toBe("America/New_York");
+  });
+
+  test("a zone change that fails leaves the process in the zone the days are still in", async () => {
+    const h = await family({ timezone: "Europe/London", dayZone: "Europe/London" });
+    await syncHouseholdZone(h);
+    const chore = await definition(h, at("2026-05-04T23:00:00Z"));
+    const name = `zone_test_${Date.now()}`;
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql`);
+    await prisma.$executeRawUnsafe(`CREATE CONSTRAINT TRIGGER ${name} AFTER UPDATE ON household DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id = '${h}') EXECUTE FUNCTION ${name}()`);
+    try {
+      // Refused at commit, after the process zone was already switched.
+      await expect(syncHouseholdZone(h, { timezone: "Asia/Tokyo" })).rejects.toThrow();
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER ${name} ON household`);
+      await prisma.$executeRawUnsafe(`DROP FUNCTION ${name}()`);
+    }
+    expect(processZone()).toBe("Europe/London");
+    expect((await prisma.taskDefinition.findUniqueOrThrow({ where: { id: chore.id } })).startDate).toEqual(at("2026-05-04T23:00:00Z"));
   });
 });

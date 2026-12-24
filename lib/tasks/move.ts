@@ -73,7 +73,7 @@ export async function moveChore(opts: { householdId: string; instanceId: string;
 type MoveOpts = { householdId: string; instanceId: string; to: MoveTarget | "back"; byId: string; now?: Date };
 
 function moveUnderLock(opts: MoveOpts): Promise<boolean> {
-  return withStoredDays((tx) => moveChoreIn(tx, opts));
+  return withStoredDays(opts.householdId, (tx) => moveChoreIn(tx, opts));
 }
 
 /**
