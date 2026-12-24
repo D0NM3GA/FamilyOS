@@ -56,6 +56,10 @@ test("the guided setup: every step can be skipped, and what's left waits in Sett
   await expect(page.getByRole("heading", { name: "Household basics" })).toBeVisible();
   await page.getByRole("link", { name: "Skip for now" }).click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  // A picked choice focuses its hidden radio button, which must not scroll the window.
+  await page.getByText("Points", { exact: true }).click();
+  await expect(page.locator('input[name="reward"][value="points"]')).toBeChecked();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.getByRole("link", { name: "Skip for now" }).click();
 
   // Phase 58: the walkthrough's own step: tried on here, put back by moving on without keeping it.
@@ -207,6 +211,9 @@ test("every page is accessible, light at desktop width and dark at phone width",
             return [document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth];
           });
           expect(extra, `${path} width`).toEqual([0, 0]);
+          // Only main scrolls: a page taller than the window lets focusing a hidden input push the
+          // whole app off the top of the screen.
+          expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), `${path} height`).toBe(0);
         });
       }
     }
