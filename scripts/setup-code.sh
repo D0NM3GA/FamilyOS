@@ -70,7 +70,10 @@ code=""
 for ((i = 0; i < 24; i += 2)); do code+="${alphabet:$((16#${bytes:i:2} & 31)):1}"; done
 hash="$(printf '%s' "$code" | openssl dgst -sha256 -r | cut -d' ' -f1)"
 id="sc-$(openssl rand -hex 16)"
-[ "${#hash}" = 64 ] && [ "${#id}" = 35 ] || { echo "openssl couldn't make the code." >&2; exit 1; }
+if [ "${#hash}" != 64 ] || [ "${#id}" != 35 ]; then
+  echo "openssl couldn't make the code." >&2
+  exit 1
+fi
 # Both from one reading of the clock: two could be 24 hours and a second apart, which the app refuses.
 now="$(date +%s)"
 at() { date -u -d "@$1" +%FT%TZ 2> /dev/null || date -u -r "$1" +%FT%TZ; }

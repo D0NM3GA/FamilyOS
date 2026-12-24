@@ -113,7 +113,10 @@ first_id="$(in_vm grep -o 'sc-[0-9a-f]*' "$state_file")"
 [ "$(in_vm stat -c '%u %a' "$state_file")" = "1000 400" ] || { echo "the state file's owner or mode is wrong"; exit 1; }
 in_vm grep -q "\"hash\":\"$(printf %s "${first_code//-/}" | openssl dgst -sha256 -r | cut -d' ' -f1)\"" "$state_file"
 second_code="$(at_terminal)"
-[ "$first_code" != "$second_code" ] && [ "$first_id" != "$(in_vm grep -o 'sc-[0-9a-f]*' "$state_file")" ] || { echo "running it again didn't replace the code"; exit 1; }
+if [ "$first_code" = "$second_code" ] || [ "$first_id" = "$(in_vm grep -o 'sc-[0-9a-f]*' "$state_file")" ]; then
+  echo "running it again didn't replace the code"
+  exit 1
+fi
 [ "$(in_vm bash -c 'ls -A /etc/familyos/setup-code')" = state.json ] || { echo "it left a temporary file"; exit 1; }
 for code in "$first_code" "$second_code"; do
   # The codes reach grep on its standard input, not as an argument the journal could record.
