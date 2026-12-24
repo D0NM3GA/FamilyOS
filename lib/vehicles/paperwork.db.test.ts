@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { addMonths } from "@/lib/tasks/schedule";
 
 /**
  * Phase 65b against a real database (`npm run test:db`): paperwork renews from its old due day
@@ -70,16 +71,13 @@ describe.skipIf(!RUN)("car paperwork and repairs (database)", { timeout: 60_000 
 
     expect(await logMaintenanceDone(paper.id, {}, form({ cost: "85.00" }))).toEqual({});
     const renewed = await prisma.vehicleMaintenanceItem.findUniqueOrThrow({ where: { id: paper.id } });
-    const nextYear = new Date(due);
-    nextYear.setFullYear(due.getFullYear() + 1);
-    expect(iso(renewed.nextDueAt!)).toBe(iso(nextYear));
+    expect(iso(renewed.nextDueAt!)).toBe(iso(addMonths(due, 12)));
 
     await undoLastService(paper.id);
     expect(iso((await prisma.vehicleMaintenanceItem.findUniqueOrThrow({ where: { id: paper.id } })).nextDueAt!)).toBe(iso(due));
 
     // Phase 69b: Good until wins (a six-month term), Undo still moves it back, and it must be after the renewal.
-    const sixMonths = new Date(due);
-    sixMonths.setMonth(due.getMonth() + 6);
+    const sixMonths = addMonths(due, 6);
     expect(await logMaintenanceDone(paper.id, {}, form({ goodUntil: iso(sixMonths) }))).toEqual({});
     expect(iso((await prisma.vehicleMaintenanceItem.findUniqueOrThrow({ where: { id: paper.id } })).nextDueAt!)).toBe(iso(sixMonths));
     await undoLastService(paper.id);
@@ -91,7 +89,7 @@ describe.skipIf(!RUN)("car paperwork and repairs (database)", { timeout: 60_000 
     const lastMonth = new Date(due);
     lastMonth.setDate(1);
     lastMonth.setMonth(lastMonth.getMonth() - 2);
-    expect(await logMaintenanceDone(paper.id, {}, form({ doneAt: iso(lastMonth), goodUntil: iso(nextYear) }))).toEqual({});
+    expect(await logMaintenanceDone(paper.id, {}, form({ doneAt: iso(lastMonth), goodUntil: iso(addMonths(due, 12)) }))).toEqual({});
     expect(iso((await prisma.vehicleMaintenanceItem.findUniqueOrThrow({ where: { id: paper.id } })).nextDueAt!)).toBe(iso(sixMonths));
   });
 

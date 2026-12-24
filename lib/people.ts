@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { addDays } from "@/lib/tasks/schedule";
 import type { RelationshipType } from "@/app/generated/prisma/enums";
 import { visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 
@@ -182,7 +183,7 @@ export async function upcomingImportantDates(householdId: string, withinDays = 3
   const dates = await householdImportantDates(householdId);
 
   const now = new Date();
-  const horizon = new Date(now.getTime() + withinDays * 24 * 60 * 60 * 1000);
+  const horizon = addDays(now, withinDays);
 
   return dates
     .map((d) => ({ ...d, next: nextOccurrence(d, now) }))

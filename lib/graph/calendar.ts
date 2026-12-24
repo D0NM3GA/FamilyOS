@@ -1,3 +1,4 @@
+import { allDayRange, byDay } from "@/lib/event-days";
 import { atMidnight, addDays } from "@/lib/tasks/schedule";
 import { getGraphToken, graphFetchJson, graphRequest, GraphAuthError, safeWebLink } from "./client";
 
@@ -160,7 +161,12 @@ export async function getCalendarEvents(
       webLink: safeWebLink(e.webLink),
     }));
 
-    return { ok: true, events, truncated: Boolean(data["@odata.nextLink"]) };
+    // Outlook compares an all-day event's UTC midnights with the range's instants, so the day
+    // next to the range can come back too.
+    const dates = allDayRange(range);
+    const inRange = events.filter((e) => !e.isAllDay || (e.start < dates.end && e.end > dates.start)).sort(byDay);
+
+    return { ok: true, events: inRange, truncated: Boolean(data["@odata.nextLink"]) };
   } catch (err) {
     if (err instanceof GraphAuthError) return { ok: false, error: err.message };
     return { ok: false, error: "Couldn't load the calendar right now." };
