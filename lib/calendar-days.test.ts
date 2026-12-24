@@ -4,8 +4,8 @@ import { mealWeekStart } from "@/lib/groceries/meals";
 import { computePantrySuggestions } from "@/lib/groceries/pantry";
 import { applyProcessZone } from "@/lib/household-zone";
 import { dueLook } from "@/lib/work-items/types";
-import { planInstances, type TaskDefinitionLike } from "./instances";
-import { addDays, atMidnight, dayNumber } from "./schedule";
+import { planInstances, type TaskDefinitionLike } from "@/lib/tasks/instances";
+import { addDays, atMidnight, dayNumber } from "@/lib/tasks/schedule";
 
 /**
  * Calendar days in zones whose clocks change at midnight (that day starts at 1 AM), or whose
