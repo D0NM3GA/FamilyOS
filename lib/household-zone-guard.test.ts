@@ -87,3 +87,32 @@ describe("local days are stepped in one place", () => {
     expect(STEPS_BY_HAND.test("const cutoff = new Date(now.getTime() - 30 * DAY_MS);")).toBe(false);
   });
 });
+
+/**
+ * The app layout isn't drawn again on a link, so its zone is the old one in a tab that was open
+ * during a zone change. A page sends the zone with its own data (components/page-zone.tsx), and a
+ * day in a form is worked out on the server, or saving it would store the wrong day.
+ */
+describe("a tab open during a zone change gets the new zone with the next page", () => {
+  const files = ["app", "components"].flatMap(sourceFiles).map((f) => ({ f, text: fs.readFileSync(path.join(ROOT, f), "utf8") }));
+  /** Drawn by the layout or inside a page that's listed by the rule itself. */
+  const COVERED: Record<string, string> = {
+    "app/(app)/bell.tsx": "in the layout: only its \"2 days ago\" labels use the zone",
+    "app/(app)/big-home.tsx": "drawn by app/(app)/page.tsx",
+    "app/(app)/calendar/agenda-week.tsx": "drawn by app/(app)/calendar/page.tsx",
+    "components/tasks/task-instance-card.tsx": "uses the zone itself; its pages are checked",
+  };
+
+  test("every page that draws one is wrapped in PageZone", () => {
+    const users = files.filter(({ f, text }) => /\buseHouseholdZone\(\)/.test(text) && f !== "components/household-zone.tsx").map(({ f }) => path.basename(f, ".tsx"));
+    expect(users).toContain("task-instance-card");
+    const draws = new RegExp(`from "[^"]*/(?:${[...users.filter((u) => u !== "bell"), "big-home", "agenda-week"].join("|")})"`);
+    const offenders = files.filter(({ f, text }) => draws.test(text) && !f.startsWith("app/dev-preview/") && !(f in COVERED) && !text.includes("<PageZone>")).map(({ f }) => f);
+    expect(offenders).toEqual([]);
+  });
+
+  test("no date box is filled in with a day the browser worked out", () => {
+    const offenders = files.filter(({ text }) => /^"use client"/.test(text) && /defaultValue=\{[^\n]*toISODate\(/.test(text)).map(({ f }) => f);
+    expect(offenders).toEqual([]);
+  });
+});

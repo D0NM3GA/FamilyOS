@@ -26,6 +26,7 @@ import { AsNeededRow } from "@/components/meds/as-needed-row";
 import { requireAppOn } from "@/lib/app-guard";
 import { appOn } from "@/lib/app-switches";
 import { SubmitButton } from "@/components/submit";
+import { PageZone } from "@/components/page-zone";
 
 export default async function MedsPage({
   searchParams,
@@ -60,6 +61,7 @@ export default async function MedsPage({
 
   return (
     // The board's Undo bar, for a dose taken from Overdue or Upcoming (the card leaves the list).
+    <PageZone>
     <MilestoneToastBoard>
     <div className="p-4 sm:p-6">
       <RefreshOnReturn />
@@ -206,6 +208,7 @@ export default async function MedsPage({
       </div>
     </div>
     </MilestoneToastBoard>
+    </PageZone>
   );
 }
 

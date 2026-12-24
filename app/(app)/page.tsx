@@ -49,6 +49,7 @@ import { getDisabledApps } from "@/lib/app-switches";
 import { appsOffFor, isAppOn } from "@/lib/apps";
 import { SubmitButton } from "@/components/submit";
 import { AwayNote, AwayTime } from "@/components/away-time";
+import { PageZone } from "@/components/page-zone";
 import { signInKind } from "@/lib/sign-in-kind";
 import { microsoftEnabled } from "@/lib/auth";
 
@@ -118,6 +119,7 @@ async function BigHomePage({ profile, on }: { profile: Awaited<ReturnType<typeof
     .map((d) => ({ key: d.id, text: `${d.person.firstName}'s birthday is ${dateWhen(d.next)}` }));
 
   return (
+    <PageZone>
     <>
       {/* Phase 69a: fresh again when the app is reopened, or a new day starts. */}
       <RefreshOnReturn />
@@ -145,6 +147,7 @@ async function BigHomePage({ profile, on }: { profile: Awaited<ReturnType<typeof
       onUndoMed={undoMed}
       />
     </>
+    </PageZone>
   );
 }
 
@@ -259,6 +262,7 @@ export default async function HomePage() {
   const words = await getRewardWords(profile.householdId);
 
   return (
+    <PageZone>
     <div className="ui-home max-w-[90rem] p-4 sm:p-6">
       {/* Phase 69a: fresh again when the app is reopened, or a new day starts. */}
       <RefreshOnReturn />
@@ -546,6 +550,7 @@ export default async function HomePage() {
         </Card>
       </div>
     </div>
+    </PageZone>
   );
 }
 

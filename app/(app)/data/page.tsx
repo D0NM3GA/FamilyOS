@@ -5,6 +5,7 @@ import { isAdmin } from "@/lib/authz";
 import { backupHistory } from "@/lib/backup/audit";
 import { BackupDownloadForm } from "./backup-download-form";
 import { SignInAgain } from "@/components/sign-in-again";
+import { PageZone } from "@/components/page-zone";
 import { getHouseholdSettings } from "@/lib/household-settings";
 import { getDisabledApps } from "@/lib/app-switches";
 import { isAppOn, isLinkOn } from "@/lib/apps";
@@ -49,6 +50,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
   const again = signIn && <SignInAgain callbackURL="/data" loginHint={signIn.email} dev={signIn.dev} microsoft={signIn.microsoft} passkey={signIn.passkey} oidc={signIn.oidc} />;
 
   return (
+    <PageZone>
     <div className="max-w-4xl p-4 sm:p-6">
       <h1 className="text-xl font-semibold text-foreground">Data &amp; backups</h1>
       <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -211,6 +213,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
 
       {isAdmin(profile) && <SystemCard timeZone={timeZone} />}
     </div>
+    </PageZone>
   );
 }
 

@@ -819,15 +819,29 @@ test("a dose away from home shows both times, and a new zone keeps saved days on
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Saved.")).toBeVisible();
   };
+  // Someone else's tab, open while the zone changes. It follows links after that, never reloading.
+  const opened = await page.context().newPage();
   await setZone(moved);
   try {
     await page.goto("/meds/manage");
     await page.getByRole("link", { name: "Edit Vitamin D" }).click();
     await expect(page.getByLabel("Starting")).toHaveValue(started);
+    await opened.goto("/meds/manage");
+    await expect(opened.getByRole("link", { name: "Edit Vitamin D" })).toBeVisible();
   } finally {
     // Back to the zone it had, so the rest of the story renders like the browser.
     await setZone(original);
   }
+  // The date box, what saving it stores, and a dose's time all follow the zone, with no reload.
+  await opened.getByRole("link", { name: "Edit Vitamin D" }).click();
+  await expect(opened.getByLabel("Starting")).toHaveValue(started);
+  await opened.getByRole("button", { name: "Save changes" }).click();
+  await expect(opened).toHaveURL(/\/meds(\/manage)?$/);
+  await opened.getByRole("link", { name: "Edit Vitamin D" }).click();
+  await expect(opened.getByLabel("Starting")).toHaveValue(started);
+  await opened.getByRole("link", { name: /^Meds/ }).first().click();
+  await expect(opened.getByText(/8:00\sAM/).first()).toBeVisible();
+  await opened.close();
   await page.goto("/meds");
   await expect(page.getByText(/8:00\sAM/).first()).toBeVisible();
   problems.expectNone();

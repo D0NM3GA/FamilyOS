@@ -7,8 +7,6 @@ import { MoreOptions } from "@/components/more-options";
 import { btn, btnPrimary, chip, field, fieldLabel, formActions } from "@/components/styles";
 import type { TaskFormState } from "./actions";
 import { RewardWord } from "@/components/family-look";
-import { useHouseholdZone } from "@/components/household-zone";
-import { toISODate } from "@/lib/format";
 
 const FREQUENCIES = [
   { value: "ONCE", label: "Once" },
@@ -43,7 +41,6 @@ type Defaults = {
   frequencyType?: string;
   interval?: number | null;
   daysOfWeek?: number[];
-  startDate?: Date;
   points?: number;
   assignmentStrategy?: string;
   assigneeIds?: string[];
@@ -53,18 +50,20 @@ type Defaults = {
 
 export function TaskDefinitionForm({
   action,
+  startDate,
   defaults,
   members,
   submitLabel,
   cancelHref,
 }: {
   action: Action;
+  /** "YYYY-MM-DD" from the server. A day worked out here would be saved a day off in a tab opened before a zone change. */
+  startDate: string;
   defaults?: Defaults;
   members: Member[];
   submitLabel: string;
   cancelHref: string;
 }) {
-  const zone = useHouseholdZone();
   const [state, formAction, pending, formRef] = useKeptActionState<TaskFormState>(action, {});
   const [frequency, setFrequency] = useState(defaults?.frequencyType ?? "DAILY");
   const [strategy, setStrategy] = useState(defaults?.assignmentStrategy ?? "FIXED");
@@ -192,7 +191,7 @@ export function TaskDefinitionForm({
           label="Starting"
           name="startDate"
           type="date"
-          defaultValue={toISODate(defaults?.startDate ?? new Date(), zone)}
+          defaultValue={startDate}
         />
   
         <Field label={<><RewardWord cap /> ⭐</>} name="points" type="number" min={0} defaultValue={String(defaults?.points ?? 0)} />
