@@ -18,6 +18,7 @@
     "db:studio": "prisma studio",
     "db:backup": "node scripts/backup-db.mjs",
     "test": "vitest run",
+    "test:zones": "node scripts/test-zones.mjs",
     "test:db": "vitest run --mode db --no-file-parallelism .db.test",
     "test:e2e": "playwright test",
     "deps:check": "node scripts/check-deps.mjs",

@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { getCalendarEvents } from "./calendar";
 
 /** Outlook answers with the all-day event next to the range; the week leaves it out. */
 vi.mock("./client", async (original) => ({
@@ -11,7 +12,6 @@ vi.mock("./client", async (original) => ({
 }));
 
 test("a week read live from Outlook ends on Saturday", async () => {
-  const { getCalendarEvents } = await import("./calendar");
   const r = await getCalendarEvents("mom", { start: new Date(2026, 11, 20), end: new Date(2026, 11, 27) });
   expect(r.ok && r.events.map((e) => e.subject)).toEqual(["Saturday"]);
 });

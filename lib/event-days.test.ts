@@ -28,6 +28,7 @@ describe("events by the household's day", () => {
   });
 
   test("Monday's all-day event comes after Sunday evening, and before Monday morning", () => {
+    applyProcessZone("America/New_York");
     const rows = [row("Mon 9 AM", "2026-12-21T14:00:00Z", false), row("Mon all day", "2026-12-21T00:00:00Z", true), row("Sun 8 PM", "2026-12-21T01:00:00Z", false)];
     expect(rows.sort(byDay).map((r) => r.title)).toEqual(["Sun 8 PM", "Mon all day", "Mon 9 AM"]);
     expect(shapeCopiedEvents(rows.reverse(), { id: "mom", adult: true }, new Map()).map((e) => e.subject)).toEqual(["Sun 8 PM", "Mon all day", "Mon 9 AM"]);

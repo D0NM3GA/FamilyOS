@@ -189,6 +189,7 @@ machine too; what matters is in docs/PLAN.md and docs/BUILD.md.
 
 ```bash
 npm run test        # vitest — scheduler + assignment engine
+npm run test:zones  # the unit tests again in other time zones, with the clock at year end, leap day and clock changes
 npm run test:db     # database tests: backup restore, garage-supply stock (dev Postgres, throwaway households)
 npm run test:e2e    # browser tests on a production build and a fresh database (see Testing)
 npm run lint        # eslint
@@ -208,7 +209,7 @@ Three kinds of tests, all run by GitHub Actions on every pull request and every 
 
 | What | Command | Needs |
 | --- | --- | --- |
-| Lint, types, privacy check, unit tests | `npm run lint`, `npx tsc --noEmit`, `npm run privacy:check`, `npm test` | the two keys in `.env` (no database) |
+| Lint, types, privacy check, unit tests | `npm run lint`, `npx tsc --noEmit`, `npm run privacy:check`, `npm test`, `npm run test:zones` | the two keys in `.env` (no database) |
 | Migrations match the schema, database tests | `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`, `npm run test:db` | Postgres (`npm run db:up`); the tests make and drop their own scratch databases |
 | Browser tests | `npm run test:e2e` | Postgres, and Chromium once: `npx playwright install --no-shell chromium` (on Linux, add `--with-deps` for its system libraries) |
 | The server installer on Debian 13 (`.github/workflows/setup.yml`, when a change touches it, and every Monday) | `scripts/setup/test/run.sh` | Docker; it boots a Debian 13 container with systemd and installs the newest published images from `main` |
