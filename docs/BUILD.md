@@ -2884,3 +2884,59 @@ Changed 2026-12-16.
   `.github/workflows/setup.yml` sets it because CI runners share addresses.
 - **Tests:** `scripts/setup/test/run.sh` no longer needs `GH_TOKEN` and fails if gh on the test
   machine is signed in.
+
+### After Phase 70: the setup code
+
+Changed 2026-12-24 (the owner's call). Part 2 of 5 of making Cloudflare optional.
+
+- **Why:** the first visitor to `/setup` became the admin. Behind Cloudflare Access that was the
+  family; without it, any device on the home network can reach a new install before its owner does.
+  Portainer had the same first-visitor window, limited to five minutes, and it became a takeover
+  advisory (GHSA-x626-fcwx-f5pc), including through its restore route.
+- **The code:** `sudo familyos setup-code` runs `scripts/setup-code.sh` on the server. It makes 12
+  characters from 32 symbols (60 bits, from `openssl rand`; no 0, O, 1 or I), shows them on the
+  terminal and writes `/etc/familyos/setup-code/state.json`: an id, the code's SHA-256,
+  `createdAt` and `expiresAt`, 24 hours apart. The file belongs to uid 1000, mode 400, and
+  `docker-compose.prod.yml` mounts its folder read-only into the app. The script refuses when its
+  output isn't a terminal, when the database doesn't answer and once a household exists. Running it
+  again replaces the code.
+- **The app** (`lib/security/setup-code.ts`) reads the file on every check, never from a cache, and
+  refuses one that is malformed, expired or longer than 24 hours. Hashes are compared with
+  `timingSafeEqual`. The right code sets the `setup_claim` cookie: the code's id and an end time an
+  hour away, signed with a key derived from `BETTER_AUTH_SECRET` (HttpOnly, Secure, SameSite=Lax). A
+  new code ends every earlier claim.
+- **Where the claim is checked:** the setup form (`startSetup`, `createSetupToken`), both ends of the
+  first passkey's registration (`lib/passkey-hooks.ts`), every provider sign-in while there is no
+  household, Microsoft's included (`lib/oidc-sign-up.ts`), `completeSetup`, and `finishSetup`, inside
+  the lock that makes the household. With two people holding the code, the first to finish wins.
+- **Limits:** 10 tries a minute per client address, in the `rate_limit` table
+  (`lib/setup-code-attempts.ts`). There is no limit across all addresses, because a stranger could
+  use it up to keep the owner out. For the same reason a request whose address is unknown isn't
+  limited; the app logs `setup.code_no_address`. The code's 60 bits are what stops guessing.
+- **Fixed:** 20 setup forms sent without signing in blocked setup for 15 minutes. `createSetupToken`
+  now needs the claim, and past 20 live tokens it deletes the oldest.
+- **No off switch.** Only a server that isn't a production build goes without; Next writes `NODE_ENV`
+  into the build, so an environment variable can't change it. The browser and container tests write
+  a state file (`e2e/setup-code-state.mjs`) and type the code.
+- **Existing installs** with a household are unaffected. One with no household closes on update;
+  `familyos update` and `scripts/deploy.sh` print the command. A restore needs no code: it brings a
+  household. Unattended installs print the command, never a code.
+- **What it protects against:** someone who can reach the address (home network, internet, another
+  Cloudflare Access user) claiming the install first, guessing the code, reusing an old one, editing
+  the cookie or calling the routes behind the page.
+- **Remaining risks:**
+  - Anyone with root or Docker access on the server can make a code or write the state file. They
+    can read the database already.
+  - Anyone who sees the terminal, its scrollback or a recording of it has the code until it expires
+    or the app is set up.
+  - A phishing copy of the setup page can collect the code and use it. The script prints the app's
+    own address and says to type it nowhere else.
+  - Someone with the code can sign in before it is replaced. That sign-in stays, with no person and
+    no household, and can't finish setup.
+  - Clients that share one address share its 10 tries: a home behind Cloudflare, or a proxy missing
+    from `TRUSTED_PROXIES`. One of them can hold the others up for as long as it keeps trying.
+  - With no proxy in front of the app, a client can send a different `X-Forwarded-For` each time and
+    get past the limit on tries.
+- **Tests:** `lib/security/setup-code.test.ts`, `lib/setup-code.db.test.ts` (each way in without a
+  claim, replaced and expired codes, two people at once, the limit, no code in the log),
+  `e2e/setup-code.spec.ts`, and step 1c of `scripts/setup/test/run.sh` (the script on Debian 13).

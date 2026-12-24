@@ -18,8 +18,10 @@
 // E2E_SKIP_BUILD=1 reuses the last build (it must have been made by this script).
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeSetupCodeState } from "./setup-code-state.mjs";
 
 const root = join(import.meta.dirname, "..");
 const PORT = process.env.E2E_PORT ?? "3100";
@@ -75,8 +77,22 @@ const appUrl = (() => {
   return u.toString();
 })();
 
+// A new install needs the setup code: its state file, as scripts/setup-code.sh would write it. The
+// tests type the code itself (playwright.config.ts makes one for each run).
+if (!process.env.E2E_SETUP_CODE) {
+  console.error("E2E_SETUP_CODE isn't set: run the browser tests with npm run test:e2e.");
+  process.exit(1);
+}
+const setupCodeDir = mkdtempSync(join(tmpdir(), "familyos-e2e-"));
+process.on("exit", () => rmSync(setupCodeDir, { recursive: true, force: true }));
+const setupCodeState = join(setupCodeDir, "state.json");
+writeSetupCodeState(setupCodeState, process.env.E2E_SETUP_CODE);
+
 const env = {
   ...process.env,
+  SETUP_CODE_STATE: setupCodeState,
+  // The server gets the hash only, as on a real one.
+  E2E_SETUP_CODE: "",
   NODE_ENV: "production",
   DATABASE_URL: appUrl,
   // The owner's login reaches only the migrate step below, never the build or the server.

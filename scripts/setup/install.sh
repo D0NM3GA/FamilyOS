@@ -390,7 +390,7 @@ step_folders() {
   fi
   [ "$(stat -c %U "$APP_DIR/.git")" = "$OWNER" ] || chown -R "$OWNER:$OWNER" "$APP_DIR"
   install -d -m 700 -o "$OWNER" -g "$OWNER" "$ETC" "$SECRETS" "$BACKUP_DIR"
-  install -d -m 755 -o root -g root "$ETC/break-glass"
+  install -d -m 755 -o root -g root "$ETC/break-glass" "$ETC/setup-code"
   install -d -m 700 -o root -g root "$ETC/break-glass-certs" /var/lib/familyos /var/lib/familyos/lego
   local f
   for f in backup cert break-glass; do
@@ -704,7 +704,21 @@ say "Backups     daily at $BACKUP_TIME to $BACKUP_DIR$([ "$NAS_TYPE" = none ] ||
 say "Log         $SETUP_LOG"
 echo >&7
 say "${C_B}Next${C_0}"
-say "1. Open $APP_URL and finish the guided setup before telling anyone the address:"
-say "   whoever opens it first becomes the household's admin."
+# The setup code comes last, so nothing scrolls it away, and only on a terminal: an unattended
+# install's output is usually kept. A version from before the code has no such script.
+if [ ! -x "$APP_DIR/scripts/setup-code.sh" ]; then
+  say "1. Open $APP_URL and finish the guided setup before telling anyone the address:"
+  say "   whoever opens it first becomes the household's admin."
+elif [ -z "$INTERACTIVE" ]; then
+  say "1. Make the setup code, then open $APP_URL and type it: ${C_B}sudo familyos setup-code${C_0}"
+elif (cd "$APP_DIR" && as_owner scripts/setup-code.sh needed); then
+  show_code=1
+  say "1. Open $APP_URL, type the setup code below and finish the guided setup."
+else
+  say "1. Open $APP_URL and sign in."
+fi
 say "2. Later: ${C_B}sudo familyos${C_0} for updates, roll-backs, checks, backups and the restore drill."
+if [ -n "${show_code:-}" ]; then
+  (cd "$APP_DIR" && scripts/setup-code.sh) || say_warn "No setup code yet: sudo familyos setup-code"
+fi
 echo >&7

@@ -21,8 +21,9 @@ const CORE = new Set(["requireActiveProfile", "requireAdult", "requireAdmin", "r
 
 /** "file:action" → why it starts differently. */
 const ALLOWED: Record<string, string> = {
-  "app/setup/actions.ts:startSetup": "the first visitor, before anyone exists: refuses once set up",
-  "app/setup/actions.ts:completeSetup": "the first visitor's own new sign-in: checks the session itself",
+  "app/setup/actions.ts:claimSetup": "whoever has the setup code, before anyone exists: refuses once set up, then limits tries",
+  "app/setup/actions.ts:startSetup": "before anyone exists: refuses once set up, then checks the setup code's claim",
+  "app/setup/actions.ts:completeSetup": "the first admin's own new sign-in: checks the session itself, then the claim",
   "app/invite/[token]/actions.ts:startProviderInvite": "an invitee before they have a profile: the token is the check",
   "app/profiles/actions.ts:selectOwnProfile": "the profile picker: checks the sign-in itself (getAuthPerson)",
   "app/profiles/actions.ts:continueAsYourself": "the profile picker: checks the sign-in itself (getAuthPerson)",

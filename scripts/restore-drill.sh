@@ -35,7 +35,7 @@ work="$(mktemp -d)"
 chmod 700 "$work"
 compose=(docker compose -p familyos-drill -f docker-compose.prod.yml)
 cleanup() {
-  FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" FAMILYOS_BREAK_GLASS_DIR="$work/break-glass" \
+  FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" FAMILYOS_BREAK_GLASS_DIR="$work/break-glass" FAMILYOS_SETUP_CODE_DIR="$work/setup-code" \
     FAMILYOS_EDGE_SUBNET=172.30.142.0/24 "${compose[@]}" down -v --remove-orphans > /dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -44,7 +44,7 @@ fail() { echo "DRILL FAILED: $*" >&2; exit 1; }
 
 key() { openssl rand -base64 32; }
 password="$(openssl rand -hex 18)"
-mkdir -p "$work/secrets" "$work/break-glass"
+mkdir -p "$work/secrets" "$work/break-glass" "$work/setup-code"
 printf '%s' "$password" > "$work/secrets/db_password"
 printf 'unused' > "$work/secrets/tunnel_token"
 printf 'unused' > "$work/secrets/cf_dns_token"
@@ -56,7 +56,7 @@ BETTER_AUTH_SECRET=$(key)
 INTEGRATION_ENCRYPTION_KEY=$(key)
 BACKGROUND_JOBS=0
 ENV
-export FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" FAMILYOS_BREAK_GLASS_DIR="$work/break-glass"
+export FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" FAMILYOS_BREAK_GLASS_DIR="$work/break-glass" FAMILYOS_SETUP_CODE_DIR="$work/setup-code"
 # Its own network, so the drill can run beside the real stack.
 export FAMILYOS_EDGE_SUBNET=172.30.142.0/24 FAMILYOS_APP_IP=172.30.142.20 FAMILYOS_TUNNEL_IP=172.30.142.10
 

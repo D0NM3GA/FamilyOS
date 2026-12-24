@@ -72,7 +72,9 @@ From the password manager (names only here, never the values):
    `INTEGRATION_ENCRYPTION_KEY`, step 2 didn't take: stop and check `familyos.env`. It installs
    the newest version from `main` (the newest code runs any older backup: its migrations bring
    the data forward), mounts the NAS, writes the nightly jobs and starts the app on an empty
-   database. Don't open the address yet: the empty app would offer to set up a new household.
+   database. It ends by showing a setup code: ignore it, and don't open the address yet. The code is
+   for setting up a new household; restoring a backup needs none, and once it's restored the code
+   opens nothing.
 
    Its first backup is of that empty database, so in the next step choose the backup by its time,
    not the newest file.

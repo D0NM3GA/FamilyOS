@@ -35,6 +35,10 @@ test.afterAll(async () => {
 test("a new install opens on setup, which makes a passkey and signs you in", async () => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/setup$/);
+  // The setup code from the server first (e2e/setup-code.spec.ts has its refusals).
+  await page.getByLabel("Setup code").fill(process.env.E2E_SETUP_CODE ?? "");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByLabel("Your household's name")).toBeVisible();
   await expectAccessible(page, "/setup");
 
   await page.getByLabel("Your household's name").fill("The Parkers");

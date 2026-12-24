@@ -242,6 +242,8 @@ What it does:
 5. Picks the newest version published from `main`, checks its signed build records and starts it
    (section 15 says what that checks).
 6. Makes the first backup, then checks everything it set up and lists anything left to fix.
+7. Shows the **setup code** you type in the app to claim it (section 8). An install run without
+   questions doesn't show one: run `sudo familyos setup-code` when you're ready.
 
 If a step fails, fix what it says and run the same command again: finished steps are skipped. It
 never replaces a key or password that already exists. To change an answer later, run
@@ -253,10 +255,12 @@ then go straight on to section 8.
 ### The `familyos` command
 
 `sudo familyos` opens a menu to check the server, update, roll back, back up now, run the restore
-drill, switch break-glass on or off, and follow the app's log. Each is also a command:
+drill, switch break-glass on or off, follow the app's log, and make a new install's setup code. Each
+is also a command:
 
 | Command | Does |
 | --- | --- |
+| `sudo familyos setup-code` | Shows the one-time code a new install's setup page asks for (section 8) |
 | `sudo familyos check` | Checks the server, the settings, the app, the backups and break-glass, and says what to fix |
 | `sudo familyos update [commit]` | Moves to the newest version published from `main`, or that commit (section 15) |
 | `sudo familyos rollback` | Goes back to the version that ran before the last update |
@@ -330,13 +334,29 @@ jars and stored connections can't come back.
 
 ## 8. First run: setup and the guided setup
 
-**Do this straight after the first start, before you tell anyone the address.** Until a household
-exists, whoever opens the address first sets it up and becomes its admin. (Cloudflare Access
-already keeps strangers away, but don't leave it waiting.)
+Whoever sets the app up becomes its admin, so a new install asks for a **setup code** that only the
+server can show. Being first to open the address isn't enough. Every new install asks for it, with or
+without Cloudflare, and there is no setting to turn it off.
 
-1. Open the address. A brand-new install goes to **`/setup`**: name the household and make your
-   passkey (or, with Microsoft on, sign in with a Microsoft account that has the Admin role).
-   Afterwards `/setup` is gone for good.
+The installer shows the code at the end, like `ABCD-EFGH-2345`. To get one later, or a new one:
+
+```bash
+sudo familyos setup-code
+```
+
+- It works for **24 hours**, or until the app is set up. Running the command again makes a new code;
+  the old one stops working at once, and so does any browser that already typed it.
+- It's shown on the screen only, and kept nowhere. Whoever has it can become the admin, so type it
+  only at your app's own address, and don't send it to anyone.
+- Until there's a code, the setup page says it's closed and names the command.
+- Ten tries a minute from one address, then a minute's wait. Nobody else's tries hold you up, unless
+  they reach the app from the same address as you (the same home, through Cloudflare).
+- Once the app has a household, the command refuses and the code opens nothing.
+
+1. Open the address. A brand-new install goes to **`/setup`**: type the setup code (capitals, spaces
+   and dashes don't matter), then name the household and make your passkey (or, with Microsoft on,
+   sign in with a Microsoft account that has the Admin role). You have an hour from typing the code;
+   after that the page asks for it again. Afterwards `/setup` is gone for good.
 2. The **guided setup** (`/settings/get-started`) follows. Five short steps, each skippable:
    - **Household basics:** where home is (use this device's location, or type a ZIP code; the app
      keeps it to about a kilometre, for rain warnings on outdoor chores) and the time zone (taken
@@ -1039,6 +1059,10 @@ The steps the installer takes, for a server set up without it or to check its wo
     The last two only with break-glass (section 14). Leave out `BACKUP_RCLONE_REMOTE=…` without
     an off-site copy.
 12. **The first break-glass certificate** (with break-glass): `sudo /opt/familyos/scripts/break-glass-cert.sh`.
-13. **A first backup**, to see it work: `/opt/familyos/scripts/backup-prod.sh` with the same
+13. **The setup code's folder**, which the app reads and only root writes:
+    `sudo install -d -m 755 -o root -g root /etc/familyos/setup-code` (Docker makes it at the first
+    start if it's missing). When you're ready to set the app up, `sudo /opt/familyos/scripts/setup-code.sh`
+    shows the code to type (section 8).
+14. **A first backup**, to see it work: `/opt/familyos/scripts/backup-prod.sh` with the same
     settings as the cron line.
-14. **Check it all:** `sudo /opt/familyos/scripts/setup/doctor.sh`.
+15. **Check it all:** `sudo /opt/familyos/scripts/setup/doctor.sh`.

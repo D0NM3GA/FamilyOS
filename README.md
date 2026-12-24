@@ -214,7 +214,7 @@ Three kinds of tests, all run by GitHub Actions on every pull request and every 
 | The server installer on Debian 13 (`.github/workflows/setup.yml`, when a change touches it, and every Monday) | `scripts/setup/test/run.sh` | Docker; it boots a Debian 13 container with systemd and installs the newest published images from `main` |
 
 The **browser tests** (`e2e/`, Playwright) play one made-up household's first day on a brand-new
-install (`e2e/smoke.spec.ts`): Dad sets the app up with a passkey, invites Mom, who joins from a
+install (`e2e/smoke.spec.ts`): Dad types the setup code and sets the app up with a passkey, invites Mom, who joins from a
 second browser with her own; every app's page (from `lib/apps.ts`, so a new app is covered) and
 every Settings page opens with no error screen, console error or server error; Dad signs out and
 back in; and, signed out, the setup page, an app's page and a made-up invite stay shut. Every one
@@ -222,7 +222,8 @@ of those pages, plus setup, an invite, the profile picker and sign-in, is checke
 accessibility (Phase 44.1, below), and the Shop list is opened with the network off (Phase 44.2).
 `e2e/doors.spec.ts` checks what doesn't need a household: the sign-in routes the app turns off,
 the dev sign-in and the dev-only pages answer 404, and a page, an API route and a static file
-carry the security headers. Passkeys come from Chromium's built-in virtual authenticator, so
+carry the security headers. `e2e/setup-code.spec.ts` checks the setup code's page and that the routes
+behind it are shut without the code. Passkeys come from Chromium's built-in virtual authenticator, so
 nothing touches a real device.
 
 `npm run test:e2e` builds the app for production and starts it on http://localhost:3100
@@ -233,7 +234,8 @@ the dev sign-in, background jobs, Microsoft, an OIDC provider, Sentry (and its b
 alert email, phone push, receipt reading and the contact address all off, whatever `.env` says;
 its time zone is this machine's, as the browser's is. `E2E_SKIP_BUILD=1` reuses the last build (it must be one this
 script made); `E2E_BASE_URL=<address>` runs the tests against a server that's already running
-on a fresh install instead (a container, say). A failure leaves a trace in `test-results/`:
+on a fresh install instead (a container, say); set `E2E_SETUP_CODE` to its setup code
+(`scripts/container-test.sh` does). A failure leaves a trace in `test-results/`:
 `npx playwright show-trace <path>`.
 
 **Accessibility (Phase 44.1).** The target is WCAG 2.2 AA. `@axe-core/playwright` runs axe's
@@ -1398,12 +1400,19 @@ stack traces are readable anyway.
 ## How access works (and what's still not built)
 
 **Setting up a new install (Phase 40.1c).** The first page a brand-new install shows is
-`/setup`: whoever opens it first names the household and becomes its admin, with a **passkey**
-on their device (or, if the install has Microsoft, by signing in with a Microsoft account that
-has the Admin role). **Finish setup right after installing, before anyone else can reach the
-address**: until it's done, anyone who opens it could set the app up instead (the owner's call:
-a first-visitor setup rather than a one-time link from the server). Once a household exists,
-`/setup` is gone.
+`/setup`: whoever has the **setup code** names the household and becomes its admin, with a
+**passkey** on their device (or, if the install has Microsoft, by signing in with a Microsoft
+account that has the Admin role). Once a household exists, `/setup` is gone.
+
+**The setup code (2026-12-24, the owner's call; it replaces a first-visitor setup).**
+`sudo familyos setup-code` (`scripts/setup-code.sh`) makes a 12-character code on the server and shows
+it on the terminal. The app reads a state file holding the code's SHA-256, an id and its dates
+(`/etc/familyos/setup-code/state.json`, mounted read-only). Typing the code sets a signed cookie for
+an hour; the setup form, the first passkey, every provider sign-in and the making of the household
+each check it (`lib/security/setup-code.ts`). A code lasts 24 hours, a new one replaces it, and it
+opens nothing once there's a household. Without one, `/setup` is closed. Only a server that isn't a
+production build (`npm run dev`) goes without. The threat model is in docs/BUILD.md, "After Phase 70:
+the setup code".
 
 **Passkeys** sign grown-ups in with their device's own PIN, fingerprint or face; kids stay on
 PIN profiles under a grown-up's sign-in. A passkey belongs to the address the app is served
@@ -1449,7 +1458,7 @@ the redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc`, set the four `O
 (`email_verified` in its ID token or userinfo response) for invites to use it. At start the
 app checks it can reach the provider; if it can't, the app starts without it and the sign-in page
 just doesn't offer it until a restart (the owner's call). Nobody gets in through it uninvited:
-the first visitor can set the app up with it, and after that an admin's invite offers "Use
+whoever has the setup code can set the app up with it, and after that an admin's invite offers "Use
 <provider> instead" next to the passkey, which only works with an account whose email the
 provider has confirmed and that matches the invite's (a reset's link stays passkey-only).
 Signing out leaves the app, not the provider; "sign in again" asks the provider to check again

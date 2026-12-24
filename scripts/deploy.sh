@@ -159,3 +159,8 @@ log "starting, and waiting for the app to be healthy"
 "${compose[@]}" up -d --wait
 trap - ERR
 log "done: $tag is running ($image@$app_digest)"
+# A server nobody has set up yet stays closed until there's a setup code. The code itself is never made
+# here: this output usually goes to a log.
+if scripts/setup-code.sh needed; then
+  log "this app has no household yet: sudo familyos setup-code makes the code its setup page asks for"
+fi

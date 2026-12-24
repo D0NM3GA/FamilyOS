@@ -38,7 +38,8 @@ Vehicles have their own model, since mileage isn't knowable in advance the way a
 
 - **Sign-in through trusted libraries, never home-made.** Better Auth handles Microsoft Entra
   ID, any one OIDC provider, and passkeys. A first-run setup makes the first admin with a
-  passkey, since most families won't have SSO.
+  passkey, for whoever has the one-time setup code from the server, since most families won't
+  have SSO.
 - **Kids don't need accounts.** A Netflix-style profile picker with a PIN inside a grown-up's
   household session. PINs are hashed with Argon2id (explicit settings, rehashed on login).
 - **Roles live in Entra for Microsoft users.** Entra app roles (Admin, Adult) arrive as token

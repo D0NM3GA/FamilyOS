@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { APIError } from "better-auth/api";
 import { OIDC_PROVIDER_ID } from "@/lib/oidc-config";
 import { isSetUp } from "@/lib/setup";
+import { hasSetupClaim, SETUP_CLAIM_COOKIE, SETUP_CODE_NEEDED } from "@/lib/security/setup-code";
 import { readInvite } from "@/lib/invites";
 import { currentAuthSecret } from "@/lib/auth-secret";
 
@@ -9,10 +10,14 @@ import { currentAuthSecret } from "@/lib/auth-secret";
  * Phase 40.3: who may make a new sign-in through the OIDC provider. The provider refuses unknown
  * accounts (`disableImplicitSignUp`) unless the sign-in asks to sign up, and asking is the
  * browser's to do, so lib/auth.ts's `before` hook on /sign-in/social checks it here: only while
- * the install isn't set up yet (the first visitor, as with passkeys and Microsoft), or with a
+ * the install isn't set up yet (by someone with the setup code, as with a passkey), or with a
  * live invite the browser just opened (the `invite_start` cookie, set by the invite page and
  * signed so it can't be made up). Without this, anyone with an account at a public provider
  * could fill the database with sign-ins. Microsoft never needs to ask, so it never may.
+ *
+ * While the install isn't set up, no provider sign-in starts at all, Microsoft's included (it
+ * never asks to sign up, but makes a new sign-in all the same), without the setup code's claim
+ * (lib/security/setup-code.ts).
  *
  * Also refused, for every provider: signing in with an ID token sent by the browser (it skips
  * PKCE and the server's own nonce; this app never uses it), and extra scopes.
@@ -58,9 +63,11 @@ export async function checkSocialSignIn(body: unknown, cookie: (name: string) =>
   const b = (body ?? {}) as SocialBody;
   if (b.idToken !== undefined) throw refuse("This way of signing in isn't available.");
   if (b.scopes !== undefined) throw refuse("This way of signing in isn't available.");
+  const setUp = await isSetUp();
+  if (!setUp && !(await hasSetupClaim(cookie(SETUP_CLAIM_COOKIE)))) throw refuse(SETUP_CODE_NEEDED);
   if (!b.requestSignUp) return;
   if (b.provider !== OIDC_PROVIDER_ID) throw refuse("This way of signing in isn't available.");
-  if (!(await isSetUp())) return;
+  if (!setUp) return;
   const token = tokenFromInviteStart(cookie(INVITE_START_COOKIE));
   const invite = token ? await readInvite(token) : null;
   // A reset's link makes a new passkey only (the owner's call, 2026-10-14).
