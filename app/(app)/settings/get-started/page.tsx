@@ -19,7 +19,6 @@ import { HomeLocation } from "@/components/home-location";
 import { SignInAgain } from "@/components/sign-in-again";
 import { SubmitButton } from "@/components/submit";
 import { btn, btnPrimary } from "@/components/styles";
-import { LookChooser } from "@/components/look-sheet";
 import { LookForm } from "../make-it-yours/look-form";
 import { lookFormDefaults } from "../make-it-yours/defaults";
 import { AppSwitchList } from "../apps/app-switch-list";
@@ -28,9 +27,11 @@ import { AddPasskey } from "../passkeys/add-passkey";
 import { InviteForm } from "../sign-in/invite-form";
 import { MyPin } from "../my-pin";
 import { loadSetupChecklist } from "../setup-facts";
-import { continueSetup } from "./actions";
+import { continueSetup, saveLookAndContinue } from "./actions";
 import { AddMember } from "./add-member";
+import { MascotStep } from "./mascot-step";
 import { nextStep, previousStep, STEPS, stepOf, type StepId } from "./steps";
+import { YourLookStep } from "./your-look-step";
 
 export const metadata = { title: "Get started" };
 
@@ -77,16 +78,19 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
           <div className="h-full rounded-full bg-ink dark:bg-sun" style={{ width: `${Math.round((index / (STEPS.length - 1)) * 100)}%` }} />
         </div>
         <Step step={step} profile={profile} />
-        {step !== "done" && <Footer step={step} />}
+        {!OWN_FOOTER.includes(step) && <Footer step={step} />}
       </div>
     </div>
   );
 }
 
+/** Steps whose Continue sits inside their own form and saves it (and "done", which has none). */
+const OWN_FOOTER: StepId[] = ["look", "yourlook", "mascot", "done"];
+
 function Heading({ n, title, intro }: { n?: number; title: string; intro?: string }) {
   return (
     <div>
-      {n && <p className="text-sm font-extrabold text-muted-foreground">Step {n} of 6</p>}
+      {n && <p className="text-sm font-extrabold text-muted-foreground">Step {n} of {STEPS.length - 2}</p>}
       {/* Keyed on the title, so each new step's heading takes focus. */}
       <FocusHeading key={title} className="font-heading text-3xl font-extrabold leading-tight text-foreground sm:text-4xl">
         {title}
@@ -98,7 +102,16 @@ function Heading({ n, title, intro }: { n?: number; title: string; intro?: strin
 
 function Footer({ step }: { step: StepId }) {
   return (
-    <form action={continueSetup.bind(null, step)} className="flex flex-wrap items-center gap-3 border-t-2 border-border pt-5">
+    <form action={continueSetup.bind(null, step)}>
+      <FooterRow step={step} />
+    </form>
+  );
+}
+
+/** Back, Skip and Continue; Continue submits whichever form this is in. */
+function FooterRow({ step }: { step: StepId }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-t-2 border-border pt-5">
       {step !== "welcome" && (
         <Link href={`${SETUP_PATH}?step=${previousStep(step)}`} className={btn}>
           Back
@@ -110,8 +123,8 @@ function Footer({ step }: { step: StepId }) {
           Skip for now
         </Link>
       )}
-      <SubmitButton className={btnPrimary}>{step === "welcome" ? "Let's go" : step === "phone" ? "Finish" : "Continue"}</SubmitButton>
-    </form>
+      <SubmitButton className={btnPrimary}>{step === "welcome" ? "Let's go" : step === "mascot" ? "Finish" : "Continue"}</SubmitButton>
+    </div>
   );
 }
 
@@ -130,7 +143,7 @@ async function Step({ step, profile }: { step: StepId; profile: Profile }) {
           <p className="font-hand text-3xl text-brand-text">{people > 1 ? "Welcome back." : signIn?.passkey ? "Your passkey is made. Nice." : "You're signed in. Nice."}</p>
           <Heading
             title={`Let's get your family settled in, ${profile.firstName}.`}
-            intro="Six short steps, about five minutes. Each one makes the app more useful from day one. Skip any you like: the app works without them, and Settings keeps a list of what's left."
+            intro="Seven short steps, about five minutes. Each one makes the app more useful from day one. Skip any you like: the app works without them, and Settings keeps a list of what's left."
           />
           <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-3">
             {[
@@ -140,6 +153,7 @@ async function Step({ step, profile }: { step: StepId; profile: Profile }) {
               ["Who's in your family", "So everyone gets their own chores, meds and calendar"],
               ["Pick your apps", "Short menus, with only what you use"],
               ["Phone and safety", "Reminders that reach you, and no lockouts"],
+              ["Meet the mascot", "He says hello, and you decide if he stays"],
             ].map(([title, why]) => (
               <li key={title} className="rounded-2xl bg-muted p-4">
                 <p className="font-extrabold text-foreground">{title}</p>
@@ -176,8 +190,8 @@ async function Step({ step, profile }: { step: StepId; profile: Profile }) {
     case "look":
       return (
         <div className="space-y-5">
-          <Heading n={2} title="Make it yours" intro="Your family's name, its color and what the kids earn, on every screen and every device. Save, then Continue." />
-          <LookForm defaults={await lookFormDefaults(profile.householdId)} />
+          <Heading n={2} title="Make it yours" intro="Your family's name, its color and what the kids earn, on every screen and every device. Continue saves it." />
+          <LookForm defaults={await lookFormDefaults(profile.householdId)} setup={{ save: saveLookAndContinue, footer: <FooterRow step="look" /> }} />
         </div>
       );
 
@@ -186,8 +200,8 @@ async function Step({ step, profile }: { step: StepId; profile: Profile }) {
       await prisma.person.updateMany({ where: { id: profile.id, lookPromptSeenAt: null }, data: { lookPromptSeenAt: new Date() } });
       return (
         <div className="space-y-5">
-          <Heading n={3} title="Your look" intro="Tap one and the whole app tries it on. This one's just for you: everyone in the family picks their own, whenever they like. Keep it, then Continue." />
-          <LookChooser />
+          <Heading n={3} title="Your look" intro="Tap one and the whole app tries it on. This one's just for you: everyone in the family picks their own, whenever they like. Continue keeps it." />
+          <YourLookStep next={`${SETUP_PATH}?step=${nextStep("yourlook")}`} footer={<FooterRow step="yourlook" />} />
         </div>
       );
 
@@ -264,6 +278,16 @@ async function Step({ step, profile }: { step: StepId; profile: Profile }) {
               <AddPasskey />
             </section>
           )}
+        </div>
+      );
+    }
+
+    case "mascot": {
+      const { mascotOn, mascotName } = await lookFormDefaults(profile.householdId);
+      return (
+        <div className="space-y-5">
+          <Heading n={7} title="Someone wants to say hello" />
+          <MascotStep on={mascotOn} name={mascotName} footer={<FooterRow step="mascot" />} />
         </div>
       );
     }

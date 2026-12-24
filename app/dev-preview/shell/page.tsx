@@ -56,7 +56,7 @@ export default async function ShellPreviewPage({
         <AppLauncher />
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <NavRail />
-          <main id="main" className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-muted">
+          <main id="main" className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain bg-muted">
             {big ? (
               <BigHome
                 viewerId={id}
