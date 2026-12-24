@@ -136,13 +136,20 @@ function taskEvent(t: SyncSources["tasks"][number], zones: Zones): DesiredEvent 
   if (!t.timed) {
     return withHash(key, allDay(subject, t.dueDate.getFullYear(), t.dueDate.getMonth() + 1, t.dueDate.getDate(), zones.allDay));
   }
-  const end = new Date(t.dueDate.getTime() + TIMED_MINUTES * 60_000);
+  const start = localDateTime(t.dueDate);
+  let end = localDateTime(new Date(t.dueDate.getTime() + TIMED_MINUTES * 60_000));
+  // The hour that repeats when the clocks go back: 1:45 plus half an hour reads 1:15, before the
+  // start, and Outlook refuses the event. Add the minutes to the clock time instead.
+  if (end <= start) {
+    const d = t.dueDate;
+    end = localDateTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes() + TIMED_MINUTES));
+  }
   return withHash(key, {
     subject,
     body: { contentType: "text", content: FOOTER },
     isAllDay: false,
-    start: { dateTime: localDateTime(t.dueDate), timeZone: zones.timed },
-    end: { dateTime: localDateTime(end), timeZone: zones.timed },
+    start: { dateTime: start, timeZone: zones.timed },
+    end: { dateTime: end, timeZone: zones.timed },
     showAs: "free",
     isReminderOn: false,
   });

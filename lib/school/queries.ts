@@ -1,3 +1,4 @@
+import { byDay } from "@/lib/event-days";
 import { prisma } from "@/lib/prisma";
 import { FEED_WHO, feedKids, feedScope } from "./feeds/scope";
 import { foldFeedEvents } from "./feeds/fold";
@@ -159,7 +160,7 @@ export async function getUpcomingSchoolEvents(viewer: Viewer, opts: { days: numb
   const allDayFrom = new Date(Date.UTC(y, m - 1, d));
   const allDayUntil = new Date(allDayFrom.getTime() + (opts.days + 1) * dayMs);
   const timedFrom = wallClockToInstant(y, m, d, 0, 0, 0, opts.timeZone);
-  const timedUntil = new Date(timedFrom.getTime() + (opts.days + 1) * dayMs);
+  const timedUntil = wallClockToInstant(y, m, d + opts.days + 1, 0, 0, 0, opts.timeZone);
   const rows = await prisma.schoolFeedEvent.findMany({
     where: {
       feed: {
@@ -191,7 +192,9 @@ export async function getUpcomingSchoolEvents(viewer: Viewer, opts: { days: numb
       const kids = feedKids(feed);
       return { ...e, feedName: feed.name, family: feed.forFamily, whoIds: kids.ids, whoNames: kids.names };
     }),
-  ).map((e) => ({ ...e, who: e.whoNames.length ? e.whoNames.join(" & ") : e.feedName }));
+  )
+    .map((e) => ({ ...e, who: e.whoNames.length ? e.whoNames.join(" & ") : e.feedName }))
+    .sort(byDay);
 }
 
 /**
