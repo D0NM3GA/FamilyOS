@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { buildBackup } from "@/lib/backup/build";
@@ -79,7 +80,9 @@ describe.skipIf(!RUN)("money in backups (database)", { timeout: 60_000 }, () => 
     const text = JSON.stringify(backup);
     expect(backup.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
     expect(backup.sealedMoney?.jarCount).toBe(2);
-    expect(text).not.toMatch(/LEGO|COFFEE|SECRET|Grandma's/);
+    // Whole names as stored: "LEGO" alone turns up in random base64 by chance.
+    expect(text).not.toMatch(/lego store|lego\.com|COFFEE|SECRET SHOP|Grandma's/i);
+    expect(() => gunzipSync(Buffer.from(backup.sealedMoney!.sealed, "base64"))).toThrow();
     const opened = unsealMoney(backup.sealedMoney!);
     expect(opened.jars.map((j) => j.name).sort()).toEqual(["Family", "Grandma's"]);
     const lego = opened.jars.find((j) => j.name === "Family")!.transactions.find((x) => x.externalId === "l1")!;
@@ -92,7 +95,7 @@ describe.skipIf(!RUN)("money in backups (database)", { timeout: 60_000 }, () => 
     const mine = await buildMyMoneyBackup(ids.mom, ids.h, today);
     const text = JSON.stringify(mine);
     expect(mine.jars.map((j) => j.name)).toEqual(["Family"]);
-    expect(text).not.toMatch(/lego|LEGO|SECRET|Grandma/i);
+    expect(text).not.toMatch(/lego store|lego\.com|SECRET SHOP|Grandma/i);
     const jar = mine.jars[0];
     expect(jar.transactions.map((x) => x.description)).toEqual(["COFFEE"]);
     expect(jar.alwaysRules.map((r) => r.key)).toEqual(["coffee"]);

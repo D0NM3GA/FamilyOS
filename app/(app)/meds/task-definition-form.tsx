@@ -9,8 +9,6 @@ import { searchMedicationNames } from "./actions";
 import type { TaskFormState } from "./actions";
 import { stripDosageForm } from "@/lib/meds/rxterms";
 import { RewardWord } from "@/components/family-look";
-import { useHouseholdZone } from "@/components/household-zone";
-import { toISODate } from "@/lib/format";
 
 const FREQUENCIES = [
   { value: "ONCE", label: "Once" },
@@ -48,9 +46,8 @@ type Defaults = {
   frequencyType?: string;
   interval?: number | null;
   daysOfWeek?: number[];
-  startDate?: Date;
-  /** Phase 68a: a course's last day. */
-  endDate?: Date | null;
+  /** Phase 68a: a course's last day, "YYYY-MM-DD" like startDate. */
+  endDate?: string | null;
   points?: number;
   timesOfDay?: string[];
   assigneeIds?: string[];
@@ -67,6 +64,7 @@ type Defaults = {
 
 export function TaskDefinitionForm({
   action,
+  startDate,
   defaults,
   members,
   viewer,
@@ -77,6 +75,8 @@ export function TaskDefinitionForm({
   cancelHref,
 }: {
   action: Action;
+  /** "YYYY-MM-DD" from the server. A day worked out here would be saved a day off in a tab opened before a zone change. */
+  startDate: string;
   defaults?: Defaults;
   members: Member[];
   /** Who's filling it in: the person themselves or an admin may make a medicine private. */
@@ -87,7 +87,6 @@ export function TaskDefinitionForm({
   submitLabel: string;
   cancelHref: string;
 }) {
-  const zone = useHouseholdZone();
   const [state, formAction, pending, keptForm] = useKeptActionState<TaskFormState>(action, {});
   const [frequency, setFrequency] = useState(defaults?.frequencyType ?? "DAILY");
   // Phase 68a: a course ends after N days or on a date; a stored end shows as its date.
@@ -384,7 +383,7 @@ export function TaskDefinitionForm({
           </div>
           {endMode === "days" && <Field label="For how many days (the start day counts)" name="endDays" type="number" min="1" max="365" defaultValue="10" />}
           {endMode === "date" && (
-            <Field label="Last day" name="endDate" type="date" defaultValue={defaults?.endDate ? toISODate(defaults.endDate, zone) : ""} />
+            <Field label="Last day" name="endDate" type="date" defaultValue={defaults?.endDate ?? ""} />
           )}
           {endMode !== "never" && <p className="text-xs text-muted-foreground">After the last day it stops making doses and switches itself off.</p>}
         </fieldset>
@@ -425,7 +424,7 @@ export function TaskDefinitionForm({
           label="Starting"
           name="startDate"
           type="date"
-          defaultValue={toISODate(defaults?.startDate ?? new Date(), zone)}
+          defaultValue={startDate}
         />
   
         <Field label={<><RewardWord cap /> ⭐</>} name="points" type="number" defaultValue={String(defaults?.points ?? 0)} />

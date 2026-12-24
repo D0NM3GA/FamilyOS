@@ -31,7 +31,7 @@ describe.skipIf(!RUN)("money search, branch rules, paid bills, dinners (database
     const account = await prisma.finAccount.create({ data: { jarId: jar.id, source: "MANUAL", externalId: `a-${t}`, name: "Card" } });
     const dining = await prisma.finCategory.create({ data: { jarId: jar.id, key: "dining", name: "Dining", kind: "SPEND" } });
     const charge = (externalId: string, merchantKey: string, extra: Record<string, unknown> = {}) =>
-      prisma.finTransaction.create({ data: { jarId: jar.id, accountId: account.id, source: "MANUAL", externalId, postedOn: day("2026-11-02"), amountCents: -2400, description: merchantKey.toUpperCase(), merchantKey, ...extra } });
+      prisma.finTransaction.create({ data: { jarId: jar.id, accountId: account.id, source: "MANUAL", externalId, postedOn: day("2026-11-02"), amountCents: -2_468_013, description: merchantKey.toUpperCase(), merchantKey, ...extra } });
     await charge(`p1-${t}`, "joes pizza riverton");
     await charge(`p2-${t}`, "joes pizza springfield");
     // A surprise from Mom, hidden from Dad.
@@ -57,7 +57,8 @@ describe.skipIf(!RUN)("money search, branch rules, paid bills, dinners (database
     expect(groups.map((g) => g.title)).toEqual(["Money"]);
     expect(groups[0].items.map((i) => i.sublabel)).toEqual(["Family · 2026-11-02", "Family · 2026-11-02"]);
     expect(groups[0].items[0].href).toBe(`/finances/${ids.jar}?month=2026-11`);
-    expect(JSON.stringify(groups)).not.toMatch(/24\.00|2400/);
+    // Seven digits: a short amount turns up in the random ids by chance.
+    expect(JSON.stringify(groups)).not.toMatch(/24,?680\.13|2468013/);
     expect((await searchMoney(who.profile as never, "lunch")).map((g) => g.title)).toEqual(["Bills"]);
     // A charge with no merchant shows as "A charge", never the bank's raw text.
     await prisma.finTransaction.create({ data: { jarId: ids.jar, accountId: ids.account, source: "MANUAL", externalId: `k-${t}`, postedOn: new Date("2026-11-03T00:00:00Z"), amountCents: -1234, description: "POS PIZZAHUT 12.34", merchantKey: "-" } });

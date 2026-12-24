@@ -889,6 +889,15 @@ and invites, server and browser display, SQL `now()` and the tests themselves.
   (`lib/school/feeds/zones.ts`). Reading ten daily series that began in 2018 took 30.2 seconds and
   now takes 0.4.
 
+- **A tab open during a zone change:** the app layout isn't drawn again when a link is followed, so
+  the zone it gives client components stayed the old one. The chore and medicine forms worked out
+  their dates with it: after a change from Honolulu to New York, an open tab showed a December 24
+  start as December 23, and saving stored December 23. Now those two forms get their days as text
+  from the server, like every other form, and each page that draws a dose card, a time away from
+  home, the Store's orders, the Shop view or the restore form sends the zone with its own data
+  (`components/page-zone.tsx`). A form left open through a change is right too: it posts a date as
+  text, which the server reads in the new zone.
+
 **The design stays: one zone for the server process.** The other way is to pass the household's
 zone to every function that works with a day.
 
@@ -911,8 +920,14 @@ zone to every function that works with a day.
 - `lib/household-zone-guard.test.ts` refuses a day stepped by hand (`setDate`, or `today` plus
   milliseconds) outside `lib/tasks/schedule.ts`.
 
+- The same file refuses a page that draws one of those without `PageZone`, and a date box filled in
+  with a day the browser worked out. `e2e/smoke.spec.ts` follows links and saves in a tab opened
+  before a zone change.
+
 **Left, with the reason:**
 
+- The bell's "2 days ago" labels use the layout's zone, so in a tab open during a zone change they
+  can be a day off until the page is reloaded.
 - Two dose times an hour apart become one dose on the spring night when the first falls in the
   skipped hour (2:30 and 3:30 AM). Confirmed. Whether to keep both is a medicine decision: the
   owner's call.

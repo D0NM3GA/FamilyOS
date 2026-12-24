@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { updateTaskDefinition } from "../../actions";
 import { TaskDefinitionForm } from "../../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { toISODate } from "@/lib/format";
 
 export default async function EditChorePage({
   params,
@@ -49,6 +50,7 @@ export default async function EditChorePage({
       <div className="mt-6">
         <TaskDefinitionForm
           action={updateTaskDefinition.bind(null, definition.id)}
+          startDate={toISODate(definition.startDate)}
           members={members}
           submitLabel="Save changes"
           cancelHref="/chores/manage"
@@ -58,7 +60,6 @@ export default async function EditChorePage({
             frequencyType: definition.frequencyType,
             interval: definition.interval,
             daysOfWeek: definition.daysOfWeek,
-            startDate: definition.startDate,
             points: definition.points,
             assignmentStrategy: definition.assignmentStrategy,
             assigneeIds: definition.assignees.map((a) => a.id),

@@ -2,12 +2,16 @@ import { describe, expect, test } from "vitest";
 import { isLockedBackup, LOCKED_FORMAT, lockBackup, passphraseProblem, unlockBackup } from "./locked";
 
 const PASS = "correct horse battery";
-const plain = JSON.stringify({ format: "familyos-household-backup", people: [{ firstName: "Ivy" }] });
+// Long, because the locked file is random base64: a three-letter name turns up in it by chance.
+const MARKER = "readable-family-data-marker";
+const plain = JSON.stringify({ format: "familyos-household-backup", people: [{ firstName: MARKER }] });
 
 describe("locked backups", () => {
   test("round-trips, and the locked file doesn't contain the data", async () => {
     const locked = await lockBackup(plain, PASS);
-    expect(locked).not.toContain("Ivy");
+    expect(locked).not.toContain(MARKER);
+    // Nor once its base64 is undone: encoded is not the same as locked.
+    expect(atob(JSON.parse(locked).data)).not.toContain(MARKER);
     expect(isLockedBackup(JSON.parse(locked))).toBe(true);
     expect(JSON.parse(locked).format).toBe(LOCKED_FORMAT);
     expect(await unlockBackup(locked, PASS)).toEqual({ ok: true, text: plain });

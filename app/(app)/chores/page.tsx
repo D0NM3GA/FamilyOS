@@ -37,6 +37,7 @@ import { requireAppOn } from "@/lib/app-guard";
 import { appOn } from "@/lib/app-switches";
 import { SubmitButton } from "@/components/submit";
 import { HomeLocation } from "@/components/home-location";
+import { PageZone } from "@/components/page-zone";
 import { waitingForCheck } from "@/lib/chores/checks";
 import { openSwaps, openSwapsForGrownUps, swappedFrom } from "@/lib/chores/swaps";
 import { GrownUpSwaps, KidSwaps, WaitingForCheck } from "./checks-and-swaps";
@@ -293,6 +294,7 @@ export default async function ChoresPage({
 
   return (
     // A new person on the filter is a new selection (the key resets it).
+    <PageZone>
     <SelectionProvider key={`${anyone ? "anyone" : (personFilter ?? "everyone")}:${show ?? "all"}`}>
       <div className="p-4 sm:p-6">
         <RefreshOnReturn />
@@ -385,6 +387,7 @@ export default async function ChoresPage({
         {itemRef && <ItemPanel itemRef={itemRef} closeHref={here({ item: null })} />}
       </div>
     </SelectionProvider>
+    </PageZone>
   );
 }
 

@@ -24,6 +24,7 @@ import { SelectionProvider, SelectToggle } from "@/components/selection";
 import { FormsBulkBar, HomeworkBulkBar } from "./bulk";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { PageZone } from "@/components/page-zone";
 
 const cardTitle = "text-lg font-extrabold text-foreground";
 
@@ -113,6 +114,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
     : [];
 
   return (
+    <PageZone>
     <MilestoneToastBoard>
     <div className="max-w-5xl p-4 sm:p-6">
       <PageHeader title="🎒 School">
@@ -405,6 +407,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
       {itemRef && <ItemPanel itemRef={itemRef} closeHref={here({ item: null })} />}
     </div>
     </MilestoneToastBoard>
+    </PageZone>
   );
 }
 
