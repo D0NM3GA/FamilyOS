@@ -829,6 +829,24 @@ defaults), and about 140 date calculations became right without being touched.
 - **Guards:** Vitest runs in `America/New_York`; `lib/household-zone-guard.test.ts` refuses a
   formatter or date made at module load (a vehicle's "newest model year" was one).
 
+### After Phase 70: a request in flight during a zone change
+
+Changed 2026-12-24.
+
+- **Fixed:** a request that read the household row before a new zone was committed set the process
+  back to the old zone. `followHouseholdZone` compared only the row it was given, and a stale row
+  agrees with itself. The next page then worked out "today" in the old zone, and
+  `ensureInstancesGenerated` could save doses at the old zone's 8:00 AM
+  (`lib/household-zone.db.test.ts` reproduced both).
+- **Changed:** `lib/household-zone.ts` sets the process zone only while it holds the stored-days
+  lock, from the `dayZone` it reads after getting the lock. `followHouseholdZone` applies nothing
+  from the row; when the row and the process disagree it reads again under the lock.
+  `withStoredDays` takes the household's id and puts the process in the stored days' zone before
+  anything is written. After a failed save the zone is read from the database again. A restore
+  (`lib/backup/restore.ts`) uses the same path.
+- **Guard:** `lib/household-zone-guard.test.ts` refuses any other file that sets `TZ` or calls
+  `applyProcessZone`.
+
 ## Phase 50 — Teams without Power Automate
 
 Teams alerts went through a Power Automate Workflows link one admin built by hand, and a jar's chat

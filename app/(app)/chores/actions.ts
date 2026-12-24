@@ -327,7 +327,7 @@ export async function bulkChores(input: unknown): Promise<BulkResult | { error: 
     target = value ? await prisma.person.findFirst({ where: { id: value, householdId: profile.householdId, isHouseholdMember: true }, select: { id: true, firstName: true } }) : null;
     if (!target) return { error: "That family member wasn't found." };
   }
-  const results = await withStoredDays(async (tx) => {
+  const results = await withStoredDays(profile.householdId, async (tx) => {
     const out: Parameters<typeof summarize>[0] = [];
     for (const id of ids) {
       if (action === "DONE") out.push(await completeChore(tx, viewer, id));
