@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { atMidnight, addDays } from "./schedule";
 import { ensureInstancesGenerated } from "./instances";
@@ -62,6 +62,22 @@ describe.skipIf(!RUN)("ensureInstancesGenerated (database)", () => {
     expect(rows.map((r) => r.dueDate.getTime())).toEqual([-3, -2, -1, 0, 1, 2].map((d) => addDays(today, d).getTime()));
     // Round robin alternates between the two kids.
     for (let i = 1; i < rows.length; i++) expect(rows[i].assignedToId).not.toBe(rows[i - 1].assignedToId);
+  });
+
+  test("a medicine taken six times a day isn't planned again once its two weeks are there", async () => {
+    const med = await prisma.taskDefinition.create({
+      data: { householdId: ids.h, title: "Eye drops", domain: "MED", frequencyType: "DAILY", startDate: today, timesOfDay: ["06:00", "09:00", "12:00", "15:00", "18:00", "21:00"] },
+    });
+    const horizon = addDays(new Date(), 14);
+    await ensureInstancesGenerated(ids.h, horizon, "MED");
+    const writes = vi.spyOn(prisma, "$transaction");
+    try {
+      await ensureInstancesGenerated(ids.h, horizon, "MED");
+      expect(writes).not.toHaveBeenCalled();
+    } finally {
+      writes.mockRestore();
+      await prisma.taskDefinition.delete({ where: { id: med.id } });
+    }
   });
 
   test("a later horizon only adds what's missing", async () => {

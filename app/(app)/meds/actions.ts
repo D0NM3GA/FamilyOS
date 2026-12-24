@@ -21,6 +21,7 @@ import { captureError } from "@/lib/observability";
 import { markOlderMissed as markOlderTasksMissed, skipInstance as skipTask, unskipInstance as unskipTask } from "@/lib/tasks/skip";
 import { changeKey, rescheduleToday } from "@/lib/meds/reschedule";
 import { formatTimeOfDay } from "@/lib/format";
+import { processZone } from "@/lib/household-zone";
 import { canSeeMedicine, privacyRefusal, visibleMeds, type MedViewer } from "@/lib/tasks/med-visibility";
 
 /**
@@ -586,6 +587,7 @@ export async function uncompleteInstance(instanceId: string) {
         definitionId: instance.definitionId,
         instanceId: instance.id,
         dueDate: instance.dueDate,
+        dueZone: processZone(),
         takenAt: instance.completedAt ?? instance.dueDate,
         takenById: instance.completedById,
         quantity: restoreAmount,

@@ -64,6 +64,8 @@ function announce(zone: string): void {
  * Each `where` limits the move to one household and, where a column mixes kinds, to the rows
  * that are days: an assignment only when typed in (an LMS connector's rows will carry their own
  * times), and a price only when it came from a receipt's printed date (`midnightOnly`).
+ * `dose_undo.dueDate` isn't here: the app can't change that history (scripts/app-role.mjs), so each
+ * row keeps its zone in `dueZone`.
  */
 export const DAY_COLUMNS = [
   { table: "task_definition", column: "startDate", where: `"householdId" = $1` },

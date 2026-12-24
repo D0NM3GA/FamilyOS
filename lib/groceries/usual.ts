@@ -1,4 +1,5 @@
-import { dayNumber, median } from "./pantry";
+import { dayNumber } from "@/lib/tasks/schedule";
+import { median } from "./pantry";
 
 /**
  * What the family usually gets of one item, learned from its trips (Phase 22): how many per
