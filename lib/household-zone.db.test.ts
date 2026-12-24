@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ensureInstancesGenerated } from "@/lib/tasks/instances";
 import { applyProcessZone, followHouseholdZone, lockStoredDays, moveStoredDays, processZone, syncHouseholdZone, withStoredDays } from "./household-zone";
@@ -288,17 +290,20 @@ describe.skipIf(!RUN)("moving stored days between zones (database)", () => {
     const h = await family({ timezone: "Europe/London", dayZone: "Europe/London" });
     await syncHouseholdZone(h);
     const chore = await definition(h, at("2026-05-04T23:00:00Z"));
+    // Refused at commit, after the process zone was already switched. Made as the owner: the
+    // app's own login can't add a trigger.
+    const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.MIGRATE_DATABASE_URL || process.env.DATABASE_URL }) });
     const name = `zone_test_${Date.now()}`;
-    await prisma.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql`);
-    await prisma.$executeRawUnsafe(`CREATE CONSTRAINT TRIGGER ${name} AFTER UPDATE ON household DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id = '${h}') EXECUTE FUNCTION ${name}()`);
     try {
-      // Refused at commit, after the process zone was already switched.
+      await owner.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql`);
+      await owner.$executeRawUnsafe(`CREATE CONSTRAINT TRIGGER ${name} AFTER UPDATE ON household DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id = '${h}') EXECUTE FUNCTION ${name}()`);
       await expect(syncHouseholdZone(h, { timezone: "Asia/Tokyo" })).rejects.toThrow();
     } finally {
-      await prisma.$executeRawUnsafe(`DROP TRIGGER ${name} ON household`);
-      await prisma.$executeRawUnsafe(`DROP FUNCTION ${name}()`);
+      await owner.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${name}() CASCADE`);
+      await owner.$disconnect();
     }
     expect(processZone()).toBe("Europe/London");
     expect((await prisma.taskDefinition.findUniqueOrThrow({ where: { id: chore.id } })).startDate).toEqual(at("2026-05-04T23:00:00Z"));
   });
+
 });
