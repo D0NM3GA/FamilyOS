@@ -105,7 +105,7 @@ export async function ensureInstancesGenerated(householdId: string, horizon: Dat
   // planned again under the stored-days lock (Phase 49): a zone move in between would otherwise
   // leave them in the old zone.
   if ((await plannedRows(prisma, householdId, horizon, domain)).length === 0) return;
-  await withStoredDays(async (tx) => {
+  await withStoredDays(householdId, async (tx) => {
     const rows = await plannedRows(tx, householdId, horizon, domain);
     // Two boards rendering at once can plan the same rows; the (definitionId, dueDate) unique
     // index keeps one of each.
@@ -122,7 +122,7 @@ async function plannedRows(db: Db, householdId: string, horizon: Date, domain: T
   });
   if (definitions.length === 0) return [];
 
-  const histories = await recentInstances(db, definitions.map((d) => d.id));
+  const histories = await recentInstances(db, definitions);
   const today = new Date();
   return definitions.flatMap((def) =>
     planInstances(def, histories.get(def.id) ?? [], def.assignees.map((a) => a.id), today, horizon).map((p) => ({
@@ -134,21 +134,30 @@ async function plannedRows(db: Db, householdId: string, horizon: Date, domain: T
 
 /** How many past instances the assignment rotation looks back over: plenty for a family. */
 const HISTORY_WINDOW = 60;
+/** Days ahead a board plans (Meds and Chores: two weeks), today and a spare one included. */
+const PLANNED_DAYS = 16;
+
+/**
+ * How many of a definition's latest instances to read. A medicine taken five or more times a day
+ * has over 60 waiting in the next two weeks: reading only 60 would leave the nearest ones looking
+ * missing, and every page load would plan them again in a transaction.
+ */
+const windowFor = (d: { timesOfDay: string[] }) => Math.max(HISTORY_WINDOW, d.timesOfDay.length * PLANNED_DAYS);
 
 /**
  * Each definition's latest instances, newest first. One query that walks the
  * (definitionId, dueDate) index backwards per definition: a nested `take` on the Prisma
  * include isn't pushed into SQL, so it loaded every instance ever and trimmed in memory.
  */
-async function recentInstances(db: Db, definitionIds: string[]): Promise<Map<string, PriorInstance[]>> {
+async function recentInstances(db: Db, definitions: { id: string; timesOfDay: string[] }[]): Promise<Map<string, PriorInstance[]>> {
   const rows = await db.$queryRaw<{ definitionId: string; dueDate: Date; assignedToId: string | null; movedFrom: Date | null }[]>`
     SELECT d.id AS "definitionId", i."dueDate", i."assignedToId", i."movedFrom"
-    FROM unnest(${definitionIds}::text[]) AS d(id)
+    FROM unnest(${definitions.map((d) => d.id)}::text[], ${definitions.map(windowFor)}::int[]) AS d(id, latest)
     CROSS JOIN LATERAL (
       SELECT "dueDate", "assignedToId", "movedFrom" FROM task_instance
       WHERE "definitionId" = d.id
       ORDER BY "dueDate" DESC
-      LIMIT ${HISTORY_WINDOW}
+      LIMIT d.latest
     ) AS i`;
   const byDefinition = new Map<string, PriorInstance[]>();
   for (const { definitionId, dueDate, assignedToId, movedFrom } of rows) {

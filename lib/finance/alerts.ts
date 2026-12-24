@@ -2,6 +2,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import type { NotificationKind } from "@/app/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { tidyMerchantName } from "@/lib/finance/merchant-name";
+import { toISODate } from "@/lib/format";
 import { captureError } from "@/lib/observability";
 import { getAppName } from "@/lib/household-settings";
 import { householdWithAppOn } from "@/lib/app-switches";
@@ -114,7 +115,7 @@ export function syncAlert(
   const since = c.lastSuccessAt ?? c.createdAt;
   if (now.getTime() - since.getTime() < SYNC_QUIET_HOURS * HOUR) return null;
   const what = c.provider === "PRIVACY" ? "Privacy.com" : "The bank feed";
-  const when = c.lastSuccessAt ? `since ${shortDay(c.lastSuccessAt.toISOString().slice(0, 10))}` : "yet";
+  const when = c.lastSuccessAt ? `since ${shortDay(toISODate(c.lastSuccessAt))}` : "yet";
   return {
     kind: "MONEY_SYNC_BROKEN",
     // One alert per failure streak: a success moves lastSuccessAt, so the next streak is new.

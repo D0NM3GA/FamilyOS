@@ -39,3 +39,24 @@ describe("nothing keeps a zone or a date from when the server started", () => {
     expect(FIXED_AT_LOAD.test("const toDay = (ms: number) => new Date(ms).toISOString();")).toBe(false);
   });
 });
+
+/**
+ * The process zone must always match the zone the stored days were committed in, so it's only set
+ * under the stored-days lock, by lib/household-zone.ts. Set anywhere else, a request holding an old
+ * household row could put the old zone back, and new doses would be saved hours off.
+ */
+const SETS_ZONE = /process\.env\.TZ\s*=[^=]|delete process\.env\.TZ|\bapplyProcessZone\b/;
+
+describe("only lib/household-zone.ts sets the process zone", () => {
+  test("nothing else assigns TZ or applies a zone", () => {
+    const files = ["lib", "app", "components"].flatMap(sourceFiles).concat(["proxy.ts", "instrumentation.ts"]);
+    const offenders = files.filter((f) => f !== "lib/household-zone.ts" && SETS_ZONE.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
+    expect(offenders).toEqual([]);
+  });
+
+  test("the check catches what it's for", () => {
+    expect(SETS_ZONE.test('process.env.TZ = "UTC";')).toBe(true);
+    expect(SETS_ZONE.test("applyProcessZone(zone);")).toBe(true);
+    expect(SETS_ZONE.test('if (process.env.TZ === "UTC") return;')).toBe(false);
+  });
+});

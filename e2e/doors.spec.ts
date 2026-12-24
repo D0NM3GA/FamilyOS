@@ -30,6 +30,17 @@ test("every response carries the security headers", async ({ request }) => {
   }
 });
 
+// ACCESS_MODE=proxy (e2e/serve.mjs, scripts/container-test.sh): only the app's own address gets in.
+test("a request for another Host is refused, except the health check", async ({ request }) => {
+  const evil = { host: "evil.example" };
+  for (const path of ["/sign-in", "/setup", "/sw.js", "/api/auth/get-session"]) {
+    expect((await request.get(path, { headers: evil })).status(), path).toBe(403);
+    expect((await request.get(path, { headers: { ...evil, "x-forwarded-host": new URL(test.info().project.use.baseURL!).host } })).status(), path).toBe(403);
+  }
+  expect((await request.get("/api/auth/ok", { headers: evil })).status()).toBe(200);
+  expect((await request.get("/sw.js")).status()).toBe(200);
+});
+
 // Phase 43: the home screen icon reads public/icons at run time (lib/app-icon.tsx), which the
 // production image's standalone server only has because all of public/ is copied in.
 test("the icon is drawn from the app's own files", async ({ request }) => {

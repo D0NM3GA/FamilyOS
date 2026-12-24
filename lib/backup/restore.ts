@@ -17,7 +17,7 @@ import {
   type Rejection,
 } from "./plan";
 import type { Backup } from "./schema";
-import { applyProcessZone, deployZone, lockStoredDays, moveStoredDays } from "@/lib/household-zone";
+import { applyStoredZone, deployZone, lockStoredDays, moveStoredDays } from "@/lib/household-zone";
 
 /**
  * Restore = REPLACE this household's data with a backup's (owner's call, Phase 16.5).
@@ -397,7 +397,7 @@ export async function applyRestore(
   });
 
   if (previousBackup instanceof RestoreRejected) return { ok: false, errors: previousBackup.errors };
-  applyProcessZone(backup.household.timezone ? zones.to : null);
+  await applyStoredZone(householdId);
   return { ok: true, previousBackup: previousBackup.snapshot, inserted: insertCounts(backup), money: previousBackup.money };
 }
 

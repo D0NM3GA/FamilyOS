@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { RewardWord } from "@/components/family-look";
+import { useHouseholdZone } from "@/components/household-zone";
 import { field } from "@/components/styles";
+import { toISODate } from "@/lib/format";
 import { isLockedBackup, lockBackup, passphraseProblem, PASSPHRASE_MAX, PASSPHRASE_MIN, unlockBackup } from "@/lib/backup/locked";
 
 type Preview = {
@@ -56,12 +58,15 @@ async function post(text: string, query: string): Promise<{ ok: boolean; body: R
  * Saves the automatic pre-restore snapshot the server returns, locked like any household backup
  * (lib/backup/locked.ts), here in the browser.
  */
-async function saveSnapshot(previousBackup: unknown, passphrase: string) {
+async function saveSnapshot(previousBackup: unknown, passphrase: string, zone: string | undefined) {
   const locked = await lockBackup(JSON.stringify(previousBackup, null, 2), passphrase);
   const blob = new Blob([locked], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  // The household's day and time, like the other backup files' names.
+  const now = new Date();
+  const time = now.toLocaleTimeString("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
+  const stamp = `${toISODate(now, zone)}-${time.replace(":", "-")}`;
   a.download = `familyos-backup-before-restore-${stamp}-locked.json`;
   // Attached, and revoked later: Firefox and Safari can drop a download whose URL is
   // revoked in the same tick, and this file is the only copy.
@@ -78,6 +83,7 @@ async function saveSnapshot(previousBackup: unknown, passphrase: string) {
  */
 export function RestoreForm() {
   const router = useRouter();
+  const zone = useHouseholdZone();
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [confirm, setConfirm] = useState("");
   const [withMoney, setWithMoney] = useState(false);
@@ -152,7 +158,7 @@ export function RestoreForm() {
     if (!body.previousBackup) return setStep({ kind: "errors", errors: [UNKNOWN] });
     const passphrase = step.passphrase ?? copyPass;
     setStep({ kind: "done", previousBackup: body.previousBackup, moneyRestored: (body.moneyRestored as MoneyCounts | null) ?? null, passphrase });
-    await saveSnapshot(body.previousBackup, passphrase).catch(() => {});
+    await saveSnapshot(body.previousBackup, passphrase, zone).catch(() => {});
     // Drops the client router cache, so no page shows data from before the restore.
     router.refresh();
   }
@@ -175,7 +181,7 @@ export function RestoreForm() {
         <p>
           A copy of the household from just before the restore should have downloaded, locked with the same
           passphrase. It&apos;s the only copy, so keep it until you&apos;re sure everything looks right.{" "}
-          <button type="button" onClick={() => void saveSnapshot(previousBackup, passphrase)} className="font-medium underline">
+          <button type="button" onClick={() => void saveSnapshot(previousBackup, passphrase, zone)} className="font-medium underline">
             Download it again
           </button>
         </p>

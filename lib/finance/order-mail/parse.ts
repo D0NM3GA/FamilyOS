@@ -18,6 +18,8 @@
  *   a family lives).
  */
 
+import { toISODate } from "@/lib/format";
+
 export type Retailer = "AMAZON" | "APPLE" | "GROCERY";
 
 /**
@@ -208,7 +210,8 @@ export function civilDay(text: string): string | null {
 }
 
 const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
-const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+/** The household's day it arrived: an evening order is today's, though UTC is already on tomorrow. */
+const dayOf = (d: Date) => toISODate(d);
 
 export function parseAmazon(subject: string, lines: string[], received: Date): ParsedOrder | null {
   const joined = lines.join("\n");

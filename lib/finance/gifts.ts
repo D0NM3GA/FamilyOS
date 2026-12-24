@@ -68,7 +68,7 @@ export function parseGiftForm(
   if (hiddenFrom.length === 0) return { error: "Pick who it's a surprise for." };
   const revealOn = String(formData.get("revealOn") ?? "");
   const latest = new Date(civilDate(today).getTime() + MAX_REVEAL_DAYS * DAY).toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(revealOn) || Number.isNaN(civilDate(revealOn).getTime())) return { error: "Pick the day it can be seen." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(revealOn) || Number.isNaN(civilDate(revealOn).getTime()) || dayOf(civilDate(revealOn)) !== revealOn) return { error: "Pick the day it can be seen." };
   if (revealOn <= today) return { error: "Pick a day after today." };
   if (revealOn > latest) return { error: "Pick a day within a year." };
   return { hiddenFrom, revealOn };

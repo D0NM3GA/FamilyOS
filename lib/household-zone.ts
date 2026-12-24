@@ -36,6 +36,9 @@ export function deployZone(): string {
 }
 
 /**
+ * Only this file calls it (and tests): anything else goes through a function below that holds the
+ * stored-days lock, so the process zone always matches the committed `dayZone`.
+ *
  * Sets the process zone to `zone`, or back to the deploy's when it's null or not a zone. Only
  * the canonical name is ever set: an unknown one would silently become UTC. Returns whether it
  * changed.
@@ -61,6 +64,8 @@ function announce(zone: string): void {
  * Each `where` limits the move to one household and, where a column mixes kinds, to the rows
  * that are days: an assignment only when typed in (an LMS connector's rows will carry their own
  * times), and a price only when it came from a receipt's printed date (`midnightOnly`).
+ * `dose_undo.dueDate` isn't here: the app can't change that history (scripts/app-role.mjs), so each
+ * row keeps its zone in `dueZone`.
  */
 export const DAY_COLUMNS = [
   { table: "task_definition", column: "startDate", where: `"householdId" = $1` },
@@ -206,12 +211,28 @@ export async function lockStoredDays(tx: Prisma.TransactionClient): Promise<void
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${DAY_ZONE_LOCK}))`;
 }
 
-/** Runs `fn` in a transaction that waits out a move, so no day is written in the old zone halfway through one. */
-export function withStoredDays<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number }): Promise<T> {
+/**
+ * Runs `fn` in a transaction that waits out a move, with the process in the zone this household's
+ * stored days are in. The zone is read after the lock is held: it can't change until this
+ * transaction ends, so no day is written in the old zone, even by a server that hadn't yet seen
+ * another one's change.
+ */
+export function withStoredDays<T>(householdId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number }): Promise<T> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${DAY_ZONE_LOCK}))`;
+    const row = await tx.household.findUnique({ where: { id: householdId }, select: { dayZone: true } });
+    if (row) {
+      const { to } = targetFor(row.dayZone);
+      applyProcessZone(to);
+      announce(to);
+    }
     return fn(tx);
   }, options);
+}
+
+/** Puts the process in the zone the stored days are in, as committed. */
+export function applyStoredZone(householdId: string): Promise<void> {
+  return withStoredDays(householdId, async () => {});
 }
 
 export type ZoneSync = { moved: Record<string, number>; from: string; to: string } | null;
@@ -228,7 +249,7 @@ function targetFor(timezone: string | null): { to: string; dayZone: string | nul
  * installs upgraded to Phase 49) to the household's zone (the deploy's when it has none), then the
  * zone is applied. With `timezone`, that's also saved, so a save never leaves a zone whose days
  * didn't move. The zone is set before the move commits, so whatever waited on the lock wakes in the
- * new zone; a failed move puts the old one back. Returns what moved.
+ * new zone; after a failed move it's read again from the database. Returns what moved.
  */
 export async function syncHouseholdZone(householdId: string, save?: { timezone: string | null }): Promise<ZoneSync> {
   if (!save) {
@@ -236,8 +257,7 @@ export async function syncHouseholdZone(householdId: string, save?: { timezone: 
     if (!household) return null;
     const target = targetFor(household.timezone);
     if (household.dayZone === target.dayZone) {
-      applyProcessZone(target.to);
-      announce(target.to);
+      if (processZone() !== target.to) await applyStoredZone(householdId);
       return null;
     }
   }
@@ -258,25 +278,30 @@ export async function syncHouseholdZone(householdId: string, save?: { timezone: 
     announce(processZone());
     return result;
   } catch (err) {
-    if (before === undefined) delete process.env.TZ;
-    else process.env.TZ = before;
+    // What's committed decides (a lost connection can hide a commit that went through); with no
+    // database to ask, the zone from before the attempt.
+    await applyStoredZone(householdId).catch(() => {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    });
     throw err;
   }
 }
 
 /**
  * The per-request check: a string compare when nothing changed, the full sync when the days'
- * zone isn't the household's (another app instance saved a new zone). A failed sync never takes
- * the page down: the server keeps the zone it has, and the error is reported.
+ * zone isn't the household's. When the row and the process disagree, either can be the older one:
+ * another app instance saved a new zone, or this request read the row before this process saved
+ * one. So the row is never applied as it is; the zone is read again under the lock. A failure
+ * never takes the page down: the server keeps the zone it has, and the error is reported.
  */
 export async function followHouseholdZone(household: { id: string; timezone: string | null; dayZone: string | null }): Promise<void> {
   const target = targetFor(household.timezone);
-  if (household.dayZone === target.dayZone) {
-    applyProcessZone(target.to);
-    return;
-  }
+  const moved = household.dayZone === target.dayZone;
+  if (moved && processZone() === target.to) return;
   try {
-    await syncHouseholdZone(household.id);
+    if (moved) await applyStoredZone(household.id);
+    else await syncHouseholdZone(household.id);
   } catch (err) {
     captureError(new Error(`household zone sync failed: ${err instanceof Error ? err.constructor.name : "unknown"}`));
   }

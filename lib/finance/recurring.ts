@@ -58,6 +58,8 @@ export type Recurring = {
   steady: boolean;
   lastOn: string;
   nextOn: string | null;
+  /** The day of the month a monthly or slower bill is on (31 when it's the last day of short months). */
+  monthDay?: number;
   count: number;
   isSubscription: boolean;
   cardMemo: string | null;
@@ -89,12 +91,22 @@ const DAY = 86_400_000;
 const toMs = (d: string) => Date.parse(`${d}T00:00:00Z`);
 const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** The same day of the month, `n` months on (the 31st becomes the month's last day). */
-export function addMonths(day: string, n: number): string {
-  const [y, m, d] = day.split("-").map(Number);
+/** The same day of the month, or `onDay`, `n` months on (the 31st becomes the month's last day). */
+export function addMonths(day: string, n: number, onDay?: number): string {
+  const [y, m, dayOf] = day.split("-").map(Number);
+  const d = onDay ?? dayOf;
   const first = new Date(Date.UTC(y, m - 1 + n, 1));
   const dim = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   return toDay(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, dim)));
+}
+
+/**
+ * The day of the month these charges or deposits are on, when they all agree: Jan 31, Feb 28 and
+ * Mar 31 are all the 31st. Null when they don't (a weekend moved one).
+ */
+export function monthDayOf(days: string[]): number | null {
+  const dom = Math.max(...days.map((d) => Number(d.slice(8))));
+  return days.every((d) => addMonths(d, 0, dom) === d) ? dom : null;
 }
 const MONTHS: Partial<Record<Cadence, number>> = { MONTHLY: 1, QUARTERLY: 3, YEARLY: 12 };
 
@@ -178,7 +190,9 @@ export function findRecurring(rows: RecurringRow[], today: string | null = null,
     const nowTypical = Math.round(median(nowAmounts));
     const nowSteady = nowAmounts.every((a) => Math.abs(a - nowTypical) <= Math.max(200, nowTypical * 0.2));
     // Phase 32: monthly and slower bills come back on the same day of the month.
-    const nextOn = cadence ? (MONTHS[cadence] ? addMonths(lastOn, MONTHS[cadence]!) : toDay(toMs(lastOn) + Math.round(gap) * DAY)) : null;
+    // The day comes from the last few charges, or a bill on the 31st would move to the 28th after February.
+    const monthDay = cadence && MONTHS[cadence] ? (monthDayOf(days.slice(-4)) ?? Number(lastOn.slice(8))) : undefined;
+    const nextOn = cadence ? (MONTHS[cadence] ? addMonths(lastOn, MONTHS[cadence]!, monthDay) : toDay(toMs(lastOn) + Math.round(gap) * DAY)) : null;
     out.push({
       key,
       label: privacy?.privacyCardMemo || list[list.length - 1].label,
@@ -188,6 +202,7 @@ export function findRecurring(rows: RecurringRow[], today: string | null = null,
       steady: nowSteady,
       lastOn,
       nextOn,
+      monthDay,
       count: days.length,
       isSubscription,
       cardMemo: privacy?.privacyCardMemo ?? null,
