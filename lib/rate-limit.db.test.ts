@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { accessFrom, clientAddressOptions } from "@/lib/security/access-mode";
 import { ORIGIN, scratchDatabase } from "@/lib/test-support/auth-harness";
 
 /**
@@ -54,6 +55,17 @@ describe.skipIf(!RUN)("rate limits in the database", () => {
     const statuses = [];
     for (let i = 0; i < 4; i++) statuses.push(await ok(auth, { "cf-connecting-ip": client, "x-forwarded-for": `10.0.0.${i}, ${client}` }));
     expect(statuses).toEqual([200, 200, 200, 429]);
+  });
+
+  test("without Cloudflare, a client can't dodge its limit with a made-up CF-Connecting-IP or X-Forwarded-For", async () => {
+    const env = { NODE_ENV: "production", ACCESS_MODE: "proxy", BETTER_AUTH_URL: "https://family.example.com", TRUSTED_PROXIES: "172.30.43.10" };
+    const auth = make({ ipAddress: clientAddressOptions(accessFrom(env), env) });
+    const headers = (i: number, client: string) => ({ "cf-connecting-ip": `203.0.113.${i}`, "x-forwarded-for": `10.0.0.${i}, ${client}` });
+    const statuses = [];
+    for (let i = 0; i < 4; i++) statuses.push(await ok(auth, headers(i, "198.51.100.20")));
+    expect(statuses).toEqual([200, 200, 200, 429]);
+    // Someone else isn't held up by it.
+    expect(await ok(auth, headers(0, "198.51.100.21"))).toBe(200);
   });
 
   test("the app's own settings: limits in the database, 30-day sessions that don't slide", async () => {

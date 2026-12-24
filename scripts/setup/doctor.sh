@@ -113,13 +113,24 @@ if [ -r "$ENV_FILE" ]; then
     fail "MIGRATE_DATABASE_URL's password isn't the one in secrets/db_password" "They must be the same: the database owner's password."
   fi
   if setting DATABASE_URL | has 'CHANGE_ME' || [ -z "$(setting DATABASE_URL)" ]; then fail "DATABASE_URL still has the example password" "Run the installer again: it makes one."; else pass "DATABASE_URL set"; fi
-  if [ -n "$(setting CF_ACCESS_TEAM_DOMAIN)" ] && [ -n "$(setting CF_ACCESS_AUD)" ]; then
-    pass "Cloudflare Access settings"
-  elif [ "$(setting CF_ACCESS_DISABLED)" = 1 ]; then
-    warn "Cloudflare Access is off (CF_ACCESS_DISABLED=1)" "Anyone who reaches the app gets its sign-in page."
-  else
-    fail "Cloudflare Access settings missing" "Set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD: until then the app refuses every request."
+  # The same rules as lib/security/access-mode.ts.
+  access_mode="$(setting ACCESS_MODE)"
+  cf_set=0
+  for key in CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD; do [ -z "$(setting "$key")" ] || cf_set=$((cf_set + 1)); done
+  if [ -z "$access_mode" ] && [ "$cf_set" = 0 ] && [ "$(setting CF_ACCESS_DISABLED)" = 1 ]; then
+    access_mode=proxy
+    warn "CF_ACCESS_DISABLED=1 is the old name of ACCESS_MODE=proxy" "In familyos.env, set ACCESS_MODE=proxy and remove CF_ACCESS_DISABLED."
   fi
+  case "${access_mode:-cloudflare} $cf_set" in
+    "cloudflare 2") pass "Cloudflare Access settings" ;;
+    "cloudflare "*) fail "Cloudflare Access settings missing" "Set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD: until then the app refuses every request." ;;
+    "home 0" | "proxy 0")
+      warn "Running without Cloudflare Access (ACCESS_MODE=$access_mode)" "Anyone who reaches the app gets its sign-in page."
+      [ -n "$(setting TRUSTED_PROXIES)" ] || warn "TRUSTED_PROXIES empty" "Set it to the reverse proxy's address, or visitors can end up sharing one sign-in limit."
+      ;;
+    "home "* | "proxy "*) fail "ACCESS_MODE=$access_mode, but Cloudflare Access settings are there too" "Empty CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD, or set ACCESS_MODE=cloudflare: until then the app refuses every request." ;;
+    *) fail "ACCESS_MODE is '$access_mode'" "Set it to cloudflare or proxy: until then the app refuses every request." ;;
+  esac
   if [ -n "$(setting CONTACT_EMAIL)" ]; then pass "CONTACT_EMAIL set"; else warn "CONTACT_EMAIL empty" "Let's Encrypt and the phone-alert services ask for one."; fi
   if grep -q '^DEV_AUTH=' "$ENV_FILE"; then fail "DEV_AUTH is in familyos.env" "Remove it: the app refuses to start with it."; fi
   ms=0

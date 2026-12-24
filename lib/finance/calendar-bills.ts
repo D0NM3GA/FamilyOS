@@ -28,7 +28,7 @@ export function billDaysOf(found: Recurring[], manual: ManualBillInput[], hidden
     if (!isRegularBill(r) || hidden.has(r.key) || replaced.has(r.key) || !r.nextOn || !r.cadence) continue;
     const step = STEP_MONTHS[r.cadence];
     for (let k = 0; ; k++) {
-      const d = step ? addMonths(r.nextOn, k * step) : r.nextOn;
+      const d = step ? addMonths(r.nextOn, k * step, r.monthDay) : r.nextOn;
       if (d > until) break;
       if (d >= from) out.push({ day: d, name: r.label });
       if (!step) break;

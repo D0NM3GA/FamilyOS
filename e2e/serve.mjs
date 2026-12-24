@@ -85,8 +85,11 @@ const env = {
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET || randomBytes(32).toString("base64url"),
   INTEGRATION_ENCRYPTION_KEY: process.env.INTEGRATION_ENCRYPTION_KEY || randomBytes(32).toString("base64"),
   DEV_AUTH: "",
-  // A test server on localhost, not behind Cloudflare: said on purpose (lib/security/cf-access.ts).
-  CF_ACCESS_DISABLED: "1",
+  // A test server on localhost, not behind Cloudflare: said on purpose (lib/security/access-mode.ts).
+  ACCESS_MODE: "proxy",
+  CF_ACCESS_TEAM_DOMAIN: "",
+  CF_ACCESS_AUD: "",
+  CF_ACCESS_DISABLED: "",
   BACKGROUND_JOBS: "0",
   MICROSOFT_CLIENT_ID: "",
   MICROSOFT_CLIENT_SECRET: "",

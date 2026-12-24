@@ -114,7 +114,7 @@ export async function syncConnection(connectionId: string, deps: { fetchFn?: typ
   const start = windowStart(conn.lastSuccessAt, now, conn.provider === "PRIVACY" ? PRIVACY_OVERLAP_DAYS : OVERLAP_DAYS);
   try {
     if (conn.provider === "SIMPLEFIN") {
-      const { accounts, messages } = await fetchAccounts(secret, { start, end: new Date(now.getTime() + DAY) }, deps.fetchFn);
+      const { accounts, messages } = await fetchAccounts(secret, { start, end: new Date(now.getTime() + DAY) }, deps.fetchFn, now);
       const kept = await guardAccounts(conn.id, conn.jarId, conn.createdById, accounts);
       await applySimpleFin(conn.jarId, kept, day(start), todayCivil(now));
       await organizeSafely(conn.jarId, now, asDate(day(start)));
@@ -257,9 +257,12 @@ async function applySimpleFin(jarId: string, accounts: SfAccount[], windowStartD
             skipDuplicates: true,
           });
         }
-        for (const t of a.transactions) {
-          const e = byExt.get(t.id);
+        for (const row of a.transactions) {
+          const e = byExt.get(row.id);
           if (!e) continue;
+          // With no day from the bank it keeps the one it was first seen on: dated by each sync, a
+          // hold would move into the next month's budget.
+          const t = row.undated ? { ...row, postedOn: day(e.postedOn) } : row;
           const changed =
             e.amountCents !== t.amountCents || e.pending !== t.pending || day(e.postedOn) !== t.postedOn || e.description !== t.description || e.payee !== t.payee;
           if (changed || e.state === "SUPERSEDED") {
