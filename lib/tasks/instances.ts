@@ -105,7 +105,7 @@ export async function ensureInstancesGenerated(householdId: string, horizon: Dat
   // planned again under the stored-days lock (Phase 49): a zone move in between would otherwise
   // leave them in the old zone.
   if ((await plannedRows(prisma, householdId, horizon, domain)).length === 0) return;
-  await withStoredDays(async (tx) => {
+  await withStoredDays(householdId, async (tx) => {
     const rows = await plannedRows(tx, householdId, horizon, domain);
     // Two boards rendering at once can plan the same rows; the (definitionId, dueDate) unique
     // index keeps one of each.
