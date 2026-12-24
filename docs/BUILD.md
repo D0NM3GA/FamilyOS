@@ -2959,3 +2959,12 @@ installer's questions, and the phone steps for a private certificate.
   headers), `e2e/doors.spec.ts` (another `Host` against the production build).
   `scripts/break-glass-test.sh` still sets only the `CF_ACCESS_*` values, so it covers installs
   without `ACCESS_MODE`.
+
+### After Phase 70: security updates that `overrides` held back
+
+Changed 2026-12-24: `mysql2` 3.24.4 to 3.25.0 and `vite` 8.3.4 to 8.3.7 in `package.json`
+`overrides`. The `publish` job in `.github/workflows/container.yml` scans both images with Trivy and
+published nothing from 83bf097 to e7d4c95, because the migration image had `mysql2` 3.24.4
+(CVE-2026-139877, high). The app image was not affected. Those commits have no published image, so
+`sudo familyos update` can't install them; the first merge with this change publishes again. README
+"Dependencies" has the advisories.

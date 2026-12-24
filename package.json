@@ -84,9 +84,9 @@
     "fsevents": false
   },
   "overrides": {
-    "mysql2": "3.24.4",
+    "mysql2": "3.25.0",
     "deepmerge-ts": "8.0.2",
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "effect": "3.22.6",
     "cross-spawn": "7.1.2",
     "fast-uri": "3.1.9"

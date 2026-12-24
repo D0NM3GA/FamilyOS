@@ -434,6 +434,14 @@ tried to bundle the `sentry` CLI's type file), so `@sentry/nextjs` is 11.8.0 (20
 brings `@sentry/cloudflare` along. 796 versions pass `deps:check`; `npm audit` shows only
 `braces`. **Remove the `vite` override** once Vitest requires a fixed Vite itself.
 
+**Updated 2026-12-24:** two `overrides` moved, because an exact pin there stops Dependabot from
+updating the package. `mysql2` 3.24.4 → 3.25.0 (published 2026-11-29; GHSA-f763-mv98-7rv9, high,
+SQL injection when a MySQL server uses `NO_BACKSLASH_ESCAPES`). It comes with Prisma's CLI and is in
+the migration image, where Trivy found it and stopped publishing images from the first merge of
+2026-12-24. The app connects only to Postgres, so nothing here runs `mysql2`. `vite` 8.3.4 → 8.3.7
+(published 2026-11-09; GHSA-p4f5-76q4-ffq7, critical, remote code execution through a development
+server open to the network). Only Vitest uses it, and no script starts a Vite server.
+
 ## Running in production (Phase 43)
 
 The home server runs the production image (`Dockerfile`) with `docker-compose.prod.yml`: the
