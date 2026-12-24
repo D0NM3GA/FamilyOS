@@ -4,13 +4,12 @@ import { useState, useTransition } from "react";
 import { MapPin } from "lucide-react";
 import { ConfirmAction } from "@/components/submit";
 import { btn, btnPrimary, field } from "@/components/styles";
-import { checkHomeLocation, clearHomeLocation, saveHomeLocation, type HomeInput } from "@/lib/home-location/actions";
+import { clearHomeLocation, saveHomeLocation, type HomeInput } from "@/lib/home-location/actions";
 
 type Step =
   | { kind: "start" }
   | { kind: "locating" }
   | { kind: "zip"; note?: string }
-  | { kind: "confirm"; input: HomeInput; nearZip: string }
   | { kind: "saved"; nearZip: string };
 
 /** About a kilometre: the phone rounds before anything leaves it (the server rounds again). */
@@ -18,10 +17,12 @@ const round = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Phase 45.1: "Where's home?" for admins, in Settings → Household, the guided setup and the
- * Chores page. A phone's location (the browser asks first) or a typed ZIP code, a confirm step
- * that says which ZIP code it landed near, then save. Never coordinates on screen.
+ * Chores page. A phone's location (the browser asks first) or a typed ZIP code, saved at once,
+ * then the ZIP code it landed near with Change beside it. No confirm step: in the guided setup,
+ * Continue is right below, and pressing it there dropped the unsaved location. Never coordinates
+ * on screen.
  */
-export function HomeLocation({ nearZip, onSaved }: { nearZip: string | null; onSaved?: (nearZip: string) => void }) {
+export function HomeLocation({ nearZip }: { nearZip: string | null }) {
   const [step, setStep] = useState<Step>(nearZip ? { kind: "saved", nearZip } : { kind: "start" });
   const [zip, setZip] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,15 +35,17 @@ export function HomeLocation({ nearZip, onSaved }: { nearZip: string | null; onS
     </button>
   );
 
-  function confirm(input: HomeInput) {
+  function save(input: HomeInput) {
     setError(null);
     startTransition(async () => {
-      const result = await checkHomeLocation(input);
-      if (result.ok) setStep({ kind: "confirm", input, nearZip: result.nearZip });
-      else {
+      const result = await saveHomeLocation(input);
+      if (!result.ok) {
         setError(result.error);
         setStep(input.via === "zip" ? { kind: "zip" } : { kind: "start" });
+        return;
       }
+      setStep({ kind: "saved", nearZip: result.nearZip });
+      setSavedZip(result.nearZip);
     });
   }
 
@@ -54,7 +57,7 @@ export function HomeLocation({ nearZip, onSaved }: { nearZip: string | null; onS
     }
     setStep({ kind: "locating" });
     navigator.geolocation.getCurrentPosition(
-      (pos) => confirm({ via: "device", latitude: round(pos.coords.latitude), longitude: round(pos.coords.longitude) }),
+      (pos) => save({ via: "device", latitude: round(pos.coords.latitude), longitude: round(pos.coords.longitude) }),
       (err) =>
         setStep({
           kind: "zip",
@@ -67,23 +70,12 @@ export function HomeLocation({ nearZip, onSaved }: { nearZip: string | null; onS
     );
   }
 
-  function save(input: HomeInput) {
-    setError(null);
-    startTransition(async () => {
-      const result = await saveHomeLocation(input);
-      if (!result.ok) return setError(result.error);
-      setStep({ kind: "saved", nearZip: result.nearZip });
-      setSavedZip(result.nearZip);
-      onSaved?.(result.nearZip);
-    });
-  }
-
   return (
     <div className="space-y-3">
       {step.kind === "saved" && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="flex-1 basis-56 text-sm text-foreground" role="status">
-            Home is set near ZIP <span className="font-bold">{step.nearZip}</span>.
+            Saved. Home is set near ZIP <span className="font-bold">{step.nearZip}</span>.
           </p>
           <button type="button" className={btn} onClick={() => setStep({ kind: "start" })}>
             Change
@@ -123,7 +115,7 @@ export function HomeLocation({ nearZip, onSaved }: { nearZip: string | null; onS
           className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
-            confirm({ via: "zip", zip });
+            save({ via: "zip", zip });
           }}
         >
           {step.note && (
@@ -145,7 +137,7 @@ export function HomeLocation({ nearZip, onSaved }: { nearZip: string | null; onS
               className={`${field} w-32 tracking-widest`}
             />
             <button type="submit" className={btnPrimary} disabled={zip.length !== 5 || pending} aria-busy={pending || undefined}>
-              {pending ? "Finding…" : "Find it"}
+              {pending ? "Saving…" : "Save ZIP code"}
             </button>
             <button type="button" className={btn} onClick={() => setStep({ kind: "start" })} disabled={pending}>
               Use this device instead
@@ -154,23 +146,6 @@ export function HomeLocation({ nearZip, onSaved }: { nearZip: string | null; onS
           </div>
           <p className="text-xs text-muted-foreground">Looked up on your family&apos;s own server from public Census data. Nothing is sent anywhere.</p>
         </form>
-      )}
-
-      {step.kind === "confirm" && (
-        <div className="space-y-3 rounded-xl bg-muted p-3">
-          <p className="text-sm text-foreground" role="status">
-            Home would be set near ZIP <span className="font-bold">{step.nearZip}</span>
-            {step.input.via === "device" ? ", from this device, rounded to about a kilometre." : "."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={btnPrimary} onClick={() => save(step.input)} disabled={pending} aria-busy={pending || undefined}>
-              {pending ? "Saving…" : "Looks right, save it"}
-            </button>
-            <button type="button" className={btn} onClick={() => setStep({ kind: "zip" })} disabled={pending}>
-              Not right? Type a ZIP code
-            </button>
-          </div>
-        </div>
       )}
 
       {error && (

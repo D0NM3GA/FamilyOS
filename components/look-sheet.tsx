@@ -89,8 +89,9 @@ export function LookSheet() {
 /**
  * The choices, in the sheet or on a page (the setup's own step, where moving on is what leaves).
  * Whatever's being tried goes back when this leaves the screen, unless Keep it saved it.
+ * `footer` (the setup's Back / Skip / Continue row) replaces Keep it: its Continue saves the look.
  */
-export function LookChooser({ onSaved, onLeave }: { onSaved?: () => void; onLeave?: () => void }) {
+export function LookChooser({ onSaved, onLeave, footer }: { onSaved?: () => void; onLeave?: () => void; footer?: React.ReactNode }) {
   const { worn, shown, tryOn, putBack } = useLook();
   const look = lookOf(shown.look);
   const color = lookColorOf(look, shown.color);
@@ -101,6 +102,8 @@ export function LookChooser({ onSaved, onLeave }: { onSaved?: () => void; onLeav
 
   async function keep(form: FormData) {
     setFailed(false);
+    // Nothing picked: Continue moves on without fixing the family's default as this person's own.
+    if (footer && !changed) return onSaved?.();
     try {
       await setMyLook(form);
     } catch (e) {
@@ -161,13 +164,14 @@ export function LookChooser({ onSaved, onLeave }: { onSaved?: () => void; onLeav
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <SubmitButton className={btnPrimary}>{changed ? "Keep it" : "Done"}</SubmitButton>
+          {!footer && <SubmitButton className={btnPrimary}>{changed ? "Keep it" : "Done"}</SubmitButton>}
           {(onLeave || changed) && (
             <button type="button" onClick={onLeave ?? putBack} className={btn}>
               {changed ? "Put it back" : "Close"}
             </button>
           )}
         </div>
+        {footer}
     </form>
   );
 }
