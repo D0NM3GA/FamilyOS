@@ -12,6 +12,7 @@ node_modules/
 app/generated/
 public/zxing/
 e2e/
+playwright.config.ts
 playwright-report/
 test-results/
 coverage/
