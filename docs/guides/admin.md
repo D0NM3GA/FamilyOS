@@ -338,16 +338,19 @@ already keeps strangers away, but don't leave it waiting.)
 1. Open the address. A brand-new install goes to **`/setup`**: name the household and make your
    passkey (or, with Microsoft on, sign in with a Microsoft account that has the Admin role).
    Afterwards `/setup` is gone for good.
-2. The **guided setup** (`/settings/get-started`) follows. Five short steps, each skippable:
+2. The **guided setup** (`/settings/get-started`) follows. Seven short steps, each skippable. **Continue** saves the step you're on:
    - **Household basics:** where home is (use this device's location, or type a ZIP code; the app
      keeps it to about a kilometre, for rain warnings on outdoor chores) and the time zone (taken
      from the device you set up on).
    - **Make it yours:** the family's name, colors and reward word (section 10).
+   - **Your look:** try a look on; Continue keeps it. Everyone else picks their own later.
    - **Who's in your family:** add each person as a **Kid** (a tile on the profile picker, chores,
      rewards and meds; no sign-in), a **Grown-up** (signs in on their own; you get an invite link at
      the end) or a **Grandparent or helper** (in People and on the calendar; no tile, no sign-in).
    - **Pick your apps:** turn off what you won't use.
    - **Phone and safety:** alerts on this phone, a PIN to lock your own tile, a spare passkey.
+   - **Meet the mascot:** he introduces himself, and you keep him, rename him or turn him off for
+     everyone. He doesn't show up in the setup before this.
    - **All set:** the invite links for the grown-ups you added (it may ask you to sign in again
      first), and, with School on, a pointer to adding the school's calendar.
 3. Anything skipped waits under **Finish setting up** at the top of Settings.

@@ -2903,6 +2903,25 @@ Changed 2026-12-16.
 - **Tests:** `scripts/setup/test/run.sh` no longer needs `GH_TOKEN` and fails if gh on the test
   machine is signed in.
 
+### After Phase 70: guided setup fixes from the first real run
+
+Changed 2026-12-24, from the owner's own run through the guided setup.
+
+- **Window scroll:** picking an option scrolled the whole window and pushed the app off the top.
+  The `sr-only` radio inputs are absolutely positioned and `<main>` was not their containing block,
+  so focusing one scrolled the document. `<main>` in `app/(app)/layout.tsx` is now `relative`.
+- **Continue saves (the owner's report: home location not sticking):** `components/home-location.tsx`
+  had a confirm step, and Continue below it dropped the location without a message. The confirm
+  step and `checkHomeLocation` are gone: a location or ZIP code saves at once, with Change beside
+  it. "Make it yours" and "Your look" had the same gap; their Continue now saves
+  (`saveLookAndContinue`, `your-look-step.tsx`).
+- **The mascot comes last (the owner's call):** new step "Meet the mascot" (`mascot-step.tsx`),
+  where he introduces himself and the admin keeps, renames or turns him off.
+  `components/bunson-lazy.tsx` hides him on `/settings/get-started` until the last page, and the
+  setup's "Make it yours" leaves him out. Settings → Make it yours still has him.
+- **Tests:** `e2e/smoke.spec.ts` checks that every page is exactly the window's height, that
+  picking an option doesn't scroll the window, that Continue saves, and the mascot's step.
+
 ### After Phase 70: one setting for how people reach the app
 
 Changed 2026-12-24. The first of five changes that make Cloudflare optional (the owner's call,

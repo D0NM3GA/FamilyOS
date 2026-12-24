@@ -98,11 +98,13 @@ export default async function AppLayout({
           <div className="flex min-h-0 flex-1 overflow-hidden">
             <NavRail />
             {/* Focusable (tabIndex 0) because it's what scrolls: a page with nothing to tab to can
-                still be scrolled from the keyboard. The skip link lands here too. */}
+                still be scrolled from the keyboard. The skip link lands here too.
+                `relative`: a visually hidden input is absolutely positioned, so without it the
+                input sits outside this scroller, and focusing it scrolls the window instead. */}
             <main
               id="main"
               tabIndex={0}
-              className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-muted outline-none focus-visible:ring-4 focus-visible:ring-sun focus-visible:ring-inset"
+              className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain bg-muted outline-none focus-visible:ring-4 focus-visible:ring-sun focus-visible:ring-inset"
             >
               {children}
             </main>
