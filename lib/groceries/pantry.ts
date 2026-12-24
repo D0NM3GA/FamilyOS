@@ -1,6 +1,5 @@
-import { atMidnight } from "@/lib/tasks/schedule";
+import { dayNumber } from "@/lib/tasks/schedule";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 // A single interval isn't a cadence, it's a guess — milk bought Monday then Thursday
 // because you ran out early shouldn't read as "every 3 days" forever. Two intervals (three
 // distinct purchase days) is the minimum for a median to mean anything.
@@ -40,16 +39,6 @@ export function median(nums: number[]): number {
   const sorted = [...nums].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
-
-/** Returns null for an invalid Date rather than NaN — Prisma can never hand back an invalid
- * DateTime, but this is an exported, injected-`now` pure function anyone could call with a
- * bad fixture or a future caller could feed bad data, and an unguarded NaN slips past every
- * numeric comparison below (NaN < x, NaN > x, and NaN <= x are all false), silently
- * corrupting the ranking sort and rendering as "~NaN days" in the UI. */
-export function dayNumber(d: Date): number | null {
-  const t = atMidnight(d).getTime();
-  return Number.isFinite(t) ? Math.floor(t / DAY_MS) : null;
 }
 
 /**

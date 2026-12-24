@@ -21,7 +21,13 @@ export function atMidnight(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+/**
+ * `days` calendar days later, at the same clock time. A day (its first moment) gives another day's
+ * first moment: where the clocks change at midnight a day starts at 1 AM, and carrying that 1 AM
+ * on would give days that don't equal the stored ones.
+ */
 export function addDays(d: Date, days: number): Date {
+  if (d.getTime() === atMidnight(d).getTime()) return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
   const r = new Date(d);
   r.setDate(r.getDate() + days);
   return r;
@@ -37,6 +43,12 @@ export function addMonths(d: Date, months: number): Date {
   ).getDate();
   const day = Math.min(d.getDate(), lastDayOfTargetMonth);
   return new Date(firstOfTargetMonth.getFullYear(), firstOfTargetMonth.getMonth(), day);
+}
+
+/** The local calendar day as a whole number, one more each day whatever the clocks do; null for an invalid date. */
+export function dayNumber(d: Date): number | null {
+  const t = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Number.isFinite(t) ? t / DAY_MS : null;
 }
 
 /**

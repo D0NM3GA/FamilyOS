@@ -1,6 +1,7 @@
 import { productNameKey } from "@/lib/product-name";
 import { prisma } from "@/lib/prisma";
 import { canSeeMedicine, type MedViewer } from "@/lib/tasks/med-visibility";
+import { dayNumber } from "@/lib/tasks/schedule";
 import { computePantrySuggestions, type PurchaseHistoryRow } from "./pantry";
 import { STARTING_SECTIONS } from "./sections";
 import { usualFor, type Usual } from "./usual";
@@ -243,8 +244,7 @@ export async function getPantrySuggestions(
 export function stillSnoozed(at: Date | null, s: { lastsDays: number; daysSinceLast: number }, now: Date): boolean {
   if (!at) return false;
   // Purchases are known by the day, so this compares days: bought that day or later ends it.
-  const dayOf = (d: Date) => Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
-  if (dayOf(now) - s.daysSinceLast >= dayOf(at)) return false;
+  if (dayNumber(now)! - s.daysSinceLast >= dayNumber(at)!) return false;
   // lastsDays is always above zero from the planner; the floor keeps a stray 0 from never hiding.
   return now.getTime() < at.getTime() + Math.max(1, s.lastsDays) * 86_400_000;
 }

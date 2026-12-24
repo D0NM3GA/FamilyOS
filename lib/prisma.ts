@@ -10,7 +10,9 @@ declare global {
 }
 
 function createPrismaClient() {
-  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+  // UTC whatever the database's default: dates are stored as UTC without a zone, and SQL's now()
+  // (raw statements, column defaults) fills them in the connection's zone.
+  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, options: "-c TimeZone=UTC" });
   // Global default: never return `pinHash` or `photo` unless a query explicitly opts back
   // in with `omit: { <field>: false }` (pinHash: only app/profiles/actions.ts, to verify a
   // PIN) or `select: { <field>: true }` (photo: only the dedicated photo route — see

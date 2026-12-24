@@ -14,6 +14,7 @@
  * the server, and only the computed WorkItem crosses to the browser, so nothing here decides a
  * date in the browser's zone.
  */
+import { addDays } from "@/lib/tasks/schedule";
 
 export type WorkItemType = "CHORE" | "ASSIGNMENT" | "SCHOOL_TASK";
 
@@ -60,8 +61,7 @@ export type Viewer = { id: string; role: "ADMIN" | "ADULT" | "KID" | null };
 export function dueLook(due: Date | null, today: Date, overdue: boolean): PillLook {
   if (overdue) return { status: "OVERDUE", label: "Overdue", tone: "late" };
   if (due) {
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrow = addDays(today, 1);
     if (due >= today && due < tomorrow) return { status: "DUE_TODAY", label: "Due today", tone: "soon" };
   }
   return { status: "DUE", label: "To do", tone: "neutral" };

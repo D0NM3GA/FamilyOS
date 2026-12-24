@@ -2998,6 +2998,9 @@ model DoseUndo {
   instanceId   String?
   /// Where it sits in the history: when it was due (scheduled) or taken (as needed).
   dueDate      DateTime
+  /// The zone a scheduled dose's dueDate is a clock time in. This history is never rewritten, so a
+  /// household that changes zone reads the due time from this instead of moving it (DAY_COLUMNS).
+  dueZone      String?
   takenAt      DateTime
   takenById    String?
   takenBy      Person?        @relation("DoseUndoTakenBy", fields: [takenById], references: [id], onDelete: SetNull)
