@@ -18,14 +18,11 @@ export async function register() {
       recordOidcPreflight(problem === null);
       if (problem) log.warn("signin.oidc_off", { provider: oidc.name, problem, until: "next restart" });
     }
-    // Phase 42: a malformed Cloudflare Access setting is said once, plainly, at start (proxy.ts
-    // then answers 503 rather than crashing every request).
-    const { accessConfigFrom } = await import("./lib/security/cf-access");
-    try {
-      if (accessConfigFrom(process.env)) log.info("access.on", { note: "Only requests through Cloudflare Access are let in." });
-      else if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") log.warn("access.off", { note: "CF_ACCESS_DISABLED=1: requests reach the app without Cloudflare Access, with only its own sign-in in front." });
-    } catch (err) {
-      log.error("access.misconfigured", { problem: err instanceof Error ? err.message : String(err), effect: "Every request but the health check gets a 503 until it's fixed." });
+    // How requests get in, and anything wrong with those settings, is said once at start (proxy.ts
+    // then answers 503 rather than crashing every request). Not during `next build`, which has none.
+    if (process.env.NEXT_PHASE !== "phase-production-build") {
+      const { accessFrom, accessStartLines } = await import("./lib/security/access-mode");
+      for (const { level, event, fields } of accessStartLines(accessFrom(process.env), process.env)) log[level](event, fields);
     }
     // Phase 49: the server keeps the household's time, from before the first request (a stored
     // day written in another zone is moved first). Not during `next build`, which has no database.

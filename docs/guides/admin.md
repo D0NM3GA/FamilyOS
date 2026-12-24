@@ -293,12 +293,13 @@ read a file by that name and bake it into the image.
 | `DATABASE_URL` | `postgresql://familyos_app:<app password>@db:5432/familyos?schema=public` | The app's own login, which can only read and write data. A different password (`openssl rand -hex 24`); the migrate service makes the login with it on every start |
 | `BETTER_AUTH_SECRET` | `openssl rand -base64 32` | Signs sign-ins and cookies. Make it once and keep it |
 | `INTEGRATION_ENCRYPTION_KEY` | `openssl rand -base64 32` (a different one) | Encrypts stored connections (bank feed, phone-alert keys) and seals money jars in backups. Make it once and keep it |
-| `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet |
+| `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet. With `ACCESS_MODE=proxy`, your reverse proxy's address as the app sees it (not your home network's range), so sign-in limits can tell visitors apart |
 | `TZ` | Optional: a time zone, e.g. `America/New_York` | Only used until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
 | `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, phone alerts use the app's `https://` address instead |
+| `ACCESS_MODE` | `cloudflare` | How people reach the app. `cloudflare` needs both Access values below. `proxy` is for your own reverse proxy with https and no Cloudflare: both Access values must be empty. Missing, misspelled or contradictory, the app refuses every request with a 503 and its log says why. Installs from before this setting keep working without it |
 | `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` | From Cloudflare (section 3). Anything else stops the app with a 503 until fixed |
 | `CF_ACCESS_AUD` | The Access application's Application Audience (AUD) tag | From Cloudflare (section 3) |
-| `CF_ACCESS_DISABLED` | Leave empty | Without both Access values the app refuses every request (its log says why), so a lost value can't leave it open. `1` runs it without Access on purpose |
+| `CF_ACCESS_DISABLED` | Leave it out | The old name: `1` means `ACCESS_MODE=proxy`. It still works when `ACCESS_MODE` and both Access values are empty |
 | `BREAK_GLASS_LAN_IP` | The VM's home-network address | Section 14 |
 | `MICROSOFT_CLIENT_ID`, `_SECRET`, `_TENANT_ID` | From the Entra app registration | Optional; all three or none (a partial set stops the app at start) |
 | `OIDC_DISCOVERY_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` (and optional `OIDC_SCOPES`) | Your own identity provider | Optional; all four or none. Redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc` |
@@ -881,8 +882,18 @@ token. Its log says why, once a minute per reason:
 | `expired`, `not yet valid` | The VM's clock is off; check it keeps time |
 | `malformed`, `bad signature` | Not a real Access token |
 
-**Every page says "This server's Cloudflare Access settings are wrong; see its log."** (a 503):
-`CF_ACCESS_TEAM_DOMAIN` isn't of the form `<team>.cloudflareaccess.com`. The log says so at start.
+With `ACCESS_MODE=proxy` the line is `Refused a request whose Host header isn't ...` instead: the
+request asked for another address than `BETTER_AUTH_URL`, or the reverse proxy doesn't pass on the
+`Host` the browser sent (in nginx, `proxy_set_header Host $host`).
+
+**Every page says "This server's access settings are wrong; see its log."** (a 503): an Access value
+is missing, `CF_ACCESS_TEAM_DOMAIN` isn't of the form `<team>.cloudflareaccess.com`, or `ACCESS_MODE`
+is misspelled or doesn't match the Access values. The log says which at start
+(`access.misconfigured`). Fix `familyos.env`, then recreate the app (section 15).
+
+**The log says `access.client_address` at start.** With `ACCESS_MODE=proxy`, `TRUSTED_PROXIES` is
+empty or has an entry that isn't an address or a range. The app can then fail to tell visitors
+apart, and one person's failed sign-ins can block everyone's. Set it to the reverse proxy's address.
 
 **The app keeps restarting.** The health check (`/api/auth/ok`) uses the database, so a database
 that's down makes the app unhealthy and Docker restarts it. Look at
