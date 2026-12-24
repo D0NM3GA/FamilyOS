@@ -1,4 +1,4 @@
-import { daysBetween, findRecurring, LATE_DAYS, paidCheck, type Recurring, type RecurringRow } from "./recurring";
+import { daysBetween, findRecurring, LATE_DAYS, monthDayOf, paidCheck, type Recurring, type RecurringRow } from "./recurring";
 import type { CategoryKind } from "./categories";
 import { nextDueOn, ownKeys, standsFor, type ManualBillInput } from "./manual-bills";
 
@@ -124,7 +124,7 @@ function cadenceOf(days: string[]): { cadence: PayCadence; next: (last: string) 
   }
   if (gap >= 26 && gap <= 35 && share(26, 35) >= 0.7) {
     const groups = domGroups(days.map(domValue));
-    const center = groups?.length === 1 ? Math.round(median(groups[0])) : domValue(days[days.length - 1]);
+    const center = monthDayOf(days) ?? (groups?.length === 1 ? Math.round(median(groups[0])) : domValue(days[days.length - 1]));
     return { cadence: "MONTHLY", next: (l) => nextByDom(l, [center]) };
   }
   return null;

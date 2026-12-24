@@ -39,7 +39,6 @@ const short = (c: number) => {
 const label = (m: string, month: "short" | "long", year = true) =>
   new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-US", { month, ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 const quiet = "inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-bold text-muted-foreground underline hover:bg-muted sm:min-h-9";
 
 /**
@@ -71,7 +70,7 @@ export default async function NetWorthPage({ params }: { params: Promise<{ jarId
   const usd = accounts.filter((a) => a.currency === "USD");
   const foreign = accounts.length - usd.length;
   const days = await readBalanceDays(prisma, usd.map((a) => a.id), `${months[0]}-01`);
-  const known = usd.map((a) => ({ ...a, ...accountNow(a.balanceCents, a.balanceAt ? dayOf(a.balanceAt) : null, days.get(a.id) ?? []) }));
+  const known = usd.map((a) => ({ ...a, ...accountNow(a.balanceCents, a.balanceAt ? todayCivil(a.balanceAt) : null, days.get(a.id) ?? []) }));
   // Statement files don't carry a balance; the feed's accounts do.
   const noBalance = known.filter((a) => a.cents == null).length;
   const series = netWorthMonths(
