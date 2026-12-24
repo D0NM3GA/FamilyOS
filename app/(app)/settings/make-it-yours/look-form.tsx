@@ -26,8 +26,12 @@ const picked = "border-ink bg-sun text-ink dark:border-sun";
 const unpicked = "border-ink/15 bg-card dark:border-white/15";
 const focusRing = "has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50";
 
-export function LookForm({ defaults }: { defaults: LookDefaults }) {
-  const [state, formAction, pending, keptForm] = useKeptActionState<LookFormState>(saveLook, {});
+/**
+ * `setup` is the guided setup's version: its Back / Skip / Continue row replaces Save, so Continue
+ * can't leave the choices behind, and the mascot waits for his own step at the end.
+ */
+export function LookForm({ defaults, setup }: { defaults: LookDefaults; setup?: { save: typeof saveLook; footer: React.ReactNode } }) {
+  const [state, formAction, pending, keptForm] = useKeptActionState<LookFormState>(setup?.save ?? saveLook, {});
   const [familyName, setFamilyName] = useState(defaults.familyName);
   const [color, setColor] = useState(defaults.themeColor);
   const [reward, setReward] = useState(defaults.reward);
@@ -154,6 +158,12 @@ export function LookForm({ defaults }: { defaults: LookDefaults }) {
         </div>
       </fieldset>
 
+      {setup ? (
+        <>
+          <input type="hidden" name="mascot" value={defaults.mascotOn ? "on" : "off"} />
+          <input type="hidden" name="mascotName" value={defaults.mascotName} />
+        </>
+      ) : (
       <fieldset className={`${card} space-y-3`}>
         <legend className="sr-only">The mascot</legend>
         <h2 aria-hidden className="font-heading text-xl font-extrabold">
@@ -191,6 +201,7 @@ export function LookForm({ defaults }: { defaults: LookDefaults }) {
           {mascotOn ? `“Psst, Ivy. 2 chores still waiting.” — ${shownMascot}` : "No visits. The bunny is napping."}
         </p>
       </fieldset>
+      )}
 
       <fieldset className={`${card} space-y-3`}>
         <legend className="sr-only">Home Screen icon</legend>
@@ -228,9 +239,11 @@ export function LookForm({ defaults }: { defaults: LookDefaults }) {
         </p>
       )}
       {state.success && <p className="text-sm font-bold text-green-700 dark:text-green-400">Saved. Everyone sees it on their next tap.</p>}
-      <button type="submit" disabled={pending} className={btnPrimary}>
-        {pending ? "Saving…" : "Save"}
-      </button>
+      {setup?.footer ?? (
+        <button type="submit" disabled={pending} className={btnPrimary}>
+          {pending ? "Saving…" : "Save"}
+        </button>
+      )}
     </form>
   );
 }

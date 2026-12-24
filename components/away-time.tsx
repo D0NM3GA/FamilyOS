@@ -12,9 +12,9 @@ import { toISODate } from "@/lib/format";
  * there), so the first render matches the server's. The device's zone never leaves the browser.
  */
 export function AwayTime({ at, line, className }: { at: Date | string; line?: boolean; className?: string }) {
-  const away = useAwayZone();
-  if (!away) return null;
   const when = new Date(at);
+  const away = useAwayZone(when);
+  if (!away) return null;
   const clock = (timeZone: string) => when.toLocaleTimeString([], { timeZone, hour: "numeric", minute: "2-digit" });
   const otherDay = toISODate(when, away.here) !== toISODate(when, away.home);
   const here = `${otherDay ? `${when.toLocaleDateString([], { timeZone: away.here, weekday: "short" })} ` : ""}${clock(away.here)} here`;
@@ -52,18 +52,17 @@ export function AwayNote() {
   );
 }
 
-/** The household's zone and this device's, when they differ; null otherwise (and on the server). */
-function useAwayZone(): { home: string; here: string } | null {
+/** The household's zone and this device's, when they differ at `at` (now, without one); null otherwise (and on the server). */
+function useAwayZone(at?: Date): { home: string; here: string } | null {
   const home = useHouseholdZone();
   const here = useDeviceTimeZone();
-  if (!home || !here || sameClock(home, here)) return null;
+  if (!home || !here || sameClock(home, here, at ?? new Date())) return null;
   return { home, here };
 }
 
-/** Two names for one clock (an alias, or zones that agree right now) aren't "away". */
-function sameClock(a: string, b: string): boolean {
+/** Two names for one clock (an alias, or zones that agree at that moment) aren't "away". */
+export function sameClock(a: string, b: string, at: Date): boolean {
   if (a === b) return true;
-  const now = new Date();
-  const clock = (timeZone: string) => now.toLocaleString("en-US", { timeZone, dateStyle: "short", timeStyle: "short" });
+  const clock = (timeZone: string) => at.toLocaleString("en-US", { timeZone, dateStyle: "short", timeStyle: "short" });
   return clock(a) === clock(b);
 }

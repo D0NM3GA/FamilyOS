@@ -5,7 +5,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireAdult } from "@/lib/authz";
+import { cleanAppName } from "@/lib/app-name";
+import { cleanMascotName, DEFAULT_MASCOT_NAME, MASCOT_NAME_MAX } from "@/lib/family-look";
 import { SETUP_PATH } from "@/lib/setup-checklist";
+import { saveLook, type LookFormState } from "../make-it-yours/actions";
 import { markSetupReviewed } from "./review";
 import { nextStep } from "./steps";
 
@@ -21,6 +24,33 @@ export async function continueSetup(step: string): Promise<void> {
   await markSetupReviewed(admin.householdId, step);
   revalidatePath("/settings", "layout");
   redirect(`${SETUP_PATH}?step=${nextStep(step)}`);
+}
+
+/** "Make it yours" in the guided setup: Continue saves the choices, then goes on. */
+export async function saveLookAndContinue(prev: LookFormState, formData: FormData): Promise<LookFormState> {
+  await requireAdmin();
+  const result = await saveLook(prev, formData);
+  if (result.error) return result;
+  redirect(`${SETUP_PATH}?step=${nextStep("look")}`);
+}
+
+export type MascotState = { error?: string };
+
+const mascotSchema = z.object({ mascot: z.enum(["on", "off"]), mascotName: z.string().max(200, "That's too long.") });
+
+/** The mascot's introduction, last in the guided setup: whether he stays, and his name. */
+export async function saveMascotAndContinue(_prev: MascotState, formData: FormData): Promise<MascotState> {
+  const admin = await requireAdmin();
+  const parsed = mascotSchema.safeParse({ mascot: String(formData.get("mascot") ?? ""), mascotName: String(formData.get("mascotName") ?? "") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const name = cleanMascotName(parsed.data.mascotName);
+  if (cleanAppName(parsed.data.mascotName) && !name) return { error: `Keep the mascot's name to ${MASCOT_NAME_MAX} characters or fewer.` };
+  await prisma.household.update({
+    where: { id: admin.householdId },
+    data: { mascotOn: parsed.data.mascot === "on", mascotName: name === DEFAULT_MASCOT_NAME ? null : name },
+  });
+  revalidatePath("/", "layout");
+  redirect(`${SETUP_PATH}?step=${nextStep("mascot")}`);
 }
 
 export type AddMemberState = { error?: string; added?: { name: string; kind: "kid" | "adult" | "contact" }; at?: number };

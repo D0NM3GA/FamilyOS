@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret } from "@/lib/crypto";
+import { applyProcessZone, syncHouseholdZone } from "@/lib/household-zone";
 import type { FetchResult } from "./fetch";
 import { claimStaleFeeds, feedAad, refreshFeed } from "./refresh";
 
@@ -83,6 +84,23 @@ describe.skipIf(!RUN)("school feed refresh (database)", () => {
     await refreshFeed(ids.feed, { now, fetcher: async () => ({ status: "ok", body: "BEGIN:VCALENDAR\r\ngarbage", etag: null, lastModified: null }) });
     expect(await events()).toHaveLength(1);
     expect((await feed()).leaseUntil).toBeNull();
+  });
+
+  test("a zone change reads the feed again in full, so times without a zone follow the family", async () => {
+    const floating = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:f1\r\nDTSTART:20261012T090000\r\nDTEND:20261012T100000\r\nSUMMARY:Assembly\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    // Like a school's server: "unchanged" to anyone who already has this version.
+    const fetcher = async (_u: URL, c: { etag?: string | null }): Promise<FetchResult> => (c.etag === '"f1"' ? { status: "unchanged" } : { status: "ok", body: floating, etag: '"f1"', lastModified: null });
+    const starts = async () => (await events()).map((e) => e.startsAt.toISOString());
+    try {
+      await refreshFeed(ids.feed, { now, fetcher });
+      expect(await starts()).toEqual(["2026-10-12T13:00:00.000Z"]);
+      await syncHouseholdZone(ids.h, { timezone: "America/Los_Angeles" });
+      expect(await claimStaleFeeds(ids.h, new Date(now.getTime() + 60_000))).toEqual([ids.feed]);
+      await refreshFeed(ids.feed, { now: new Date(now.getTime() + 60_000), fetcher });
+      expect(await starts()).toEqual(["2026-10-12T16:00:00.000Z"]);
+    } finally {
+      applyProcessZone(null);
+    }
   });
 
   test("a ciphertext moved to another row doesn't decrypt", async () => {

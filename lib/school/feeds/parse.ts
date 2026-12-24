@@ -8,9 +8,8 @@ import ICAL from "ical.js";
  *   before the window and stopping after it, with a step cap so a daily rule from 2010
  *   can't spin.
  * - Overrides (RECURRENCE-ID) are resolved through the master; cancelled ones are skipped.
- * - A TZID the feed doesn't define (no VTIMEZONE) comes out of ical.js as floating, so the
- *   TZID is read off the property and each occurrence's wall clock is converted with Intl
- *   in that zone. Truly floating times use the household's zone.
+ * - A TZID the feed doesn't define (no VTIMEZONE) is registered from Intl's zones first
+ *   (./zones.ts). Truly floating times, and zones nobody knows, use the household's zone.
  * - All-day events are stored as UTC midnight of their date, end exclusive.
  * - One malformed series is skipped, never the whole feed.
  * - A whole feed gets a step budget too, and a rule repeating more than daily (every hour,
@@ -45,34 +44,37 @@ type Time = InstanceType<typeof ICAL.Time>;
 // Phase 49: shared with lib/household-zone.ts; re-exported for the calendar and school queries.
 export { wallClockToInstant } from "@/lib/zone-clock";
 import { wallClockToInstant } from "@/lib/zone-clock";
+import { registerNamedZones } from "./zones";
 
 const MAX_TEXT = 200;
 
-function isValidZone(tz: string | null | undefined): tz is string {
-  if (!tz) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function toInstant(t: Time, tzid: string | null, fallbackZone: string): { at: Date; allDay: boolean } {
+function toInstant(t: Time, fallbackZone: string): { at: Date; allDay: boolean } {
   if (t.isDate) return { at: new Date(Date.UTC(t.year, t.month - 1, t.day)), allDay: true };
-  const zone = t.zone?.tzid;
-  if (zone === "UTC" || zone === "Z" || zone === "GMT") {
-    return { at: new Date(Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second)), allDay: false };
-  }
-  if (zone && zone !== "floating") return { at: t.toJSDate(), allDay: false };
-  const wallZone = isValidZone(tzid) ? tzid : fallbackZone;
-  return { at: wallClockToInstant(t.year, t.month, t.day, t.hour, t.minute, t.second, wallZone), allDay: false };
+  if (t.zone && t.zone.tzid !== "floating") return { at: t.toJSDate(), allDay: false };
+  return { at: wallClockToInstant(t.year, t.month, t.day, t.hour, t.minute, t.second, fallbackZone), allDay: false };
 }
 
-const tzidOf = (c: Component): string | null => {
-  const value = c.getFirstProperty("dtstart")?.getParameter("tzid");
-  return typeof value === "string" ? value : null;
-};
+const DAY_MS = 86_400_000;
+/** The clock time as if it were UTC: at most a day from the real instant, and no conversion needed. */
+const roughly = (t: Time) => Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second);
+
+/**
+ * Whether an occurrence can be passed over without working out its instant: it ended days before
+ * the window, and nothing in the feed moves it. An old series has thousands of these.
+ */
+function longPast(event: InstanceType<typeof ICAL.Event>, exceptions: Component[], from: number): (t: Time) => boolean {
+  // "This and all later ones" changes follow on from their day, so then every one is looked at.
+  if (exceptions.some((e) => e.getFirstProperty("recurrence-id")?.getParameter("range"))) return () => false;
+  const movedDays = new Set(
+    exceptions.flatMap((e) => {
+      const day = Math.floor(roughly(e.getFirstPropertyValue("recurrence-id") as Time) / DAY_MS);
+      return [day - 1, day, day + 1];
+    }),
+  );
+  const cutoff = from - 2 * DAY_MS - Math.max(event.duration.toSeconds(), 0) * 1000;
+  return (t) => roughly(t) < cutoff && !movedDays.has(Math.floor(roughly(t) / DAY_MS));
+}
+
 const isCancelled = (c: Component) => String(c.getFirstPropertyValue("status") ?? "").toUpperCase() === "CANCELLED";
 const text = (c: Component, name: string): string | null => {
   const v = c.getFirstPropertyValue(name);
@@ -96,6 +98,7 @@ export function expandFeed(ics: string, opts: ExpandOptions): { events: FeedEven
   // them afterwards so one feed's definitions can't leak into another's.
   try {
     for (const vtz of calendar.getAllSubcomponents("vtimezone")) ICAL.TimezoneService.register(vtz);
+    registerNamedZones(calendar.getAllSubcomponents("vevent"));
 
     const masters = new Map<string, Component>();
     const exceptions = new Map<string, Component[]>();
@@ -127,9 +130,8 @@ export function expandFeed(ics: string, opts: ExpandOptions): { events: FeedEven
 
     const add = (uid: string, item: Component, start: Time, end: Time) => {
       if (isCancelled(item)) return;
-      const tzid = tzidOf(item);
-      const s = toInstant(start, tzid, opts.fallbackZone);
-      const e = toInstant(end, tzid, opts.fallbackZone);
+      const s = toInstant(start, opts.fallbackZone);
+      const e = toInstant(end, opts.fallbackZone);
       const startMs = s.at.getTime();
       // An all-day event whose end equals its start (non-compliant, but common) still
       // lasts its day; otherwise it would vanish on the morning it happens.
@@ -165,7 +167,7 @@ export function expandFeed(ics: string, opts: ExpandOptions): { events: FeedEven
           add(uid, master, event.startDate, event.endDate);
           continue;
         }
-        const masterTzid = tzidOf(master);
+        const isLongPast = longPast(event, exceptions.get(uid) ?? [], from);
         const iterator = event.iterator();
         let steps = 0;
         for (let next = iterator.next(); next; next = iterator.next()) {
@@ -173,7 +175,8 @@ export function expandFeed(ics: string, opts: ExpandOptions): { events: FeedEven
             truncated = true;
             break;
           }
-          if (toInstant(next, masterTzid, opts.fallbackZone).at.getTime() > to) break;
+          if (isLongPast(next)) continue;
+          if (toInstant(next, opts.fallbackZone).at.getTime() > to) break;
           const details = event.getOccurrenceDetails(next);
           add(uid, details.item.component, details.startDate, details.endDate);
           if (out.size >= maxEvents) break;
