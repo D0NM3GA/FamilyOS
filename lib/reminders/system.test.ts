@@ -4,7 +4,7 @@ import { digestLines } from "./digest";
 import { listedKinds } from "./prefs";
 
 /** Phase 67b: admins hear when a background job or the nightly backup stops. */
-const NOW = new Date("2026-11-08T12:00:00Z");
+const NOW = new Date(2026, 10, 8, 12);
 const minutes = (n: number) => new Date(NOW.getTime() - n * 60_000);
 const jobs = [
   { name: "money", label: "Money syncs and alerts" },

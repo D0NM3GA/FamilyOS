@@ -60,3 +60,30 @@ describe("only lib/household-zone.ts sets the process zone", () => {
     expect(SETS_ZONE.test('if (process.env.TZ === "UTC") return;')).toBe(false);
   });
 });
+
+/**
+ * A day is 23 or 25 hours long twice a year, so a local day plus 24 hours can land on the wrong
+ * date. Days are stepped by addDays and addMonths (lib/tasks/schedule.ts), which also handle zones
+ * with no midnight on one day. Lengths of time (a session, "older than 30 days") still use hours,
+ * and money days are UTC dates, where every day has 24.
+ */
+const STEPS_BY_HAND = /\.set(?:Date|Month|FullYear)\(|\b(?:today|tomorrow|midnight|weekStart|startOfWeek|dayStart|firstDay)\.getTime\(\) [-+] /;
+
+describe("local days are stepped in one place", () => {
+  test("no date stepped by hand", () => {
+    const offenders = ["lib", "app", "components"].flatMap(sourceFiles).filter((f) => f !== "lib/tasks/schedule.ts").flatMap((f) =>
+      fs
+        .readFileSync(path.join(ROOT, f), "utf8")
+        .split("\n")
+        .flatMap((line, i) => (STEPS_BY_HAND.test(line) ? [`${f}:${i + 1}: ${line.trim()}`] : [])),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  test("the check catches what it's for", () => {
+    expect(STEPS_BY_HAND.test("d.setDate(d.getDate() + 7);")).toBe(true);
+    expect(STEPS_BY_HAND.test("const until = new Date(today.getTime() + 7 * DAY_MS);")).toBe(true);
+    expect(STEPS_BY_HAND.test("const days = (day.getTime() - today.getTime()) / DAY_MS;")).toBe(false);
+    expect(STEPS_BY_HAND.test("const cutoff = new Date(now.getTime() - 30 * DAY_MS);")).toBe(false);
+  });
+});

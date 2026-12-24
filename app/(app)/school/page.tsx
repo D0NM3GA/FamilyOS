@@ -9,7 +9,7 @@ import { getHouseholdSettings } from "@/lib/household-settings";
 import { getStudentHub, getUpcomingSchoolEvents, listStudents } from "@/lib/school/queries";
 import { scheduleFeedRefresh } from "@/lib/school/feeds/schedule";
 import { byDueDate, classAverages, matchesShow, SCHOOL_SHOWS, type SchoolShow } from "@/lib/school/rules";
-import { atMidnight } from "@/lib/tasks/schedule";
+import { addDays, atMidnight } from "@/lib/tasks/schedule";
 import { PageHeader } from "@/components/page-header";
 import { btn, card, chip, chipRow, fieldLabel, iconBtn, sectionTitle } from "@/components/styles";
 import { addAssignment, addTask, approveKidChange, bulkSchool, putBackKidChange, setAssignmentStatus, setTaskDone } from "./actions";
@@ -81,7 +81,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
   };
   // Ticked off in the last two weeks and not graded (graded work shows below): a mis-tap
   // used to make homework vanish with no way back.
-  const fortnightAgo = new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000);
+  const fortnightAgo = addDays(today, -14);
   const doneRecently = assignments
     .filter((a) => a.status === "DONE" && a.score == null && a.doneAt != null && a.doneAt >= fortnightAgo)
     .sort((a, b) => b.doneAt!.getTime() - a.doneAt!.getTime());

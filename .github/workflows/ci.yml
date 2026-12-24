@@ -62,6 +62,8 @@ jobs:
           PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
         run: npm run privacy:check
       - run: npm test
+      - name: Unit tests in other zones and at awkward times
+        run: npm run test:zones
 
   database:
     name: Migrations and database tests
