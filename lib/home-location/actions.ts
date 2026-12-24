@@ -31,13 +31,6 @@ function explain(input: HomeInput, result: Extract<HomeCheck, { ok: false }>): s
   }
 }
 
-/** What would be saved ("near ZIP 12345"), without saving it: the confirm step. */
-export async function checkHomeLocation(input: HomeInput): Promise<HomeLocationResult> {
-  await requireAdmin();
-  const result = check(input);
-  return result.ok ? { ok: true, nearZip: result.nearZip } : { ok: false, error: explain(input, result) };
-}
-
 export async function saveHomeLocation(input: HomeInput): Promise<HomeLocationResult> {
   const admin = await requireAdmin();
   const result = check(input);

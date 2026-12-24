@@ -7,6 +7,7 @@ export const STEPS = [
   { id: "people", label: "Who's in your family" },
   { id: "apps", label: "Pick your apps" },
   { id: "phone", label: "Phone and safety" },
+  { id: "mascot", label: "Meet the mascot" },
   { id: "done", label: "All set" },
 ] as const;
 

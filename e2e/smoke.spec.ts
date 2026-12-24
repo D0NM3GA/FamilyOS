@@ -56,7 +56,19 @@ test("the guided setup: every step can be skipped, and what's left waits in Sett
   await expect(page.getByRole("heading", { name: "Household basics" })).toBeVisible();
   await page.getByRole("link", { name: "Skip for now" }).click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
-  await page.getByRole("link", { name: "Skip for now" }).click();
+  // A picked choice focuses its hidden radio button, which must not scroll the window.
+  await page.getByText("Points", { exact: true }).click();
+  await expect(page.locator('input[name="reward"][value="points"]')).toBeChecked();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // Continue saves the choices; the mascot isn't mentioned until his own step.
+  await expect(page.getByText("The mascot", { exact: true })).toHaveCount(0);
+  await expect(page.locator("[data-bunson-corner]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Your look" })).toBeVisible();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.locator('input[name="reward"][value="points"]')).toBeChecked();
+  await page.getByText("Stickers", { exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
 
   // Phase 58: the walkthrough's own step: tried on here, put back by moving on without keeping it.
   await expect(page.getByRole("heading", { name: "Your look" })).toBeVisible();
@@ -80,9 +92,20 @@ test("the guided setup: every step can be skipped, and what's left waits in Sett
   await page.locator('input[name="again"]').fill("246813");
   await page.getByRole("button", { name: "Save PIN" }).click();
   await expect(page.getByText("Saved. Your tile asks for it from now on.")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByRole("heading", { name: "Someone wants to say hello" })).toBeVisible();
+  await expect(page.locator("[data-bunson-corner]")).toHaveCount(0);
+  await page.getByText("Turn him off for everyone").click();
+  await page.getByRole("button", { name: "Finish" }).click();
+  await expect(page.getByText("All set!")).toBeVisible();
+  await expect(page.locator("[data-bunson-corner]")).toHaveCount(0);
+  await page.getByRole("link", { name: "Meet the mascot" }).click();
+  await page.getByText("Keep him around").click();
   await page.getByRole("button", { name: "Finish" }).click();
 
   await expect(page.getByText("All set!")).toBeVisible();
+  await expect(page.locator("[data-bunson-corner]")).toBeVisible();
   const later = page.locator("section", { has: page.getByRole("heading", { name: "Left for later" }) });
   await expect(later).toContainText("Set where home is");
   await expect(later).not.toContainText("Add the kids");
@@ -207,6 +230,9 @@ test("every page is accessible, light at desktop width and dark at phone width",
             return [document.documentElement.scrollWidth - innerWidth, main.scrollWidth - main.clientWidth];
           });
           expect(extra, `${path} width`).toEqual([0, 0]);
+          // Only main scrolls: a page taller than the window lets focusing a hidden input push the
+          // whole app off the top of the screen.
+          expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), `${path} height`).toBe(0);
         });
       }
     }
@@ -694,17 +720,13 @@ test("home location from a ZIP code, then from this device", async () => {
   await expect(page.getByPlaceholder("Latitude")).toHaveCount(0);
   await page.getByRole("button", { name: "Type a ZIP code instead" }).click();
   await page.getByLabel("ZIP code").fill("10001");
-  await page.getByRole("button", { name: "Find it" }).click();
-  await expect(page.getByText("Home would be set near ZIP 10001.")).toBeVisible();
-  await page.getByRole("button", { name: "Looks right, save it" }).click();
+  await page.getByRole("button", { name: "Save ZIP code" }).click();
   await expect(page.getByText("Home is set near ZIP 10001.")).toBeVisible();
 
   await dad.grantPermissions(["geolocation"]);
   await dad.setGeolocation({ latitude: 34.052235, longitude: -118.243683 });
   await page.getByRole("button", { name: "Change" }).click();
   await page.getByRole("button", { name: "Use this device's location" }).click();
-  await expect(page.getByText(/Home would be set near ZIP 9\d{4}, from this device/)).toBeVisible();
-  await page.getByRole("button", { name: "Looks right, save it" }).click();
   await expect(page.getByText(/Home is set near ZIP 9\d{4}\./)).toBeVisible();
 
   // Saved to about a kilometre, and the hub's tile no longer asks for it.
@@ -817,7 +839,7 @@ test("a dose away from home shows both times, and a new zone keeps saved days on
     await page.keyboard.press("Enter");
     await expect(page.locator('input[name="timezone"]')).toHaveValue(zone);
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   };
   // Someone else's tab, open while the zone changes. It follows links after that, never reloading.
   const opened = await page.context().newPage();
