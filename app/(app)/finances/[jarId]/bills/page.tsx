@@ -74,7 +74,7 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
   const card = (f: Recurring) => {
     const mark = markOf.get(f.key);
     const stopped = f.stopped;
-    const ask = f.isSubscription && !stopped && mark?.status !== "CANCEL" && (!mark || daysBetween(mark.reviewedAt.toISOString().slice(0, 10), today) > REVIEW_EVERY_DAYS);
+    const ask = f.isSubscription && !stopped && mark?.status !== "CANCEL" && (!mark || daysBetween(todayCivil(mark.reviewedAt), today) > REVIEW_EVERY_DAYS);
     return (
       <li key={f.key} className="ui-card flex flex-col gap-1 rounded-2xl border-2 border-ink bg-card p-3 dark:border-white/20">
         <div className="flex flex-wrap items-center gap-2">

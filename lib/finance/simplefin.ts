@@ -134,6 +134,8 @@ export type SfTransaction = {
   payee: string | null;
   memo: string | null;
   pending: boolean;
+  /** The feed gave no day at all, so postedOn is only the day of this sync. */
+  undated?: boolean;
 };
 
 export type SfAccount = {
@@ -208,6 +210,7 @@ export function parseAccounts(
           payee: t.payee ?? null,
           memo: t.memo ?? null,
           pending: t.pending ?? !t.posted,
+          ...(t.posted || t.transacted_at ? {} : { undated: true }),
         },
       ];
     }),
@@ -221,6 +224,7 @@ export async function fetchAccounts(
   accessUrl: string,
   window: { start: Date; end: Date },
   fetchFn: typeof fetch = fetch,
+  now: Date = new Date(),
 ): Promise<{ accounts: SfAccount[]; messages: string[] }> {
   const access = checkAccessUrl(accessUrl);
   if (!access) throw new SimpleFinError("The saved bank connection isn't valid. Reconnect it.", "refused");
@@ -267,5 +271,5 @@ export async function fetchAccounts(
   } catch {
     throw new SimpleFinError("SimpleFIN gave an unexpected answer.", "failed");
   }
-  return parseAccounts(json);
+  return parseAccounts(json, now);
 }
