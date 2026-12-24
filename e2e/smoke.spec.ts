@@ -839,7 +839,7 @@ test("a dose away from home shows both times, and a new zone keeps saved days on
     await page.keyboard.press("Enter");
     await expect(page.locator('input[name="timezone"]')).toHaveValue(zone);
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   };
   await setZone(moved);
   try {

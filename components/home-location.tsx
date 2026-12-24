@@ -75,7 +75,7 @@ export function HomeLocation({ nearZip }: { nearZip: string | null }) {
       {step.kind === "saved" && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="flex-1 basis-56 text-sm text-foreground" role="status">
-            Saved. Home is set near ZIP <span className="font-bold">{step.nearZip}</span>.
+            Home is set near ZIP <span className="font-bold">{step.nearZip}</span>.
           </p>
           <button type="button" className={btn} onClick={() => setStep({ kind: "start" })}>
             Change
