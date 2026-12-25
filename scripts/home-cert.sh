@@ -46,7 +46,7 @@ mkdir -p "$lego_dir"
 
 crt="$(find "$lego_dir" -name "$host.crt" -print -quit)"
 key="$(find "$lego_dir" -name "$host.key" -print -quit)"
-[ -n "$crt" ] && [ -n "$key" ] || stop "lego made no certificate for $host in $lego_dir"
+if [ -z "$crt" ] || [ -z "$key" ]; then stop "lego made no certificate for $host in $lego_dir"; fi
 [ "$(openssl x509 -in "$crt" -noout -pubkey)" = "$(openssl pkey -in "$key" -pubout)" ] || stop "the new certificate and its key don't belong together: nothing was changed"
 
 # The folder can be listed by the owner, whose scripts check that the files are there; the files

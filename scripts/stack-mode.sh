@@ -33,7 +33,7 @@ read_mode() {
   set_mode="$(setting ACCESS_MODE)" team="$(setting CF_ACCESS_TEAM_DOMAIN)" aud="$(setting CF_ACCESS_AUD)"
   case "$set_mode" in
     cloudflare)
-      [ -n "$team" ] && [ -n "$aud" ] || stop "ACCESS_MODE is cloudflare, but CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD aren't both set in $env_file."
+      if [ -z "$team" ] || [ -z "$aud" ]; then stop "ACCESS_MODE is cloudflare, but CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD aren't both set in $env_file."; fi
       mode=cloudflare
       ;;
     home | proxy)
@@ -75,7 +75,7 @@ read_settings() {
       is_port "$port" || stop "BETTER_AUTH_URL in $env_file has the port $port, which isn't one."
       lan_ip="$(setting HOME_LAN_IP)"
       is_home_address "$lan_ip" || stop "HOME_LAN_IP in $env_file must be this server's home-network address, such as 192.168.1.20 (it's '$lan_ip')."
-      [ -s "$certs/site.crt" ] && [ -s "$certs/site.key" ] || stop "no certificate in $certs yet: sudo scripts/home-cert.sh makes one."
+      if [ ! -s "$certs/site.crt" ] || [ ! -s "$certs/site.key" ]; then stop "no certificate in $certs yet: sudo scripts/home-cert.sh makes one."; fi
       ;;
     proxy)
       bind="$(setting PROXY_BIND)"
