@@ -82,6 +82,9 @@ echo "FAMILYOS_VERSION=$FAMILYOS_VERSION" > "$work/dotenv"
 # move_to <settings...>: familyos.env with these, then as `sudo familyos apply` does.
 move_to() { { echo "$common"; printf '%s\n' "$@"; } > "$work/familyos.env"; scripts/stack-mode.sh apply > "$work/apply.log" 2>&1 || { cat "$work/apply.log" >&2; fail "apply with $1"; }; }
 running() { "${compose[@]}" ps --status running --services | sort | tr '\n' ' '; }
+# The app's ports that Docker publishes on this machine. Not `compose port`: on Linux it answers :0,
+# and succeeds, for a port the image only declares.
+published() { docker inspect -f '{{range $port, $on := .NetworkSettings.Ports}}{{if $on}}{{$port}} {{end}}{{end}}' "$("${compose[@]}" ps -q app)"; }
 at_home=(-k --resolve "$host:8443:127.0.0.1")
 
 move_to CF_ACCESS_TEAM_DOMAIN=rehearsal.cloudflareaccess.com CF_ACCESS_AUD=rehearsal-aud
@@ -93,7 +96,7 @@ move_to ACCESS_MODE=home HOME_LAN_IP=127.0.0.1 "TRUSTED_PROXIES=$FAMILYOS_HOME_I
 page="$(curl -s "${at_home[@]}" -H 'Host: elsewhere.example.test' "https://$host:8443/setup" || true)"
 [[ "$page" != *"<html"* ]] || fail "another Host shouldn't reach a page"
 [ "$(status -k --resolve "elsewhere.example.test:8443:127.0.0.1" https://elsewhere.example.test:8443/setup)" = 000 ] || fail "another hostname shouldn't get a connection"
-"${compose[@]}" port app 3000 > /dev/null 2>&1 && fail "the app's own port shouldn't be published at home"
+[ "$(published)" = "9/tcp " ] || fail "the app's own port shouldn't be published at home: $(published)"
 if BREAK_GLASS_ALLOW_NONROOT=1 scripts/break-glass.sh on 1 > "$work/bg.log" 2>&1; then fail "break-glass should refuse without Cloudflare"; fi
 grep -q 'runs without it' "$work/bg.log" || fail "break-glass refused for another reason: $(cat "$work/bg.log")"
 
@@ -104,6 +107,7 @@ if scripts/stack-mode.sh apply > /dev/null 2>&1; then fail "apply should refuse 
 
 move_to ACCESS_MODE=proxy PROXY_BIND=127.0.0.1:3101 TRUSTED_PROXIES=172.30.143.1
 [ "$(running)" = "app db " ] || fail "with a proxy of one's own: app and db only, not: $(running)"
+[ "$(published)" = "3000/tcp " ] || fail "with a proxy of one's own the app's port should be published: $(published)"
 [ "$(status -H "Host: $host:8443" http://127.0.0.1:3101/setup)" = 200 ] || fail "the reverse proxy should reach the app"
 [ "$(status http://127.0.0.1:3101/setup)" = 403 ] || fail "a request for another Host should be refused"
 [ "$(status "${at_home[@]}" "https://$host:8443/setup")" = 000 ] || fail "home https should be closed"
