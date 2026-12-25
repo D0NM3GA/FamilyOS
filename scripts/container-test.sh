@@ -36,7 +36,14 @@ mkdir -p "$work/secrets"
 printf '%s' "$password" > "$work/secrets/db_password"
 printf 'unused' > "$work/secrets/tunnel_token"
 printf 'unused' > "$work/secrets/cf_dns_token"
-mkdir -p "$work/break-glass"
+mkdir -p "$work/break-glass" "$work/setup-code"
+# The setup code the browser tests type (e2e/setup-code-state.mjs writes only its hash). Readable by
+# all here: the app's user in the container isn't the one running this. On a server
+# scripts/setup-code.sh gives the file to uid 1000 alone.
+E2E_SETUP_CODE="$(node e2e/setup-code-state.mjs "$work/setup-code/state.json")"
+export E2E_SETUP_CODE
+chmod 755 "$work/setup-code"
+chmod 444 "$work/setup-code/state.json"
 cat > "$work/familyos.env" <<ENV
 BETTER_AUTH_URL=http://localhost:3100
 ACCESS_MODE=proxy
@@ -47,7 +54,7 @@ INTEGRATION_ENCRYPTION_KEY=$(key)
 TRUSTED_PROXIES=
 TZ=${zone}
 ENV
-export FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" FAMILYOS_BREAK_GLASS_DIR="$work/break-glass"
+export FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" FAMILYOS_BREAK_GLASS_DIR="$work/break-glass" FAMILYOS_SETUP_CODE_DIR="$work/setup-code"
 
 "${compose[@]}" down -v --remove-orphans > /dev/null 2>&1 || true
 # Phase 46: built with decoy Sentry settings in the environment. The image is published, so

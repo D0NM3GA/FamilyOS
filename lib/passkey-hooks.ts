@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { NEW_WAY_IN_SECONDS, isFreshSession } from "@/lib/fresh-sign-in";
 import { addPasskeyTicketIsLive, spendAddPasskeyTicket, type SessionFacts } from "@/lib/my-passkeys";
 import { consumeSetupToken, isSetUp, readSetupToken, saveFinishDetails } from "@/lib/setup";
+import { hasSetupClaim, SETUP_CLAIM_COOKIE, SETUP_CODE_NEEDED } from "@/lib/security/setup-code";
 import { acceptInvite, INVITE_GONE, InviteError, readInvite } from "@/lib/invites";
 import { deliverSignInNotices } from "@/lib/sign-in-notices";
 
@@ -12,7 +13,8 @@ import { deliverSignInNotices } from "@/lib/sign-in-notices";
  * The passkey plugin's hooks (lib/auth.ts). A passkey is registered in one of three ways:
  *
  * - Signed out, before setup: setup's first passkey (Phase 40.1c, lib/setup.ts), with a setup
- *   token.
+ *   token, from a browser that typed the setup code (lib/security/setup-code.ts), checked at both
+ *   ends of the ceremony.
  * - Signed out, after setup (Phase 40.2b): someone accepting an admin's invite (lib/invites.ts),
  *   with the invite's token. Their sign-in is made, and their person linked, only once the
  *   passkey checks out.
@@ -61,13 +63,19 @@ export async function checkSignedInRegistration(ctx: HookContext, session: Param
   }
 }
 
+/** Before there's a household, only a browser that typed the setup code gets any further. */
+async function requireSetupClaim(ctx: HookContext): Promise<void> {
+  if (!(await hasSetupClaim(ctx.getCookie(SETUP_CLAIM_COOKIE)))) throw new APIError("FORBIDDEN", { message: SETUP_CODE_NEEDED });
+}
+
 /**
  * The passkey's `registration.resolveUser` (signed out only): before setup, a live setup token;
  * after it, a live invite. Either way a throwaway id for the ceremony: the real user is made
  * only once the passkey checks out, and is never an existing one with a way in.
  */
-export async function resolveSignedOutUser({ context }: { context?: string | null }) {
+export async function resolveSignedOutUser({ ctx, context }: { ctx: HookContext; context?: string | null }) {
   if (!(await isSetUp())) {
+    await requireSetupClaim(ctx);
     const details = await readSetupToken(context);
     if (!details) throw new APIError("FORBIDDEN", { message: EXPIRED });
     return { id: `setup-${randomUUID()}`, name: details.email, displayName: details.firstName };
@@ -100,6 +108,7 @@ export async function afterPasskeyRegistration(args: RegistrationArgs): Promise<
  * behind.
  */
 async function afterSetupRegistration({ ctx, context }: RegistrationArgs): Promise<{ userId: string }> {
+  await requireSetupClaim(ctx);
   const details = await consumeSetupToken(context);
   if (!details || (await isSetUp())) throw new APIError("FORBIDDEN", { message: EXPIRED });
 

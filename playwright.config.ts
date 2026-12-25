@@ -1,10 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
+import { makeSetupCode } from "./e2e/setup-code-state.mjs";
 
 // Phase 41: browser smoke tests (README "Testing"). `npm run test:e2e` starts its own production
 // server on a fresh database (e2e/serve.mjs); E2E_BASE_URL points them at one that's already
 // running instead (a container, later), which must be on a fresh install of its own.
 const external = process.env.E2E_BASE_URL;
 const baseURL = external ?? `http://localhost:${process.env.E2E_PORT ?? "3100"}`;
+
+// The setup code the tests type on a new install: e2e/serve.mjs and the test workers both inherit
+// it. With E2E_BASE_URL it's whatever that server's state file was made from.
+if (!external) process.env.E2E_SETUP_CODE ??= makeSetupCode();
 
 export default defineConfig({
   testDir: "e2e",

@@ -1,22 +1,27 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { microsoftEnabled, oidcSignIn } from "@/lib/auth";
 import { getServerSession } from "@/lib/session";
 import { isSetUp } from "@/lib/setup";
 import { PRODUCT_NAME } from "@/lib/app-name";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SETUP_CLAIM_COOKIE, setupGate } from "@/lib/security/setup-code";
+import { SetupCodeStep } from "./setup-code-step";
 import { SetupForm } from "./setup-form";
 
 export const metadata = { title: "Set up" };
 
 /**
- * Phase 40.1c: a brand-new install's first page. Only while there's no household; whoever opens
- * it first sets the app up and becomes its admin (the owner's call; docs/BUILD.md Phase 40).
+ * Phase 40.1c: a brand-new install's first page. Only while there's no household. It asks for the
+ * setup code from the server first (lib/security/setup-code.ts); whoever has it sets the app up
+ * and becomes its admin.
  */
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   if (await isSetUp()) redirect("/sign-in");
   // Phase 40.3: a provider setup that didn't work comes back here with Better Auth's ?error=.
   const failed = Boolean((await searchParams).error);
   if (await getServerSession()) redirect("/setup/finish");
+  const gate = await setupGate((await cookies()).get(SETUP_CLAIM_COOKIE)?.value);
 
   return (
     <main className="relative flex flex-1 items-center justify-center bg-muted px-4 py-10">
@@ -27,8 +32,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         <div className="space-y-2">
           <h1 className="text-2xl font-extrabold text-foreground">Set up {PRODUCT_NAME}</h1>
           <p className="text-sm text-muted-foreground">
-            You&apos;re the first one here, so you&apos;ll be the admin. Finish this now: until it&apos;s done, anyone who
-            opens this address can set it up instead.
+            {gate === "claimed" ? "You'll be the admin, and can invite everyone else afterwards." : "Whoever sets the app up becomes its admin, so first show that this server is yours."}
           </p>
         </div>
         {failed && (
@@ -36,7 +40,11 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
             That sign-in didn&apos;t work. Try again, or set up with a passkey.
           </p>
         )}
-        <SetupForm microsoft={microsoftEnabled()} provider={(await oidcSignIn())?.name ?? null} />
+        {gate === "claimed" ? (
+          <SetupForm microsoft={microsoftEnabled()} provider={(await oidcSignIn())?.name ?? null} />
+        ) : (
+          <SetupCodeStep gate={gate} />
+        )}
       </div>
     </main>
   );

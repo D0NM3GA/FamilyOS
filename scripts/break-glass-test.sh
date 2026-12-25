@@ -39,7 +39,7 @@ as_root() {
 
 key() { node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"; }
 password="$(openssl rand -hex 18)"
-mkdir -p "$work/secrets" "$work/break-glass" "$work/certs"
+mkdir -p "$work/secrets" "$work/break-glass" "$work/setup-code" "$work/certs"
 printf '%s' "$password" > "$work/secrets/db_password"
 printf 'unused' > "$work/secrets/tunnel_token"
 printf 'unused' > "$work/secrets/cf_dns_token"
@@ -60,6 +60,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=localhost" -addext 
 as_root chown -R 0:0 "$work/certs" 2>/dev/null || true
 export FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" \
   FAMILYOS_BREAK_GLASS_DIR="$work/break-glass" FAMILYOS_BREAK_GLASS_CERTS="$work/certs" \
+  FAMILYOS_SETUP_CODE_DIR="$work/setup-code" \
   BREAK_GLASS_LAN_IP=127.0.0.1 BREAK_GLASS_PORT=8443
 
 "${compose[@]}" down -v --remove-orphans > /dev/null 2>&1 || true
@@ -73,7 +74,7 @@ export FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secret
 [ "$(status -H 'Cf-Access-Jwt-Assertion: a.b.c' http://localhost:3100/sign-in)" = 403 ] || fail "a fake Access token should be refused"
 
 as_root scripts/break-glass.sh on 1
-# A fresh install's setup page answers 200 once a request is let in.
+# A fresh install's setup page answers 200 once a request is let in (closed: no setup code here).
 for _ in $(seq 1 30); do [ "$(status -k https://localhost:8443/setup)" = 200 ] && break; sleep 1; done
 [ "$(status -k https://localhost:8443/setup)" = 200 ] || fail "the break-glass entrance should let a request in"
 [ "$(status -k -H "X-FamilyOS-Break-Glass: nope" https://localhost:8443/setup)" = 200 ] || fail "the entrance should replace a client's own break-glass header"

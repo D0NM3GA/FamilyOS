@@ -1,12 +1,15 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { consumeToken, findToken, storeToken } from "@/lib/one-time-tokens";
+import { hasSetupClaim, SETUP_CODE_NEEDED } from "@/lib/security/setup-code";
 
 /**
- * Phase 40.1c: setting up a brand-new install. The owner's call: whoever opens it first sets it
- * up (docs/BUILD.md Phase 40 has the risk). Two steps, so a failure halfway can't strand the
+ * Phase 40.1c: setting up a brand-new install, by whoever has the one-time setup code from the
+ * server (lib/security/setup-code.ts; until 2026-12-24, whoever opened it first). `claim` below is
+ * that code's cookie: each step asks for it. Two steps, so a failure halfway can't strand the
  * install (Fable's scope review):
  *
+ * 0. Type the setup code (app/setup/actions.ts claimSetup), which sets the claim.
  * 1. Register a passkey. The setup form gets a single-use token (a `verification` row holding
  *    the household name, first name and email, 15 minutes, only while there's no household).
  *    The passkey plugin's `resolveUser` checks it without using it up; `afterVerification`
@@ -14,7 +17,8 @@ import { consumeToken, findToken, storeToken } from "@/lib/one-time-tokens";
  *    If anything fails there, at worst a user with no household and no person is left, who can
  *    do nothing.
  * 2. Finish: signed in as that user, `finishSetup` creates the household and their Admin
- *    person, under a lock that re-checks "no household yet", so two visitors can't both.
+ *    person, under a lock that re-checks "no household yet" and the claim, so two people with the
+ *    code can't both, and nobody gets by with one that has been replaced.
  *
  * A Microsoft setup skips step 1: the first Microsoft sign-in (with the Admin role in Entra)
  * goes straight to step 2.
@@ -23,7 +27,7 @@ import { consumeToken, findToken, storeToken } from "@/lib/one-time-tokens";
 export const SETUP_TOKEN_MINUTES = 15;
 const FINISH_HOURS = 1;
 // One household never needs more than a few tries at once; a cap keeps the form from being a
-// way to fill the database before setup.
+// way to fill the database before setup. Past it the oldest go, so a full table never refuses anyone.
 const MAX_LIVE_SETUP_TOKENS = 20;
 
 export const setupDetailsSchema = z.object({
@@ -63,12 +67,17 @@ function parseDetails(value: string): SetupDetails | null {
 }
 
 /** Step 1, the form: a single-use token for registering the first passkey. */
-export async function createSetupToken(details: SetupDetails): Promise<string> {
+export async function createSetupToken(details: SetupDetails, claim?: string | null): Promise<string> {
   if (await isSetUp()) throw new SetupError("This app is already set up. Sign in instead.");
+  if (!(await hasSetupClaim(claim))) throw new SetupError(SETUP_CODE_NEEDED);
   await prisma.verification.deleteMany({ where: { identifier: { startsWith: `${TOKEN}:` }, expiresAt: { lt: new Date() } } });
-  if ((await prisma.verification.count({ where: { identifier: { startsWith: `${TOKEN}:` } } })) >= MAX_LIVE_SETUP_TOKENS) {
-    throw new SetupError("Too many setup attempts at once. Wait a few minutes and try again.");
-  }
+  const oldest = await prisma.verification.findMany({
+    where: { identifier: { startsWith: `${TOKEN}:` } },
+    orderBy: { createdAt: "desc" },
+    skip: MAX_LIVE_SETUP_TOKENS - 1,
+    select: { id: true },
+  });
+  if (oldest.length) await prisma.verification.deleteMany({ where: { id: { in: oldest.map((t) => t.id) } } });
   return storeToken(TOKEN, JSON.stringify(details), new Date(Date.now() + SETUP_TOKEN_MINUTES * 60_000));
 }
 
@@ -117,12 +126,19 @@ export async function purgeExpiredVerifications(): Promise<number> {
 /**
  * Step 2: creates the household and the signed-in user's Admin person, once for the install.
  * The advisory lock makes concurrent finishes take turns, and the "no household yet" check
- * inside it means only the first one does anything.
+ * inside it means only the first one does anything. The claim is checked there too, against the
+ * state file as it is at that moment, whatever let the caller get this far.
  */
-export async function finishSetup(user: { id: string; email: string | null }, details: FinishDetails, timezone: string | null = null): Promise<string> {
+export async function finishSetup(
+  user: { id: string; email: string | null },
+  details: FinishDetails,
+  timezone: string | null = null,
+  claim?: string | null,
+): Promise<string> {
   const adminId = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('familyos-setup'))`;
     if ((await tx.household.count()) > 0) throw new SetupError("This app is already set up.");
+    if (!(await hasSetupClaim(claim))) throw new SetupError(SETUP_CODE_NEEDED);
     if (await tx.person.findFirst({ where: { authUserId: user.id }, select: { id: true } })) {
       throw new SetupError("This sign-in already belongs to someone here.");
     }

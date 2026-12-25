@@ -11,6 +11,9 @@
 #      no NAS, no off-site copy, break-glass on with no DNS token; and checks gh on the test
 #      machine was never signed in;
 #   1b. runs this checkout's scripts/deploy.sh --check on the installed version with no token;
+#   1c. runs this checkout's scripts/setup-code.sh there: no code without a terminal, a code at one,
+#      only its hash in the file, nothing in any log, a new code each time, none once there's a
+#      household; and the unattended install printed no code;
 #   2. checks the doctor's problems are only the ones those test values cause;
 #   3. runs the installer again and checks every step says "already done";
 #   4. restores the installer's first backup with scripts/restore-drill.sh;
@@ -89,6 +92,52 @@ in_vm cp /src/scripts/deploy.sh /opt/familyos/scripts/deploy.sh
 in_vm runuser -u admin -- env -u GH_TOKEN -u GITHUB_TOKEN HOME=/home/admin bash -c 'cd /opt/familyos && scripts/deploy.sh --check' 2>&1 | tee "$out/check"
 in_vm runuser -u admin -- git -C /opt/familyos checkout --quiet -- scripts/deploy.sh
 grep -q 'both signed records check out' "$out/check"
+
+log "1c. the setup code"
+# main's checkout has no scripts/setup-code.sh until this change is on main: the checkout's copy
+# stands in, then goes.
+setup_code=/opt/familyos/scripts/setup-code.sh
+code_shape='[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}'
+state_file=/etc/familyos/setup-code/state.json
+in_db() { in_vm docker compose --project-directory /opt/familyos -f /opt/familyos/docker-compose.prod.yml exec -T db psql -U familyos -d familyos -Atqc "$1"; }
+in_vm cp /src/scripts/setup-code.sh "$setup_code"
+if grep -Eq "Setup code: |$code_shape" "$out/first"; then echo "the unattended install printed a code"; exit 1; fi
+if in_vm "$setup_code" > "$out/no-terminal" 2>&1; then echo "it made a code without a terminal"; exit 1; fi
+grep -q 'at a terminal' "$out/no-terminal"
+in_vm test ! -e "$state_file"
+if in_vm runuser -u admin -- "$setup_code" > /dev/null 2>&1; then echo "it ran without root"; exit 1; fi
+# at_terminal: runs it at a pseudo-terminal and prints the code it showed.
+at_terminal() { docker exec -t "$name" "$setup_code" | tr -d '\r' | grep -Eo "$code_shape" | tail -n 1; }
+first_code="$(at_terminal)"
+first_id="$(in_vm grep -o 'sc-[0-9a-f]*' "$state_file")"
+[ "$(in_vm stat -c '%u %a' "$state_file")" = "1000 400" ] || { echo "the state file's owner or mode is wrong"; exit 1; }
+in_vm grep -q "\"hash\":\"$(printf %s "${first_code//-/}" | openssl dgst -sha256 -r | cut -d' ' -f1)\"" "$state_file"
+second_code="$(at_terminal)"
+if [ "$first_code" = "$second_code" ] || [ "$first_id" = "$(in_vm grep -o 'sc-[0-9a-f]*' "$state_file")" ]; then
+  echo "running it again didn't replace the code"
+  exit 1
+fi
+[ "$(in_vm bash -c 'ls -A /etc/familyos/setup-code')" = state.json ] || { echo "it left a temporary file"; exit 1; }
+for code in "$first_code" "$second_code"; do
+  # The codes reach grep on its standard input, not as an argument the journal could record.
+  if printf '%s\n%s\n' "$code" "${code//-/}" | in_vm bash -c 'cat > /run/codes; { journalctl --no-pager -q; docker ps -aq | xargs -rn1 docker logs 2>&1; cat /etc/familyos/setup-code/state.json /var/log/familyos-*.log; } | grep -Fq -f /run/codes'; then
+    echo "a setup code is in a log or the state file"
+    exit 1
+  fi
+done
+in_vm rm -f /run/codes
+in_vm "$setup_code" needed
+in_db "INSERT INTO household (id, name, \"updatedAt\") VALUES ('setup-test', 'The Parkers', now())"
+if in_vm "$setup_code" needed; then echo "'needed' should be no once there's a household"; exit 1; fi
+docker exec -t "$name" "$setup_code" > "$out/set-up" 2>&1 && { echo "it made a code for an app that's set up"; exit 1; }
+grep -q 'already set up' "$out/set-up"
+in_vm test ! -e "$state_file"
+in_db "DELETE FROM household WHERE id = 'setup-test'"
+if in_vm runuser -u admin -- git -C /opt/familyos ls-files --error-unmatch scripts/setup-code.sh > /dev/null 2>&1; then
+  in_vm runuser -u admin -- git -C /opt/familyos checkout --quiet -- scripts/setup-code.sh
+else
+  in_vm rm "$setup_code"
+fi
 
 log "2. the doctor's problems are the test values' only"
 problems="$(grep -E '^ *XX ' "$out/first" | grep -v ' passed' | sed -E 's/^ *XX //' || true)"

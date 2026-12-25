@@ -1,20 +1,59 @@
 "use server";
 
 import { log } from "@/lib/observability/log";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getIP } from "better-auth/api";
+import { auth } from "@/lib/auth";
 import { getEntraRole, setActiveProfileCookie } from "@/lib/active-profile";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
 import { syncServerZone } from "@/lib/household-zone";
 import { createSetupToken, finishDetailsSchema, finishSetup, isSetUp, readFinishDetails, SetupError, setupDetailsSchema } from "@/lib/setup";
+import { matchesSetupCode, readSetupCode, SETUP_CLAIM_COOKIE, SETUP_CLAIM_SECONDS, SETUP_CODE_NEEDED, setupClaimValue, setupGate } from "@/lib/security/setup-code";
+import { allowSetupCodeTry } from "@/lib/setup-code-attempts";
 import { canonicalizeTimeZone } from "@/lib/household-settings";
 import { SETUP_PATH } from "@/lib/setup-checklist";
 
 /**
  * Phase 40.1c: setting up a new install (lib/setup.ts has the two steps). These run before
  * anyone is signed in (the first) or right after setup's own sign-in (the second); both refuse
- * once a household exists.
+ * once a household exists, and both need the setup code's claim (lib/security/setup-code.ts).
  */
+
+const readClaim = async () => (await cookies()).get(SETUP_CLAIM_COOKIE)?.value;
+
+export type ClaimState = { error?: string };
+
+/**
+ * Step 0: checks the setup code and remembers it on this browser for an hour. The code itself is
+ * never logged, sent back or put in an address.
+ */
+export async function claimSetup(_prev: ClaimState, formData: FormData): Promise<ClaimState> {
+  if (await isSetUp()) redirect("/sign-in");
+  // The address as Better Auth's own limits read it (lib/auth.ts), so both follow one setting.
+  if (!(await allowSetupCodeTry(getIP(await headers(), auth.options)))) {
+    log.warn("setup.code_limited");
+    return { error: "Too many tries. Wait a minute, then try again." };
+  }
+  const state = await readSetupCode();
+  // Closed since the page was opened: the page says what to do.
+  if (!state) redirect("/setup");
+  if (!matchesSetupCode(String(formData.get("code") ?? ""), state)) {
+    log.warn("setup.code_refused");
+    return { error: "That code isn't right. Check it against the server's screen; only the newest one works." };
+  }
+  (await cookies()).set(SETUP_CLAIM_COOKIE, setupClaimValue(state), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    // Everywhere: the setup pages and Better Auth's routes (/api/auth) both check it.
+    path: "/",
+    maxAge: SETUP_CLAIM_SECONDS,
+  });
+  log.info("setup.code_accepted");
+  redirect("/setup");
+}
 
 export type SetupState = { error?: string; token?: string };
 
@@ -28,7 +67,7 @@ export async function startSetup(_prev: SetupState, formData: FormData): Promise
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
-    return { token: await createSetupToken(parsed.data) };
+    return { token: await createSetupToken(parsed.data, await readClaim()) };
   } catch (err) {
     if (err instanceof SetupError) return { error: err.message };
     throw err;
@@ -46,6 +85,8 @@ export async function completeSetup(_prev: FinishState, formData: FormData): Pro
   const session = await getServerSession();
   if (!session) redirect("/setup");
   if (await isSetUp()) redirect("/profiles");
+  const claim = await readClaim();
+  if ((await setupGate(claim)) !== "claimed") return { error: SETUP_CODE_NEEDED };
 
   const microsoft = (await prisma.account.count({ where: { userId: session.user.id, providerId: "microsoft" } })) > 0;
   if (microsoft && (await getEntraRole(session.user.id)) !== "ADMIN") {
@@ -62,7 +103,7 @@ export async function completeSetup(_prev: FinishState, formData: FormData): Pro
   try {
     // Phase 45.2: the device's own zone, sent by the form; anything unrecognised is just left unset.
     const timezone = canonicalizeTimeZone(String(formData.get("timezone") ?? "").slice(0, 64));
-    adminId = await finishSetup({ id: session.user.id, email: session.user.email ?? null }, parsed.data, timezone);
+    adminId = await finishSetup({ id: session.user.id, email: session.user.email ?? null }, parsed.data, timezone, claim);
     // Phase 49: from here on the server keeps the household's time.
     await syncServerZone();
   } catch (err) {
@@ -71,6 +112,7 @@ export async function completeSetup(_prev: FinishState, formData: FormData): Pro
   }
   // Fixed text only: no household or person names in logs.
   log.info("setup.done");
+  (await cookies()).delete(SETUP_CLAIM_COOKIE);
   // Phase 45.4: straight into the guided setup, as the new admin (they just signed in, so their
   // own tile needs no PIN): no stop at the profile picker.
   await setActiveProfileCookie(adminId);

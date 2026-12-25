@@ -97,6 +97,9 @@ services:
     volumes:
       # Phase 42.7: the break-glass state, written only by scripts/break-glass.sh, read-only here.
       - ${FAMILYOS_BREAK_GLASS_DIR:-/etc/familyos/break-glass}:/run/familyos/break-glass:ro
+      # The one-time setup code's state file, written only by scripts/setup-code.sh, read-only here.
+      # Docker makes the folder if it's missing (a server updated from before this mount).
+      - ${FAMILYOS_SETUP_CODE_DIR:-/etc/familyos/setup-code}:/run/familyos/setup-code:ro
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     networks:
