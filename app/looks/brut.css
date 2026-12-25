@@ -321,16 +321,17 @@
   position: relative;
 }
 
-/* The picker's poster. */
+/* The picker's poster: the computer sits below the words, which fill the width on a phone. */
 [data-poster="brut"] {
-  background: url(/looks/brut-computer.png) 92% 12%/4rem auto no-repeat, #b9a5ff;
+  padding-bottom: 3.25rem;
+  background: url(/looks/brut-computer.png) right 0.5rem bottom 0.375rem/2.75rem auto no-repeat, #b9a5ff;
   color: #000000;
   border: 3px solid #000000;
   box-shadow: 4px 4px 0 #000000;
   border-radius: 0;
 }
 [data-poster="brut"] b {
-  font: 400 1.25rem/1 var(--font-archivo-black);
+  font: 400 1rem/1.15 var(--font-archivo-black);
   text-transform: uppercase;
 }
 

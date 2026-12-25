@@ -201,7 +201,8 @@ The family's address book: everyone in the house, plus grandparents, friends, te
 ## Calendar
 
 The family's whole week in one place: chores and meds, birthdays and dates, homework and school
-calendars, car maintenance, and Outlook events (see Home for whose). Tap anything to go where it lives. The arrows and **Today** move around, and **Month** shows the
+calendars, car maintenance, and Outlook events (see Home for whose). Tap anything to go where it lives. On a phone the
+week opens at today; scroll up for the days before it. The arrows and **Today** move around, and **Month** shows the
 whole month's events (chores and doses stay on the weeks). Grown-ups can pick one person with the
 name chips: each row's color shows whose it is (two people sharing a first name get their own chip). A day's doses share one row; tap it to see them.
 

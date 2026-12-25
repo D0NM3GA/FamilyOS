@@ -40,6 +40,7 @@ import { btn, chip, chipRow, iconBtn, sectionTitle } from "@/components/styles";
 import { PageZone } from "@/components/page-zone";
 import { AgendaWeek } from "./agenda-week";
 import { AgendaMonth } from "./agenda-month";
+import { ShowToday } from "./show-today";
 import { getHouseholdMembers, shortNames } from "@/lib/people";
 import { personColor } from "@/lib/person-color";
 import { requireAppOn } from "@/lib/app-guard";
@@ -191,6 +192,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       ) : (
         <Shown items={items} {...view_} />
       )}
+      {!isMonth && <ShowToday dayKey={dayKey(today)} />}
     </div>
     </PageZone>
   );
