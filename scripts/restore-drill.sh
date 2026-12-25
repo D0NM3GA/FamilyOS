@@ -57,7 +57,8 @@ INTEGRATION_ENCRYPTION_KEY=$(key)
 BACKGROUND_JOBS=0
 ENV
 export FAMILYOS_ENV_FILE="$work/familyos.env" FAMILYOS_SECRETS_DIR="$work/secrets" FAMILYOS_BREAK_GLASS_DIR="$work/break-glass" FAMILYOS_SETUP_CODE_DIR="$work/setup-code"
-# Its own network, so the drill can run beside the real stack.
+# Its own network, and no published port (.env may name one), so the drill can run beside the real stack.
+export FAMILYOS_PUBLISH=127.0.0.1::9
 export FAMILYOS_EDGE_SUBNET=172.30.142.0/24 FAMILYOS_APP_IP=172.30.142.20 FAMILYOS_TUNNEL_IP=172.30.142.10
 
 if [[ "$dump" == *.age ]]; then

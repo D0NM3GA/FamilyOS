@@ -6,6 +6,7 @@
 #   sudo familyos check                # scripts/setup/doctor.sh
 #   sudo familyos update [commit]      # the newest published version on main, or that commit
 #   sudo familyos rollback             # the version that ran before the last update
+#   sudo familyos apply                # after editing familyos.env: restarts the app with it
 #   sudo familyos setup-code           # the one-time code a new install's setup page asks for
 #   sudo familyos backup               # a backup now (scripts/backup-prod.sh)
 #   sudo familyos drill [file]         # a restore drill on the newest backup, or that file
@@ -70,6 +71,13 @@ deploy_to() {
     die "${commit:0:12} is older than the familyos command: after it, sudo familyos (and its rollback) would be gone." \
       "To run it anyway, by hand: cd $APP_DIR && git checkout ${commit:0:12} && scripts/deploy.sh" \
       "Back again by hand the same way, with the newer commit (admin guide, \"Updating and rolling back\")."
+  fi
+  # Before the home https server, every version ran the Cloudflare tunnel and nothing else.
+  local mode=""
+  [ ! -x "$APP_DIR/scripts/stack-mode.sh" ] || mode="$(in_app scripts/stack-mode.sh mode 2>> "$SETUP_LOG" || true)"
+  if [ -n "$mode" ] && [ "$mode" != cloudflare ] && ! as_owner git -C "$APP_DIR" cat-file -e "$commit:deploy/Caddyfile.home" 2> /dev/null; then
+    die "${commit:0:12} can only be reached through Cloudflare, and this server runs with ACCESS_MODE $mode." \
+      "Choose a newer version, or set ACCESS_MODE=cloudflare with its values first."
   fi
   if old_check_needs_sign_in "$commit"; then
     die "${commit:0:12} is older than the image check that needs no GitHub sign-in, and gh isn't signed in." \
@@ -142,6 +150,9 @@ cmd_drill() {
 
 cmd_break_glass() { (cd "$APP_DIR" && scripts/break-glass.sh "$@"); }
 
+# stack-mode.sh says what's wrong or that it's running; no error report on top.
+cmd_apply() { in_app scripts/stack-mode.sh apply || exit 1; }
+
 # Never through SETUP_LOG: the code is shown on the terminal only.
 cmd_setup_code() {
   [ -x "$APP_DIR/scripts/setup-code.sh" ] || die "This version has no setup code: update first (sudo familyos update)."
@@ -153,7 +164,7 @@ cmd_logs() { (cd "$APP_DIR" && docker compose -f docker-compose.prod.yml logs -f
 cmd_setup() { exec bash "$APP_DIR/scripts/setup/install.sh" "$@"; }
 
 menu() {
-  [ -n "$INTERACTIVE" ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+  [ -n "$INTERACTIVE" ] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
   local choice bg
   while :; do
     bg="$(cd "$APP_DIR" && scripts/break-glass.sh status 2> /dev/null || echo off)"
@@ -185,9 +196,9 @@ menu() {
 
 case "${1:-}" in
   "") menu ;;
-  check | update | rollback | backup | drill | logs | setup) c="$1"; shift; "cmd_$c" "$@" ;;
+  check | update | rollback | backup | drill | apply | logs | setup) c="$1"; shift; "cmd_$c" "$@" ;;
   break-glass) shift; cmd_break_glass "$@" ;;
   setup-code) cmd_setup_code ;;
-  -h | --help | help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h | --help | help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "No command $1 (familyos --help)" ;;
 esac

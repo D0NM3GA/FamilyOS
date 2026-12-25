@@ -53,9 +53,9 @@ export function accessFrom(env: Env): Access {
       if (config) return { kind: "cloudflare", config };
       if (anyCloudflare) return closed("Only one of CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD is set. Set both.");
       if (env.CF_ACCESS_DISABLED === "1") return direct(env, "proxy", true);
-      return closed("ACCESS_MODE isn't set, and neither are CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD. Set ACCESS_MODE=cloudflare with both, or ACCESS_MODE=proxy to run without Cloudflare Access.");
+      return closed("ACCESS_MODE isn't set, and neither are CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD. Set ACCESS_MODE=cloudflare with both, or ACCESS_MODE=home or proxy to run without Cloudflare Access.");
     default:
-      return closed("ACCESS_MODE isn't a value the app knows. Set it to cloudflare or proxy.");
+      return closed("ACCESS_MODE isn't a value the app knows. Set it to cloudflare, home or proxy.");
   }
 }
 

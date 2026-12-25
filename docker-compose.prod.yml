@@ -16,6 +16,10 @@
 # .env.production: `next build` reads that name and would inline it. The database password and
 # the Cloudflare Tunnel token are files in FAMILYOS_SECRETS_DIR (default /etc/familyos/secrets).
 #
+# How people reach the app (ACCESS_MODE in the settings file) decides which entrance runs: the
+# `tunnel` or `home` profile, or for a reverse proxy of the family's own, neither.
+# scripts/stack-mode.sh writes COMPOSE_PROFILES to .env, on every scripts/deploy.sh.
+#
 # Sign-in rate limits live in the database (Phase 42), so a restart doesn't reset them. The dev
 # docker-compose.yml is separate and unchanged.
 name: familyos
@@ -89,7 +93,10 @@ services:
       MIGRATE_DATABASE_URL: ""
     depends_on:
       migrate: { condition: service_completed_successfully }
-    # Never published on the host: only the tunnel reaches it.
+    # Published on the host only with ACCESS_MODE=proxy, on the address scripts/stack-mode.sh writes
+    # to .env. A port list can't be empty, so otherwise it's port 9, where nothing listens.
+    ports:
+      - "${FAMILYOS_PUBLISH:-127.0.0.1::9}"
     read_only: true
     tmpfs:
       - /app/.next/cache
@@ -106,7 +113,9 @@ services:
       backend: {}
       edge: { ipv4_address: "${FAMILYOS_APP_IP:-172.30.43.20}" }
 
+  # ACCESS_MODE=cloudflare.
   tunnel:
+    profiles: [tunnel]
     image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     restart: unless-stopped
     logging: *logging
@@ -124,6 +133,33 @@ services:
       # A fixed address, so TRUSTED_PROXIES can name it: sign-in rate limits then key on the
       # real client address the tunnel forwards, not the tunnel's.
       edge: { ipv4_address: "${FAMILYOS_TUNNEL_IP:-172.30.43.10}" }
+
+  # ACCESS_MODE=home: https on the server's home-network address (deploy/Caddyfile.home).
+  home:
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    profiles: [home]
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    environment:
+      FAMILYOS_HOSTNAME: ${FAMILYOS_HOSTNAME:-}
+    volumes:
+      - ./deploy/Caddyfile.home:/etc/caddy/Caddyfile:ro
+      - ${FAMILYOS_HOME_CERTS:-/etc/familyos/home-certs}:/certs:ro
+    ports:
+      - "${FAMILYOS_HOME_BIND:-127.0.0.1:443}:443"
+    depends_on:
+      app: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/data, /config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      # A fixed address, so TRUSTED_PROXIES can name it.
+      edge: { ipv4_address: "${FAMILYOS_HOME_IP:-172.30.43.30}" }
 
   # Phase 42.7: the break-glass entrance, off unless switched on (`sudo scripts/break-glass.sh on`).
   # Caddy on the VM's home-network address only, for the app's own hostname.
@@ -169,12 +205,33 @@ services:
       - ${FAMILYOS_LEGO_DIR:-/var/lib/familyos/lego}:/data
     networks: [edge]
 
+  # ACCESS_MODE=home: the certificate, by DNS challenge with the family's own DNS company
+  # (scripts/home-cert.sh, daily from cron). Its token is in dns.env, read by this container only.
+  homecert:
+    image: goacme/lego:v5.10.2@sha256:d8c8e7e1aa065077f9f8dedbf205219c637d29b727de25baf907eb2d112040f4
+    profiles: [homecert]
+    restart: "no"
+    logging: *logging
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    env_file:
+      # Raw: a token with a $ or a quote in it is read as it is.
+      - path: ${FAMILYOS_SECRETS_DIR:-/etc/familyos/secrets}/dns.env
+        required: false
+        format: raw
+    volumes:
+      - ${FAMILYOS_HOME_LEGO_DIR:-/var/lib/familyos/lego-home}:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [edge]
+
 networks:
   # The database's network has no way out.
   backend:
     internal: true
   # If 172.30.43.0/24 is already in use (the LAN, another project), set FAMILYOS_EDGE_SUBNET,
-  # FAMILYOS_APP_IP and FAMILYOS_TUNNEL_IP, and TRUSTED_PROXIES in familyos.env, together. The
+  # FAMILYOS_APP_IP, FAMILYOS_TUNNEL_IP and FAMILYOS_HOME_IP, and TRUSTED_PROXIES in familyos.env, together. The
   # restore drill uses its own (scripts/restore-drill.sh), so it can run beside the real stack.
   edge:
     ipam:

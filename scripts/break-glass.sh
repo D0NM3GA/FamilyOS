@@ -38,6 +38,7 @@ off() {
 
 case "${1:-status}" in
   on)
+    [ "$(scripts/stack-mode.sh mode)" = cloudflare ] || { echo "Break-glass is for when Cloudflare is down, and this server runs without it (ACCESS_MODE in $env_file)." >&2; exit 1; }
     hours="${2:-24}"
     [[ "$hours" =~ ^[0-9]+$ ]] && (( hours >= 1 && hours <= 24 )) || { echo "hours: 1 to 24" >&2; exit 1; }
     export BREAK_GLASS_LAN_IP="${BREAK_GLASS_LAN_IP:-$(setting BREAK_GLASS_LAN_IP)}"

@@ -187,6 +187,22 @@ describe("production containers (after Phase 70)", () => {
     }
   });
 
+  test("each entrance runs only in its own mode, and nothing but proxy publishes the app", () => {
+    const compose = read("docker-compose.prod.yml");
+    const block = (name: string) => compose.match(new RegExp(`\\n {2}${name}:\\n[\\s\\S]*?(?=\\n {2}[a-z][\\w-]*:\\n|\\n[a-z]+:\\n)`))?.[0] ?? "";
+    for (const [service, profile] of [["tunnel", "tunnel"], ["home", "home"], ["homecert", "homecert"], ["breakglass", "breakglass"], ["cert", "cert"]]) {
+      expect(block(service), service).toContain(`profiles: [${profile}]`);
+    }
+    // Port 9 has nothing listening; scripts/stack-mode.sh sets the variable with ACCESS_MODE=proxy.
+    expect(block("app").match(/^ {6}- "[^"]*:\S*"$/gm)).toEqual(['      - "${FAMILYOS_PUBLISH:-127.0.0.1::9}"']);
+    // The updater picks the entrance on every deploy, before it touches anything.
+    const deploy = read("scripts/deploy.sh");
+    expect(deploy.indexOf("scripts/stack-mode.sh check")).toBeGreaterThan(-1);
+    expect(deploy.indexOf("scripts/stack-mode.sh check")).toBeLessThan(deploy.indexOf("scripts/backup-prod.sh ||"));
+    expect(deploy.indexOf("scripts/stack-mode.sh write")).toBeLessThan(deploy.indexOf("up -d --wait"));
+    expect(deploy.indexOf("scripts/stack-mode.sh close")).toBeLessThan(deploy.indexOf("up -d --wait"));
+  });
+
   test("the images can be pinned by digest, and an unset digest still runs the tag", () => {
     const compose = read("docker-compose.prod.yml");
     expect(compose).toMatch(/\$\{FAMILYOS_VERSION:\?[^}]*\}\$\{FAMILYOS_APP_DIGEST:\+@\$\{FAMILYOS_APP_DIGEST\}\}/);
