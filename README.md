@@ -657,7 +657,8 @@ requests to the app. It cuts off any address that isn't on a home network or in 
 installer's default, and `sudo familyos setup --reconfigure` moves a server to it. By hand:
 
 1. Give the server a fixed address on the router. On the router or Pi-hole, point the app's
-   hostname (`BETTER_AUTH_URL`) at it.
+   hostname (`BETTER_AUTH_URL`) at it. With separate networks (VLANs), allow the family's to reach
+   it on TCP 443 (admin guide "Separate home networks").
 2. In `familyos.env`: `ACCESS_MODE="home"`, `CF_ACCESS_TEAM_DOMAIN=""`, `CF_ACCESS_AUD=""`,
    `HOME_LAN_IP="192.168.1.20"` (the server's address), `TRUSTED_PROXIES="172.30.43.30"`, and
    `DNS_PROVIDER` with your DNS company's name in [lego's list](https://go-acme.github.io/lego/dns/).
@@ -726,7 +727,9 @@ encrypted with `age` to the public key in `/etc/familyos/backup-recipients.txt`
 password manager, never on the server, and without the public key the script refuses to run. It
 also copies to `BACKUP_RCLONE_REMOTE` (an rclone remote the owner sets up, OneDrive here) and
 checks the copy arrived. It records each run for Data & backups → **System** and calls
-`BACKUP_PING_URL` when set (`/fail` on failure).
+`BACKUP_PING_URL` when set (`/fail` on failure). `scripts/heartbeat.sh` writes the record; the
+certificate jobs (`home-cert.sh`, `break-glass-cert.sh`) use it too, and admins are reminded weekly
+once a certificate has under a quarter of its lifetime left.
 
 Phase 67c: Sunday's dump is also kept in `weekly/` for 8 weeks (`BACKUP_KEEP_WEEKS`) and the
 1st of the month's in `monthly/` for 12 months (`BACKUP_KEEP_MONTHS`), beside the nightly ones in

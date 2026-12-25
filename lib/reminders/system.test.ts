@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BREAK_GLASS_CERT, HOME_CERT, type HeartbeatRow } from "@/lib/heartbeat-state";
 import { planSystem } from "./plan";
 import { digestLines } from "./digest";
 import { listedKinds } from "./prefs";
@@ -52,6 +53,35 @@ describe("planSystem", () => {
   it("a backup that never ran, and no admins, remind nobody", () => {
     expect(planSystem([row("money", minutes(10))], jobs, admins, NOW)).toEqual([]);
     expect(planSystem([row("money", minutes(60), minutes(5))], jobs, [], NOW)).toEqual([]);
+  });
+});
+
+describe("planSystem: the certificate", () => {
+  const days = (n: number) => minutes(n * 24 * 60);
+  const plan = (r: HeartbeatRow, now = NOW) => planSystem([r], jobs, admins, now, HOME_CERT);
+  const failing = { ...row(HOME_CERT.name, days(3), minutes(60)), lastError: "Not renewed, runs out 2026-11-20" };
+
+  it("tells admins when it isn't being renewed, with the day it runs out", () => {
+    const [r] = plan(failing);
+    expect(r).toMatchObject({ kind: "REMINDER_SYSTEM", href: "/data#system", recipients: ["dad"] });
+    expect(r.title).toBe("⚠️ The https certificate isn't being renewed (not renewed, runs out 2026-11-20)");
+  });
+
+  it("says so again every week until it's fixed, not every tick", () => {
+    const later = (n: number) => new Date(NOW.getTime() + n * 24 * 60 * 60_000);
+    expect(plan(failing, later(1))[0].key).toBe(plan(failing)[0].key);
+    expect(plan(failing, later(7))[0].key).not.toBe(plan(failing)[0].key);
+  });
+
+  it("is quiet for a good one, a weekly job between runs, and one that never reported", () => {
+    expect(plan(row(HOME_CERT.name, days(8)))).toEqual([]);
+    expect(planSystem([], jobs, admins, NOW, HOME_CERT)).toEqual([]);
+    expect(plan(row(HOME_CERT.name, days(10)))[0].title).toMatch(/^⚠️ The https certificate hasn't been checked since /);
+  });
+
+  it("ignores one from before the family changed how it reaches the app", () => {
+    expect(planSystem([failing], jobs, admins, NOW, null)).toEqual([]);
+    expect(planSystem([failing], jobs, admins, NOW, BREAK_GLASS_CERT)).toEqual([]);
   });
 });
 

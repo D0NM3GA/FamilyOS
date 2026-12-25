@@ -70,6 +70,24 @@ cert_left() {
   (((to - $(date +%s)) * $2 > to - from))
 }
 
+cert_end() { date -d "$(openssl x509 -enddate -noout -in "$1" | cut -d= -f2)" +%F; }
+
+# cert_problem <file>: lego's reason for not getting a certificate, from its output, without the time
+# and level in front. Nothing when it gave none.
+cert_problem() { sed -n -E 's/^.* ERROR (Error )?error="(.*)"$/\2/p' "$1" | tail -n 1; }
+
+# cert_advice <reason>: what to do about it, in one line.
+cert_advice() {
+  case "$1" in
+    *invalidContact* | *"contact email"*) echo "Let's Encrypt doesn't accept the contact email. Use a real address (example.com doesn't count)." ;;
+    *rateLimited* | *"too many certificates"* | *"too many failed"*) echo "Let's Encrypt has had too many tries for this name. Wait for the time it gives above, then run this again." ;;
+    *propagation* | *"time limit exceeded"* | *"No TXT record"* | *"Incorrect TXT record"*) echo "The DNS company was slow to show the new record. Run this again in a few minutes." ;;
+    *presenting* | *"credentials"* | *"access token"* | *"API token"* | *"nauthorized"* | *"uthentication"*) echo "The DNS company refused the token, or it can't change this domain. Make a new one and enter it." ;;
+    *"no such host"* | *"connection refused"* | *"i/o timeout"* | *"network is unreachable"*) echo "This server couldn't reach Let's Encrypt or the DNS company. Check its internet connection and DNS, then run this again." ;;
+    *) echo "The whole output is in the log." ;;
+  esac
+}
+
 say() { printf '  %s\n' "$*" >&7; }
 say_ok() { printf '  %s%s%s %s\n' "$C_OK" "$I_OK" "$C_0" "$*" >&7; }
 say_warn() { printf '  %s%s%s %s\n' "$C_WARN" "$I_WARN" "$C_0" "$*" >&7; }

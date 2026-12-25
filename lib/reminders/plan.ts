@@ -1,6 +1,6 @@
 import { addDays, atMidnight } from "@/lib/tasks/schedule";
 import { isMedLow } from "./supply";
-import { BACKUP_HEARTBEAT, BACKUP_LATE_MS, heartbeatState, JOB_LATE_MS, type HeartbeatRow } from "@/lib/heartbeat-state";
+import { BACKUP_HEARTBEAT, BACKUP_LATE_MS, CERT_LATE_MS, heartbeatState, JOB_LATE_MS, type HeartbeatRow } from "@/lib/heartbeat-state";
 
 /**
  * Phase 62: what to remind whom about, worked out from rows. Pure (no Prisma, no clock but `now`),
@@ -343,7 +343,7 @@ const sinceWords = (d: Date) => d.toLocaleString(undefined, { weekday: "short", 
 /** The reminders job itself, and the jobs that run after it in a tick. */
 const SELF_OR_AFTER = new Set(["reminders"]);
 
-export function planSystem(rows: HeartbeatRow[], jobs: readonly { name: string; label: string }[], admins: GrownUp[], now: Date): Reminder[] {
+export function planSystem(rows: HeartbeatRow[], jobs: readonly { name: string; label: string }[], admins: GrownUp[], now: Date, certificate: { name: string; label: string } | null = null): Reminder[] {
   if (admins.length === 0) return [];
   const byName = new Map(rows.map((r) => [r.name, r]));
   const watched = [...jobs.filter((j) => !SELF_OR_AFTER.has(j.name)).map((j) => ({ ...j, late: JOB_LATE_MS })), { name: BACKUP_HEARTBEAT, label: "The nightly backup", late: BACKUP_LATE_MS }];
@@ -366,7 +366,32 @@ export function planSystem(rows: HeartbeatRow[], jobs: readonly { name: string; 
       urgent: false,
     });
   }
+  const cert = certificate && planCertificate(byName.get(certificate.name), certificate, admins, now);
+  if (cert) out.push(cert);
   return out;
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * After Phase 70: the server's certificate, once it's overdue for renewal (scripts/heartbeat.sh) or
+ * its job has stopped. Every week until it's fixed, not once like the jobs: when it runs out, the
+ * app stops opening, and this is the only warning anyone gets.
+ */
+function planCertificate(row: HeartbeatRow | undefined, cert: { name: string; label: string }, admins: GrownUp[], now: Date): Reminder | null {
+  const state = heartbeatState(row, CERT_LATE_MS, now);
+  if (state !== "failing" && state !== "late") return null;
+  return {
+    kind: "REMINDER_SYSTEM",
+    key: `system:${cert.name}:${state}:${row?.lastOkAt?.toISOString() ?? "never"}:${Math.floor((now.getTime() - (row?.lastOkAt?.getTime() ?? 0)) / WEEK_MS)}`,
+    recipients: admins.map((a) => a.id),
+    title:
+      state === "failing"
+        ? `${SYSTEM_PREFIX}${cert.label} isn't being renewed${row?.lastError ? ` (${row.lastError.charAt(0).toLowerCase()}${row.lastError.slice(1)})` : ""}`
+        : `${SYSTEM_PREFIX}${cert.label} hasn't been checked since ${sinceWords(row!.lastOkAt!)}`,
+    href: "/data#system",
+    urgent: false,
+  };
 }
 
 // ---- homework and chores (Phase 68b) --------------------------------------------------------

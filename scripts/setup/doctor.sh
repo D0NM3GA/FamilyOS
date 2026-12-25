@@ -181,7 +181,7 @@ fi
 
 # ---- Backups
 say_title "Backups"
-if grep -q 'scripts/backup-prod.sh' /etc/cron.d/familyos 2> /dev/null; then pass "Nightly backup scheduled ($(awk '/backup-prod/ { printf "%02d:%02d", $2, $1 }' /etc/cron.d/familyos))"; else fail "No nightly backup in /etc/cron.d/familyos" "Run the installer again."; fi
+if grep -q 'scripts/backup-prod.sh' /etc/cron.d/familyos 2> /dev/null; then pass "Nightly backup scheduled ($(awk '/backup-prod/ { printf "%02d:%02d", $2, $1 }' /etc/cron.d/familyos), $(timedatectl show -p Timezone --value 2> /dev/null || echo "this server's") time)"; else fail "No nightly backup in /etc/cron.d/familyos" "Run the installer again."; fi
 if [ -n "$NAS_DIR" ] && [ "$NAS_TYPE" != none ]; then
   if mountpoint -q "$NAS_DIR"; then pass "NAS share mounted at $NAS_DIR"; else fail "NAS share not mounted at $NAS_DIR" "sudo mount $NAS_DIR (the log says why it failed: journalctl -b | grep -i mount)"; fi
 fi
@@ -201,7 +201,6 @@ else
 fi
 check "Log rotation for the server's logs" "sudo cp $APP_DIR/deploy/logrotate/familyos /etc/logrotate.d/" test -f /etc/logrotate.d/familyos
 
-cert_end() { date -d "$(openssl x509 -enddate -noout -in "$1" | cut -d= -f2)" +%F; }
 # certificate <file> <script that makes it> <name>
 certificate() {
   if [ -z "$is_root" ]; then
@@ -244,6 +243,7 @@ if [ "$entrance" = home ]; then
   fi
   found="$(getent ahostsv4 "${app_host%%:*}" 2> /dev/null | awk 'NR == 1 { print $1 }')"
   if [ "$found" = "$lan" ]; then pass "${app_host%%:*} leads to $lan"; else warn "${app_host%%:*} leads to ${found:-nothing}, as this server sees it" "Point it at $lan on your router or Pi-hole (a local DNS record)."; fi
+  say_info "Open https://$app_host on a phone too: this check can't see a firewall between your networks"
 elif [ "$entrance" = proxy ]; then
   say_title "Your reverse proxy"
   bind="$(setting PROXY_BIND)"

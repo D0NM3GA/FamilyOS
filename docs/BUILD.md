@@ -3187,3 +3187,32 @@ private certificate are left.
   written before this question. `scripts/setup/test/home.sh` installs without Cloudflare, with a
   certificate from Pebble (Let's Encrypt's test server), then moves the server to a proxy, to
   Cloudflare and back.
+
+### After Phase 70: fixes from the first install without Cloudflare on a real server
+
+Changed 2026-12-25. Six problems found by installing the app on a new Debian 13 server with
+`ACCESS=home` and a Let's Encrypt certificate.
+
+- **Admins hear when a certificate isn't renewing.** Before, only `/var/log/familyos-cert.log` said
+  so. `scripts/heartbeat.sh` is new: it holds the `system_heartbeat` write that was in
+  `scripts/backup-prod.sh`, and `scripts/home-cert.sh` and `scripts/break-glass-cert.sh` call it
+  however they end. It judges the certificate, not the run: failing with under a quarter of its
+  lifetime left (lego renews with a third left), so one failed try reminds nobody. Data & backups →
+  System shows it, and `planCertificate` in `lib/reminders/plan.ts` reminds admins every week.
+  `watchedCertificate` in `lib/heartbeat-state.ts` picks the row by `ACCESS_MODE`, so one left from an
+  earlier mode is ignored. The installer empties `BREAK_GLASS_LAN_IP` when break-glass is off.
+- **The installer gives the certificate's real reason.** It printed the end of the log cut to 240
+  characters and always blamed the DNS token. `cert_problem` and `cert_advice` in
+  `scripts/setup/lib.sh` take lego's own error and say what to do about it.
+- **The router's cached answer no longer holds up a certificate.** `docker-compose.prod.yml` sets
+  `LEGO_DNS_PROPAGATION_DISABLE_RNS` for `homecert` and `cert`: lego asks the domain's name servers,
+  not the home router too.
+- **The backup time is the family's.** cron runs by the server's clock, which is UTC on a cloud image.
+  The installer sets the clock to `TIME_ZONE` when it's on UTC; a zone somebody set stays. The summary
+  and `familyos check` show the zone. An update doesn't change the clock of an existing server;
+  `sudo familyos setup --reconfigure` does.
+- **Separate home networks** have a section in the admin guide, and the installer and
+  `familyos check` say to open the address on a phone: the check can't see a firewall between networks.
+- **`familyos --help`** works without `sudo`.
+- **Tests:** `lib/reminders/system.test.ts`, `lib/heartbeat.test.ts` and step 2b of
+  `scripts/setup/test/home.sh`.

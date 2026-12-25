@@ -200,6 +200,9 @@ services:
     pids_limit: 64
     environment:
       CF_DNS_API_TOKEN_FILE: /run/secrets/cf_dns_token
+      # Ask the domain's own name servers whether the record is there, not the home router too: a
+      # router that was asked a moment too early keeps answering "no" for up to half an hour.
+      LEGO_DNS_PROPAGATION_DISABLE_RNS: "true"
     secrets: [cf_dns_token]
     volumes:
       - ${FAMILYOS_LEGO_DIR:-/var/lib/familyos/lego}:/data
@@ -220,6 +223,10 @@ services:
       - path: ${FAMILYOS_SECRETS_DIR:-/etc/familyos/secrets}/dns.env
         required: false
         format: raw
+    environment:
+      # Ask the domain's own name servers whether the record is there, not the home router too: a
+      # router that was asked a moment too early keeps answering "no" for up to half an hour.
+      LEGO_DNS_PROPAGATION_DISABLE_RNS: "true"
     volumes:
       - ${FAMILYOS_HOME_LEGO_DIR:-/var/lib/familyos/lego-home}:/data
     cap_drop: [ALL]
