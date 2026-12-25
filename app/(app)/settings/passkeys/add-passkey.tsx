@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { closeOnEscape } from "@/components/inline-form";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { passkeyNotMade } from "@/lib/passkey-error";
 import { btn, btnPrimary, field, fieldLabel } from "@/components/styles";
 import { startAddingPasskey, type AddPasskeyState } from "./actions";
 
@@ -32,7 +33,7 @@ export function AddPasskey() {
     startMaking(async () => {
       const res = await authClient.passkey.addPasskey({ context: ticket }).catch(() => null);
       if (!res || res.error) {
-        setFinished({ ticket, error: res?.error?.message ?? "The passkey wasn't made. Try again." });
+        setFinished({ ticket, error: passkeyNotMade(res?.error) });
         return;
       }
       setFinished({ ticket, added: true });
