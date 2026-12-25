@@ -58,7 +58,8 @@ export default async function AppLayout({
         apps={visibleApps(adult, disabled)}
       >
         {/* --bottom-bar-h is set here (not on :root) so only (app) pages offset for the phone
-            bottom bar: Bunson's fixed wrapper and the groceries "complete trip" bar read it. */}
+            bottom bar, and so it's 0 while a keyboard is open (data-keyboard, AppRoot), when the bar is
+            hidden: Bunson's fixed wrapper and the groceries "complete trip" bar read it. */}
         {/* data-view drives the `big:` variant (globals.css); data-bunson-volume gates Bunson's
             moments in pure CSS; data-app-root scopes the one-Bunson-per-screen rule. */}
         {/* Exactly the window's height (h-dvh), so the page never grows past it: the rail stays
@@ -68,7 +69,7 @@ export default async function AppLayout({
           welcome={profile.lookPromptSeenAt === null}
           view={viewMode}
           volume={volume}
-          className={`flex h-dvh flex-col overflow-hidden [--bottom-bar-h:0px] max-md:pb-[var(--bottom-bar-h)] ${
+          className={`flex h-dvh flex-col overflow-hidden [--bottom-bar-h:0px] max-md:pb-[var(--bottom-bar-h)] max-md:data-keyboard:[--bottom-bar-h:0px] ${
             viewMode === "BIG" ? "max-md:[--bottom-bar-h:calc(5rem_+_env(safe-area-inset-bottom))]" : "max-md:[--bottom-bar-h:calc(4.25rem_+_env(safe-area-inset-bottom))]"
           }`}
         >
