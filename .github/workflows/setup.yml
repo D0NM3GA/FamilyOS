@@ -54,7 +54,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Shellcheck
-        run: shellcheck -x -s bash install.sh scripts/familyos scripts/setup/*.sh scripts/setup/test/run.sh scripts/break-glass-cert.sh scripts/setup-code.sh
+        run: shellcheck -x -s bash install.sh scripts/familyos scripts/setup/*.sh scripts/setup/test/run.sh scripts/break-glass-cert.sh scripts/setup-code.sh scripts/stack-mode.sh scripts/home-cert.sh scripts/home-https-test.sh scripts/deploy.sh
       - name: Install, check, run again, restore, certificate options
         env:
           GH_TOKEN: ${{ github.token }}

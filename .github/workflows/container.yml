@@ -63,7 +63,7 @@ jobs:
             exit 0
           fi
           # What goes into the image, or into the tests run against it.
-          image='^(Dockerfile|\.dockerignore|docker-compose\.(prod|build|ci)\.yml|scripts/container-test\.sh|scripts/backup-prod\.sh|scripts/restore-drill\.sh|scripts/drill-tables\.sql|scripts/break-glass[^/]*\.sh|deploy/|proxy\.ts|lib/security/|scripts/standalone-assets\.mjs|scripts/copy-zxing-wasm\.mjs|e2e/|tsconfig\.json|next\.config\.ts|package(-lock)?\.json|\.node-version|\.npmrc|prisma/|\.github/workflows/container\.yml)'
+          image='^(Dockerfile|\.dockerignore|docker-compose\.(prod|build|ci)\.yml|scripts/container-test\.sh|scripts/backup-prod\.sh|scripts/restore-drill\.sh|scripts/drill-tables\.sql|scripts/break-glass[^/]*\.sh|scripts/home-[^/]*\.sh|scripts/stack-mode\.sh|deploy/|proxy\.ts|lib/security/|scripts/standalone-assets\.mjs|scripts/copy-zxing-wasm\.mjs|e2e/|tsconfig\.json|next\.config\.ts|package(-lock)?\.json|\.node-version|\.npmrc|prisma/|\.github/workflows/container\.yml)'
           changed="$(git diff --name-only HEAD^1 HEAD)"
           if printf '%s\n' "$changed" | grep -Eq "$image"; then
             echo "build=true" >> "$GITHUB_OUTPUT"
@@ -116,6 +116,10 @@ jobs:
       - name: Rehearse the break-glass entrance
         if: steps.changes.outputs.build == 'true'
         run: scripts/break-glass-test.sh
+      # After Phase 70: ACCESS_MODE=home and proxy, on the same image.
+      - name: Rehearse the home https server
+        if: steps.changes.outputs.build == 'true'
+        run: scripts/home-https-test.sh
       - name: Keep the report and the app's log when something failed
         if: failure() && steps.changes.outputs.build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

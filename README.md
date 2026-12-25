@@ -529,6 +529,7 @@ By hand, without the digest pins or the checks (the tag alone):
 
 ```bash
 echo "FAMILYOS_VERSION=sha-$(git rev-parse HEAD)" > .env
+scripts/stack-mode.sh write   # which entrance to run, from ACCESS_MODE
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
@@ -622,6 +623,7 @@ health check (`/api/auth/ok`) goes through the database-backed rate limits, so w
 | `ACCESS_MODE` | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | What happens |
 | --- | --- | --- |
 | `cloudflare` | Both set | Every request needs Cloudflare's token |
+| `home` | Both empty | The server's own https on the home network (below). Only requests whose `Host` is `BETTER_AUTH_URL`'s get in |
 | `proxy` | Both empty | Your own reverse proxy, with https, passes requests to the app. Only requests whose `Host` is `BETTER_AUTH_URL`'s get in |
 | Not set | Both set | The same as `cloudflare` (installs made before this setting) |
 | Anything else | | Every request but the health check gets a 503, and the log says why at start |
@@ -635,6 +637,42 @@ the `Host` the browser sent (nginx: `proxy_set_header Host $host`) and set `X-Fo
 `TRUSTED_PROXIES` must name its address: that's how sign-in limits tell visitors apart. The log
 warns at start when `TRUSTED_PROXIES` is empty or has an entry that isn't an address or a range.
 `CF-Connecting-IP` is read only with `cloudflare`.
+
+`scripts/stack-mode.sh` starts the entrance that belongs to the mode: the `tunnel` or `home` service
+in `docker-compose.prod.yml`, or for `proxy` neither, with the app published as plain http on
+`PROXY_BIND` (default `127.0.0.1:3000`, a proxy on the same server). It writes the choice to `.env`
+beside the compose file (`COMPOSE_PROFILES`), and `scripts/deploy.sh` runs it on every update. After
+changing `familyos.env`, run `sudo familyos apply`: it checks the settings, stops the entrances the
+mode doesn't use (the tunnel too, after a move away from Cloudflare) and restarts the app. With
+settings it can't read, it changes nothing.
+
+### At home, without Cloudflare: `ACCESS_MODE=home`
+
+Caddy (`deploy/Caddyfile.home`) answers https on the server's home-network address and passes
+requests to the app. It cuts off any address that isn't on a home network or in `100.64.0.0/10`
+(Tailscale), so a port forwarded by mistake doesn't open the app to the internet. The installer
+doesn't ask about this mode yet, and still wants Cloudflare's values. On a server that's already
+running:
+
+1. Give the server a fixed address on the router. On the router or Pi-hole, point the app's
+   hostname (`BETTER_AUTH_URL`) at it.
+2. In `familyos.env`: `ACCESS_MODE="home"`, `CF_ACCESS_TEAM_DOMAIN=""`, `CF_ACCESS_AUD=""`,
+   `HOME_LAN_IP="192.168.1.20"` (the server's address), `TRUSTED_PROXIES="172.30.43.30"`, and
+   `DNS_PROVIDER` with your DNS company's name in [lego's list](https://go-acme.github.io/lego/dns/).
+   `CONTACT_EMAIL` must be set.
+3. Put the token lego's page for that company asks for in `/etc/familyos/secrets/dns.env`, one
+   `NAME=value` a line without quotes (for Cloudflare, `CF_DNS_API_TOKEN=...`), then
+   `sudo chown root:root` and `sudo chmod 600` it. Use a token that can only edit DNS.
+4. `sudo /opt/familyos/scripts/home-cert.sh` gets the certificate from Let's Encrypt with a DNS
+   record. Nothing at home has to be reachable from the internet, but the hostname appears in the
+   public certificate logs.
+5. Add the renewal to `/etc/cron.d/familyos-home` (root, 644):
+   `30 4 * * * root /opt/familyos/scripts/home-cert.sh >> /var/log/familyos-cert.log 2>&1`
+6. `sudo familyos apply`.
+
+A certificate from somewhere else works too: `site.crt` (with its chain) and `site.key` in
+`/etc/familyos/home-certs`, owned by root, mode 600, in place of steps 3 to 5. Away from home, the
+family needs a VPN. `scripts/home-https-test.sh` rehearses the modes against the image (CI runs it).
 
 ### Break-glass: when Cloudflare is down (Phase 42.7)
 

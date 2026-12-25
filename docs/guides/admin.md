@@ -266,6 +266,7 @@ is also a command:
 | `sudo familyos rollback` | Goes back to the version that ran before the last update |
 | `sudo familyos backup` | Makes a backup now |
 | `sudo familyos drill [file]` | Runs the restore drill on the newest backup, or that file (section 13) |
+| `sudo familyos apply` | Restarts the app after you edit `familyos.env`. It checks how people reach the app first, and stops the Cloudflare tunnel if you've moved away from it |
 | `sudo familyos break-glass on [hours]`, `off`, `status` | Section 14 |
 | `sudo familyos logs [service]` | Follows the app's log (or `db`, `migrate`, `tunnel`) |
 | `sudo familyos setup [--reconfigure]` | Runs the installer again |
@@ -285,7 +286,8 @@ says what each one is, for changing one later.
 
 **Changing a setting:** the installer's answers (the address, Cloudflare, Microsoft, break-glass)
 change with `sudo familyos setup --reconfigure`. For anything else, edit `familyos.env` as
-`<you>`, then recreate the app (section 15). Never rename it `.env.production`: the build would
+`<you>`, then run `sudo familyos apply`, which checks how people reach the app and restarts it
+with the new settings. Never rename it `.env.production`: the build would
 read a file by that name and bake it into the image.
 
 ### What goes in `familyos.env`
@@ -297,13 +299,15 @@ read a file by that name and bake it into the image.
 | `DATABASE_URL` | `postgresql://familyos_app:<app password>@db:5432/familyos?schema=public` | The app's own login, which can only read and write data. A different password (`openssl rand -hex 24`); the migrate service makes the login with it on every start |
 | `BETTER_AUTH_SECRET` | `openssl rand -base64 32` | Signs sign-ins and cookies. Make it once and keep it |
 | `INTEGRATION_ENCRYPTION_KEY` | `openssl rand -base64 32` (a different one) | Encrypts stored connections (bank feed, phone-alert keys) and seals money jars in backups. Make it once and keep it |
-| `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet. With `ACCESS_MODE=proxy`, your reverse proxy's address as the app sees it (not your home network's range), so sign-in limits can tell visitors apart |
+| `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet. With `ACCESS_MODE=home`, `172.30.43.30`. With `ACCESS_MODE=proxy`, your reverse proxy's address as the app sees it (not your home network's range), so sign-in limits can tell visitors apart |
 | `TZ` | Optional: a time zone, e.g. `America/New_York` | Only used until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
 | `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, phone alerts use the app's `https://` address instead |
-| `ACCESS_MODE` | `cloudflare` | How people reach the app. `cloudflare` needs both Access values below. `proxy` is for your own reverse proxy with https and no Cloudflare: both Access values must be empty. Missing, misspelled or contradictory, the app refuses every request with a 503 and its log says why. Installs from before this setting keep working without it |
+| `ACCESS_MODE` | `cloudflare` | How people reach the app. `cloudflare` needs both Access values below. `home` is https on your home network without Cloudflare (README "At home, without Cloudflare"), and `proxy` is for your own reverse proxy with https: both Access values must be empty. Missing, misspelled or contradictory, the app refuses every request with a 503 and its log says why. Installs from before this setting keep working without it |
 | `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` | From Cloudflare (section 3). Anything else stops the app with a 503 until fixed |
 | `CF_ACCESS_AUD` | The Access application's Application Audience (AUD) tag | From Cloudflare (section 3) |
 | `CF_ACCESS_DISABLED` | Leave it out | The old name: `1` means `ACCESS_MODE=proxy`. It still works when `ACCESS_MODE` and both Access values are empty |
+| `HOME_LAN_IP`, `DNS_PROVIDER` | The server's home-network address, and your DNS company's name in lego's list | Only with `ACCESS_MODE=home`. The DNS company's token goes in `secrets/dns.env` |
+| `PROXY_BIND` | Empty, or an address and port such as `192.168.1.20:3000` | Only with `ACCESS_MODE=proxy`: where your reverse proxy finds the app. Empty means `127.0.0.1:3000`. It's plain http, so use it only on a network you trust |
 | `BREAK_GLASS_LAN_IP` | The VM's home-network address | Section 14 |
 | `MICROSOFT_CLIENT_ID`, `_SECRET`, `_TENANT_ID` | From the Entra app registration | Optional; all three or none (a partial set stops the app at start) |
 | `OIDC_DISCOVERY_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` (and optional `OIDC_SCOPES`) | Your own identity provider | Optional; all four or none. Redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc` |
@@ -782,12 +786,14 @@ pull request or docs/BUILD.md for the phase first: some updates ask for a step o
 commit with no published image, or one whose record doesn't check out, stops it before anything
 changes. `scripts/deploy.sh --check <commit>` only checks.
 
-**Changed a setting** in `familyos.env`? Recreate the app so it reads the file again (a plain
+**Changed a setting** in `familyos.env`? The app has to be made again to read the file (a plain
 restart doesn't):
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --force-recreate app
+sudo familyos apply
 ```
+
+Without the installer: `scripts/stack-mode.sh apply`.
 
 **Roll back:** `sudo familyos rollback` goes back to the version in `.env.previous`, the one that
 ran before the last update. Without the installer: the same steps as an update, with the previous
@@ -840,7 +846,7 @@ purpose, at least 7 days after a release.
 | What's running | `docker compose -f docker-compose.prod.yml ps` |
 | Nightly backups | `/var/log/familyos-backup.log` |
 | Break-glass | `/var/log/familyos-break-glass.log`, `journalctl -t familyos` |
-| Break-glass certificate | `/var/log/familyos-cert.log` |
+| Break-glass or home https certificate | `/var/log/familyos-cert.log` |
 | The installer | `/var/log/familyos-setup.log` |
 | The `familyos` command | `/var/log/familyos-admin.log` |
 | Rotating those logs | `/etc/logrotate.d/familyos`, put there by the installer (weekly, 8 kept). The containers' own logs are capped at 50 MB each already. |
@@ -905,14 +911,14 @@ token. Its log says why, once a minute per reason:
 | `expired`, `not yet valid` | The VM's clock is off; check it keeps time |
 | `malformed`, `bad signature` | Not a real Access token |
 
-With `ACCESS_MODE=proxy` the line is `Refused a request whose Host header isn't ...` instead: the
+With `ACCESS_MODE=home` or `proxy` the line is `Refused a request whose Host header isn't ...` instead: the
 request asked for another address than `BETTER_AUTH_URL`, or the reverse proxy doesn't pass on the
 `Host` the browser sent (in nginx, `proxy_set_header Host $host`).
 
 **Every page says "This server's access settings are wrong; see its log."** (a 503): an Access value
 is missing, `CF_ACCESS_TEAM_DOMAIN` isn't of the form `<team>.cloudflareaccess.com`, or `ACCESS_MODE`
 is misspelled or doesn't match the Access values. The log says which at start
-(`access.misconfigured`). Fix `familyos.env`, then recreate the app (section 15).
+(`access.misconfigured`). Fix `familyos.env`, then run `sudo familyos apply`.
 
 **The log says `access.client_address` at start.** With `ACCESS_MODE=proxy`, `TRUSTED_PROXIES` is
 empty or has an entry that isn't an address or a range. The app can then fail to tell visitors

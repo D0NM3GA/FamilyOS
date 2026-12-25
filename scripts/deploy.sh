@@ -14,7 +14,9 @@
 #   3. backs up the database with scripts/backup-prod.sh (BACKUP_* settings pass through), when
 #      one is running, so a migration that goes wrong has a copy from just before;
 #   4. pins both digests in .env beside the compose file (the old one kept as .env.previous);
-#   5. pulls, runs the migrations, and starts everything, waiting for the app to be healthy.
+#   5. pulls, runs the migrations, stops the entrances ACCESS_MODE doesn't use, and starts
+#      everything, waiting for the app to be healthy. scripts/stack-mode.sh reads ACCESS_MODE and
+#      writes the entrance's lines to .env; settings it can't read stop the deploy before step 3.
 #
 # A digest, not a tag, is what runs: re-running CI pushes a tag again, a digest never changes.
 # The records are public: they're read from GitHub's API without a sign-in and checked by
@@ -121,8 +123,10 @@ if [ -n "$check_only" ]; then
   exit 0
 fi
 
+scripts/stack-mode.sh check || fail "the access settings need fixing first: nothing was changed"
+
 # .env alone says what runs: a pin left in this shell's environment would win over it.
-unset FAMILYOS_VERSION FAMILYOS_APP_DIGEST FAMILYOS_MIGRATE_DIGEST
+unset FAMILYOS_VERSION FAMILYOS_APP_DIGEST FAMILYOS_MIGRATE_DIGEST COMPOSE_PROFILES
 compose=(docker compose -f docker-compose.prod.yml)
 # On a first start there's no .env yet, and compose refuses every command without a version.
 [ -e .env ] || export FAMILYOS_VERSION="$tag"
@@ -135,7 +139,7 @@ else
 fi
 unset FAMILYOS_VERSION
 
-# Only these three lines change; anything else in .env stays.
+# Only these three lines and scripts/stack-mode.sh's change; anything else in .env stays.
 [ ! -e .env ] || cp -p .env .env.previous
 {
   grep -Ev '^FAMILYOS_(VERSION|APP_DIGEST|MIGRATE_DIGEST)=' .env 2> /dev/null || true
@@ -144,6 +148,7 @@ unset FAMILYOS_VERSION
   echo "FAMILYOS_MIGRATE_DIGEST=$migrate_digest"
 } > .env.new
 mv .env.new .env
+scripts/stack-mode.sh write
 log "pinned $tag by digest in .env$([ -e .env.previous ] && echo " (the previous pins are in .env.previous)")"
 
 on_error() {
@@ -155,6 +160,7 @@ log "pulling"
 "${compose[@]}" pull --quiet migrate app
 log "running the migrations"
 "${compose[@]}" run --rm migrate
+scripts/stack-mode.sh close
 log "starting, and waiting for the app to be healthy"
 "${compose[@]}" up -d --wait
 trap - ERR

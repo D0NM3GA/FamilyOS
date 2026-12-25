@@ -3123,3 +3123,33 @@ published nothing from 83bf097 to e7d4c95, because the migration image had `mysq
 (CVE-2026-139877, high). The app image was not affected. Those commits have no published image, so
 `sudo familyos update` can't install them; the first merge with this change publishes again. README
 "Dependencies" has the advisories.
+
+### After Phase 70: https at home, and one entrance per mode
+
+Changed 2026-12-25. The third of five changes that make Cloudflare optional; the installer's
+questions and the phone steps for a private certificate are left.
+
+- **Changed:** in `docker-compose.prod.yml` the tunnel moved to the `tunnel` profile. `home` is new:
+  Caddy with `deploy/Caddyfile.home`, on `HOME_LAN_IP` and the port in `BETTER_AUTH_URL`. `homecert`
+  is new: lego with the family's own DNS company, run by `scripts/home-cert.sh`.
+- **Existing servers:** a compose profile that nothing names doesn't start, so an update alone would
+  have left the tunnel out. `scripts/deploy.sh` now runs `scripts/stack-mode.sh`, which reads the mode
+  from `familyos.env` and writes `COMPOSE_PROFILES` to `.env`. Settings without `ACCESS_MODE` and with
+  both `CF_ACCESS_*` values mean Cloudflare, as in the app; `lib/stack-mode.test.ts` compares the
+  script with `lib/security/access-mode.ts` for every combination. Settings it can't read stop the
+  deploy before the backup.
+- **`ACCESS_MODE=proxy` no longer runs the tunnel.** Before, the tunnel ran in every mode.
+- **Leaving Cloudflare closes the tunnel.** Compose leaves a container running when its profile is
+  turned off, so `stack-mode.sh` stops the entrances the mode doesn't use.
+- **Publishing the app:** only `proxy` does, on `PROXY_BIND`. A compose port list can't be empty, so
+  the other modes publish port 9, where nothing listens, on a random port of `127.0.0.1`.
+- **Who `home` lets in:** private addresses and `100.64.0.0/10` (Tailscale). `HOME_LAN_IP` and
+  `PROXY_BIND` must be addresses like that too, never `0.0.0.0` or a public one.
+- **`sudo familyos apply`** is new, for after an edit of `familyos.env`. `sudo familyos rollback`
+  refuses a version from before this change unless the mode is `cloudflare`: those can only be
+  reached through the tunnel. Break-glass refuses to start without Cloudflare.
+- **Not yet:** `scripts/setup/install.sh` still asks for Cloudflare's values, and
+  `scripts/setup/doctor.sh` checks which entrance runs but not the home certificate's end date.
+- **Tests:** `lib/stack-mode.test.ts`, `lib/deploy-guard.test.ts`, and `scripts/home-https-test.sh` on
+  the production image (a public address is cut off, made-up address headers are dropped, each move
+  between modes closes the entrance before it), in the Container workflow.

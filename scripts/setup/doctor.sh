@@ -129,7 +129,7 @@ if [ -r "$ENV_FILE" ]; then
       [ -n "$(setting TRUSTED_PROXIES)" ] || warn "TRUSTED_PROXIES empty" "Set it to the reverse proxy's address, or visitors can end up sharing one sign-in limit."
       ;;
     "home "* | "proxy "*) fail "ACCESS_MODE=$access_mode, but Cloudflare Access settings are there too" "Empty CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD, or set ACCESS_MODE=cloudflare: until then the app refuses every request." ;;
-    *) fail "ACCESS_MODE is '$access_mode'" "Set it to cloudflare or proxy: until then the app refuses every request." ;;
+    *) fail "ACCESS_MODE is '$access_mode'" "Set it to cloudflare, home or proxy: until then the app refuses every request." ;;
   esac
   if [ -n "$(setting CONTACT_EMAIL)" ]; then pass "CONTACT_EMAIL set"; else warn "CONTACT_EMAIL empty" "Let's Encrypt and the phone-alert services ask for one."; fi
   if grep -q '^DEV_AUTH=' "$ENV_FILE"; then fail "DEV_AUTH is in familyos.env" "Remove it: the app refuses to start with it."; fi
@@ -149,8 +149,12 @@ else
   fail "No version pinned in $APP_DIR/.env" "familyos update"
 fi
 if [ -n "$(sed -n 's/^FAMILYOS_VERSION=//p' "$APP_DIR/.env" 2> /dev/null)" ]; then
-  for svc in db app tunnel; do
-    id="$(compose ps -q "$svc" 2> /dev/null)"
+  # Settings the script can't read are reported above; the tunnel is then looked for, as before.
+  entrance="$(cd "$APP_DIR" && scripts/stack-mode.sh mode 2> /dev/null || echo cloudflare)"
+  services=(db app)
+  case "$entrance" in cloudflare) services+=(tunnel) ;; home) services+=(home) ;; esac
+  for svc in "${services[@]}"; do
+    id="$(compose --profile tunnel --profile home ps -q "$svc" 2> /dev/null)"
     state="$( [ -z "$id" ] || docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$id" 2> /dev/null)"
     case "$state" in
       "running healthy") pass "$svc running, healthy" ;;
@@ -158,8 +162,14 @@ if [ -n "$(sed -n 's/^FAMILYOS_VERSION=//p' "$APP_DIR/.env" 2> /dev/null)" ]; th
       *) fail "$svc: ${state:-not running}" "docker compose -f docker-compose.prod.yml logs $svc (in $APP_DIR)" ;;
     esac
   done
-  tid="$(compose ps -q tunnel 2> /dev/null)"
-  if [ -n "$tid" ] && docker logs --tail 300 "$tid" 2>&1 | has 'Registered tunnel connection'; then
+  tid="$(compose --profile tunnel ps -q tunnel 2> /dev/null)"
+  if [ "$entrance" != cloudflare ]; then
+    if [ -z "$tid" ]; then
+      pass "Cloudflare tunnel off (ACCESS_MODE=$entrance)"
+    else
+      fail "The Cloudflare tunnel is running, but ACCESS_MODE is $entrance" "sudo familyos apply"
+    fi
+  elif [ -n "$tid" ] && docker logs --tail 300 "$tid" 2>&1 | has 'Registered tunnel connection'; then
     pass "Tunnel connected to Cloudflare"
   else
     fail "Tunnel not connected to Cloudflare" "Check the token in secrets/tunnel_token, and the tunnel in the Cloudflare dashboard."

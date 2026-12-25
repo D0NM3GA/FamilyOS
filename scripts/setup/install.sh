@@ -609,7 +609,7 @@ step_pull() {
   while IFS= read -r other; do
     case "$other" in *familyos*) ;; ?*) refs+=("$other") ;; esac
   done < <(cd "$APP_DIR" && FAMILYOS_VERSION="sha-$TARGET" docker compose -f docker-compose.prod.yml \
-    --profile cert --profile breakglass config --images 2>> "$SETUP_LOG")
+    --profile tunnel --profile home --profile homecert --profile cert --profile breakglass config --images 2>> "$SETUP_LOG")
   pull_images "${refs[@]}"
   step_done "${#refs[@]} images downloaded"
 }

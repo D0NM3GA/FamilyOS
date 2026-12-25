@@ -1,0 +1,28 @@
+# After Phase 70: https on the home network, for ACCESS_MODE=home (README "At home, without
+# Cloudflare"). scripts/stack-mode.sh starts it on the server's home-network address, for the app's
+# own hostname (passkeys are bound to it), with the certificate in /etc/familyos/home-certs.
+{
+	admin off
+	auto_https off
+	servers {
+		# Only TCP is published, so HTTP/3 (UDP) isn't offered.
+		protocols h1 h2
+	}
+}
+
+https://{$FAMILYOS_HOSTNAME}:443 {
+	tls /certs/site.crt /certs/site.key
+
+	# Home networks, and 100.64.0.0/10 (Tailscale). A router that forwards the port by mistake keeps
+	# the visitor's own address, so anyone on the internet is cut off here.
+	@outside not remote_ip private_ranges 100.64.0.0/10
+	abort @outside
+
+	reverse_proxy app:3000 {
+		# Caddy replaces X-Forwarded-For with the client's own address, and passes on the Host the
+		# browser sent (proxy.ts checks it). These headers mean something only behind Cloudflare.
+		header_up -Cf-Connecting-Ip
+		header_up -Cf-Access-Jwt-Assertion
+		header_up -X-FamilyOS-Break-Glass
+	}
+}
