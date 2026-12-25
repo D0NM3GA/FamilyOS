@@ -10,6 +10,7 @@ import { ShopView } from "./shop-view";
 import { SavedNote } from "./saved-note";
 import { OfflineWorker } from "../offline-worker";
 import { backLink } from "@/components/styles";
+import { PageZone } from "@/components/page-zone";
 import { requireAppOn } from "@/lib/app-guard";
 
 export const metadata: Metadata = { title: "Shopping" };
@@ -47,6 +48,7 @@ export default async function ShopPage() {
     // data-shop-saveable (SAVEABLE_MARK in public/sw.js): only a page that got this far, with the
     // list rendered, is saved for offline use. An error screen or a redirect streamed in its place
     // still arrives as a 200, but never carries it.
+    <PageZone>
     <div data-shop-saveable className="mx-auto max-w-2xl p-4 pb-28 sm:p-6">
       <Link href="/groceries" className={backLink}>
         ← Back to the list
@@ -58,5 +60,6 @@ export default async function ShopPage() {
         <ShopView householdId={profile.householdId} rows={rows} stores={stores} />
       </div>
     </div>
+    </PageZone>
   );
 }

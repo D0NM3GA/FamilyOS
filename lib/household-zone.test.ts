@@ -26,14 +26,15 @@ describe("the process zone", () => {
   });
 
   test("only a canonical zone is ever set; null or junk goes back to the deploy's", () => {
-    expect(deployZone()).toBe("America/New_York"); // vitest.config.ts
+    const deploys = process.env.TEST_ZONE ?? "America/New_York"; // vitest.config.ts
+    expect(deployZone()).toBe(deploys);
     applyProcessZone("europe/london");
     expect(process.env.TZ).toBe("Europe/London");
     applyProcessZone("Not/AZone");
-    expect(processZone()).toBe("America/New_York");
+    expect(processZone()).toBe(deploys);
     applyProcessZone("Europe/London");
     applyProcessZone(null);
-    expect(processZone()).toBe("America/New_York");
+    expect(processZone()).toBe(deploys);
   });
 
   test("the picker always has UTC (Intl's list doesn't) and the household's own zone", () => {

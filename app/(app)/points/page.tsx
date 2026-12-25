@@ -13,6 +13,7 @@ import { requireAppOn } from "@/lib/app-guard";
 import { appOn } from "@/lib/app-switches";
 import type { Metadata } from "next";
 import { RewardWord } from "@/components/family-look";
+import { PageZone } from "@/components/page-zone";
 import { getRewardWords } from "@/lib/household-settings";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -51,6 +52,7 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
   const fill = familySheetFill(sheet.earned, sheet.goal);
 
   return (
+    <PageZone>
     <div className="mx-auto max-w-5xl space-y-8 p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -204,6 +206,7 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
         )}
       </section>
     </div>
+    </PageZone>
   );
 }
 

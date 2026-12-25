@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => ({
     include: ["lib/**/*.test.ts"],
     // Phase 49: one zone with daylight saving for every run, whatever the machine's (or .env's),
     // so date tests mean the same everywhere. The app's own zone follows the household's.
-    env: { ...loadEnv(mode, process.cwd(), ""), TZ: "America/New_York" },
+    // `npm run test:zones` repeats the unit tests in others, with the clock set (vitest.clock.ts).
+    env: { ...loadEnv(mode, process.cwd(), ""), TZ: process.env.TEST_ZONE ?? "America/New_York" },
+    setupFiles: ["./vitest.clock.ts"],
   },
 }));

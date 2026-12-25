@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { civilDay, classify, decodeSender, groceryStore, htmlToText, parseOrder, senderVerified } from "./parse";
 import { AMAZON, APPLE, GROCERY } from "./fixtures";
 import { matchOrders } from "./orders";
+import { applyProcessZone } from "@/lib/household-zone";
 
 /**
  * Phase 29. The fixtures are SYNTHETIC: made-up people, addresses and numbers laid out the
@@ -11,10 +12,15 @@ import { matchOrders } from "./orders";
  */
 
 beforeAll(() => {
+  // An email is dated by the household's day: these were received in New York.
+  applyProcessZone("America/New_York");
   vi.stubEnv("GROCERY_ORDER_SENDER", "NoReply@CornerMarket.example");
   vi.stubEnv("GROCERY_ORDER_STORE", "Corner Market");
 });
-afterAll(() => vi.unstubAllEnvs());
+afterAll(() => {
+  vi.unstubAllEnvs();
+  applyProcessZone(null);
+});
 
 const RECEIVED = new Date("2026-10-05T18:14:31Z");
 

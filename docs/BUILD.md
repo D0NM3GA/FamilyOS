@@ -847,6 +847,105 @@ Changed 2026-12-24.
 - **Guard:** `lib/household-zone-guard.test.ts` refuses any other file that sets `TZ` or calls
   `applyProcessZone`.
 
+### After Phase 70: the time-handling audit
+
+2026-12-24. The owner asked for a full check of how the app handles time. Every use of a date in
+`lib`, `app`, `components`, the SQL and the tests was sorted into four kinds: an instant (when
+something happened), a calendar day, a clock time and a length of time. A finding counts as
+confirmed when a test failed on it.
+
+**What was checked:** daylight saving changes, midnight, month ends, leap day, year end and zones
+from UTC-11 to UTC+14, for medicines, chores, bills and money, the calendar, Outlook and school
+feeds, reminders and quiet hours, background jobs, backups and restores between zones, sessions
+and invites, server and browser display, SQL `now()` and the tests themselves.
+
+**Found and fixed**, each with a test that failed first unless noted:
+
+- **Zone change** (pull request 133): the note above.
+- **Doses and days** (135): where clocks change at midnight, later days started at 1:00 AM, so a
+  course could lose its last dose and a weekly chore was planned twice (`addDays` in
+  `lib/tasks/schedule.ts`). Moving a household to such a zone could move a chore to the day before
+  (`lib/zone-clock.ts` now gives skipped and repeated times the instant JavaScript's `Date` does).
+  Two dates could share a day number, so groceries were suggested a day late. A medicine taken five
+  or more times a day was planned again on every page load (`lib/tasks/instances.ts`). A dose taken
+  early was missing from the history until its set time, and an undone one shifted after a zone
+  change (`lib/meds/history.ts`; `dose_undo.dueZone`, migration `20261224090000_dose_undo_zone`).
+  The database connection uses UTC (`lib/prisma.ts`), so SQL `now()` no longer depends on the
+  database's own zone.
+- **Money** (137): after a February 28 charge, a bill due on the 31st was expected on the 28th, and
+  pay on the 28th was expected on the 27th (`lib/finance/recurring.ts`, `forecast.ts`). A pending
+  charge with no day moved to the day of each sync. Evening order emails and alerts were dated by
+  UTC, a day ahead in New York, as were days on the Net worth and Bills pages and the name of the
+  file saved before a restore (those three have no test of their own). A surprise could be given
+  February 31 (`lib/finance/gifts.ts`).
+- **Calendar, cars and dose events** (138): Home's week included next Sunday's all-day events.
+  All-day events sorted by UTC (`lib/event-days.ts` now does both). A month of school events
+  stopped at 200. A 1:45 AM dose on the night the clocks go back ended before it started in
+  Outlook. "Good until" lost the 31st. A school feed's times without a zone stayed in the old one
+  for up to a day after a zone change. A dose card compared the two zones as they are now, not at the dose's time.
+  Two look-ahead limits counted 24-hour blocks (no test of their own).
+- **School feeds** (140): zones a feed names without defining, including Outlook's names, were
+  read as having no zone, so a skipped, moved or last day in UTC was missed
+  (`lib/school/feeds/zones.ts`). Reading ten daily series that began in 2018 took 30.2 seconds and
+  now takes 0.4.
+
+- **A tab open during a zone change:** the app layout isn't drawn again when a link is followed, so
+  the zone it gives client components stayed the old one. The chore and medicine forms worked out
+  their dates with it: after a change from Honolulu to New York, an open tab showed a December 24
+  start as December 23, and saving stored December 23. Now those two forms get their days as text
+  from the server, like every other form, and each page that draws a dose card, a time away from
+  home, the Store's orders, the Shop view or the restore form sends the zone with its own data
+  (`components/page-zone.tsx`). A form left open through a change is right too: it posts a date as
+  text, which the server reads in the new zone.
+
+**The design stays: one zone for the server process.** The other way is to pass the household's
+zone to every function that works with a day.
+
+- For keeping it: one install serves one household, so there is only ever one right zone. About 200
+  places use a local day or clock time and are right by default; a new one is too. The one fault
+  specific to this design was the zone being set outside the stored-days lock, which is fixed and
+  guarded.
+- For passing it: no shared state, and a server could serve households in different zones.
+- Cost of passing it: about 200 call sites and their tests, a date library or `Temporal`, and
+  storing days as `date` columns instead of local midnights, which is a data migration for every
+  column in `DAY_COLUMNS`. Each call site missed would be a silent wrong day.
+- Reconsider if one server ever serves more than one household.
+
+**Guards added:**
+
+- `npm run test:zones` (`scripts/test-zones.mjs`, also in CI) repeats the unit tests in five cases:
+  New York at year end and in the repeated hour, Kiritimati (UTC+14) on a leap day, Pago Pago
+  (UTC-11) on the 31st, and Santiago on the day with no midnight. `TEST_ZONE` and `TEST_CLOCK` set
+  a case (`vitest.config.ts`, `vitest.clock.ts`). Seven tests assumed New York and now set it.
+- `lib/household-zone-guard.test.ts` refuses a day stepped by hand (`setDate`, or `today` plus
+  milliseconds) outside `lib/tasks/schedule.ts`.
+
+- The same file refuses a page that draws one of those without `PageZone`, and a date box filled in
+  with a day the browser worked out. `e2e/smoke.spec.ts` follows links and saves in a tab opened
+  before a zone change.
+
+**Left, with the reason:**
+
+- The bell's "2 days ago" labels use the layout's zone, so in a tab open during a zone change they
+  can be a day off until the page is reloaded.
+- Two dose times an hour apart become one dose on the spring night when the first falls in the
+  skipped hour (2:30 and 3:30 AM). Confirmed. Whether to keep both is a medicine decision: the
+  owner's call.
+- A car reminder's key holds the stored instant, so a zone change sends it once more. Changing the
+  key would send every current one again when deployed.
+- Paperwork due today reads "0d overdue", and a date over a year away shows no year
+  (`lib/vehicles/format.ts`): wording, the owner's call.
+- Saves of a day in chores, medicines, vehicles, school and meals don't take the stored-days lock.
+  One made in the same instant as a zone change could be stored in the old zone.
+- A day stored in a zone with no midnight that day is 1:00 AM, and stays 1:00 AM after a move to
+  another zone.
+- Suspected, not reproduced: a "last talked" date can move a day when the zone changes by 12 hours
+  or more, and a pending purchase and its posted copy can differ by a day in zones ahead of UTC.
+
+**Checked, nothing found:** sessions, invites, tokens, sign-in limits, the PIN lockout, clean-up
+of old rows, background job timing, backups and restores between zones, offline pages, statement
+and CSV reading, chores on the 31st and on February 29, quiet hours, the digest and month grids.
+
 ## Phase 50 — Teams without Power Automate
 
 Teams alerts went through a Power Automate Workflows link one admin built by hand, and a jar's chat
@@ -3015,3 +3114,12 @@ Changed 2026-12-24 (the owner's call). Part 2 of 5 of making Cloudflare optional
 - **Tests:** `lib/security/setup-code.test.ts`, `lib/setup-code.db.test.ts` (each way in without a
   claim, replaced and expired codes, two people at once, the limit, no code in the log),
   `e2e/setup-code.spec.ts`, and step 1c of `scripts/setup/test/run.sh` (the script on Debian 13).
+
+### After Phase 70: security updates that `overrides` held back
+
+Changed 2026-12-24: `mysql2` 3.24.4 to 3.25.0 and `vite` 8.3.4 to 8.3.7 in `package.json`
+`overrides`. The `publish` job in `.github/workflows/container.yml` scans both images with Trivy and
+published nothing from 83bf097 to e7d4c95, because the migration image had `mysql2` 3.24.4
+(CVE-2026-139877, high). The app image was not affected. Those commits have no published image, so
+`sudo familyos update` can't install them; the first merge with this change publishes again. README
+"Dependencies" has the advisories.

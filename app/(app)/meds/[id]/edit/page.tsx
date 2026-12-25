@@ -9,6 +9,7 @@ import { updateTaskDefinition } from "../../actions";
 import { TaskDefinitionForm } from "../../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
 import { visibleMeds } from "@/lib/tasks/med-visibility";
+import { toISODate } from "@/lib/format";
 
 export default async function EditMedPage({
   params,
@@ -55,6 +56,7 @@ export default async function EditMedPage({
       <div className="mt-6">
         <TaskDefinitionForm
           action={updateTaskDefinition.bind(null, definition.id)}
+          startDate={toISODate(definition.startDate)}
           members={members}
           viewer={{ id: profile.id, admin: isAdmin(profile) }}
           contacts={contacts}
@@ -68,8 +70,7 @@ export default async function EditMedPage({
             frequencyType: definition.frequencyType,
             interval: definition.interval,
             daysOfWeek: definition.daysOfWeek,
-            startDate: definition.startDate,
-            endDate: definition.endDate,
+            endDate: definition.endDate && toISODate(definition.endDate),
             points: definition.points,
             timesOfDay: definition.timesOfDay,
             assigneeIds: definition.assignees.map((a) => a.id),

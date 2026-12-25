@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { createTaskDefinition } from "../actions";
 import { TaskDefinitionForm } from "../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { toISODate } from "@/lib/format";
 
 export default async function NewChorePage() {
   await requireAppOn("chores");
@@ -28,6 +29,7 @@ export default async function NewChorePage() {
       <div className="mt-6">
         <TaskDefinitionForm
           action={createTaskDefinition}
+          startDate={toISODate(new Date())}
           members={members}
           submitLabel="Add chore"
           cancelHref="/chores"

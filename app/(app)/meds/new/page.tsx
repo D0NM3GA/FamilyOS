@@ -6,6 +6,7 @@ import { getMedContactsUsed } from "@/lib/meds/contacts-used";
 import { createTaskDefinition } from "../actions";
 import { TaskDefinitionForm } from "../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { toISODate } from "@/lib/format";
 
 export default async function NewMedPage() {
   await requireAppOn("meds");
@@ -37,6 +38,7 @@ export default async function NewMedPage() {
       <div className="mt-6">
         <TaskDefinitionForm
           action={createTaskDefinition}
+          startDate={toISODate(new Date())}
           members={members}
           viewer={{ id: profile.id, admin: isAdmin(profile) }}
           contacts={contacts}

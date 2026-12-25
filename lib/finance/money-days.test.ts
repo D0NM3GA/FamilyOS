@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyProcessZone } from "@/lib/household-zone";
 import { syncAlert } from "./alerts";
 import { billDaysOf } from "./calendar-bills";
@@ -45,6 +45,9 @@ describe("monthly pay past the 28th", () => {
 });
 
 describe("the household's day in the evening", () => {
+  beforeEach(() => {
+    applyProcessZone("America/New_York");
+  });
   afterEach(() => {
     applyProcessZone(null);
   });

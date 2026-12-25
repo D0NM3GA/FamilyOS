@@ -53,8 +53,9 @@ describe("money alert text", () => {
     const now = new Date("2026-10-05T12:00:00Z");
     const c = { id: "c1", provider: "SIMPLEFIN" as const, lastError: "Reconnect it.", lastSuccessAt: new Date("2026-10-04T13:00:00Z"), createdAt: new Date("2026-01-01") };
     expect(syncAlert(jar, c, now)).toBeNull();
-    const a = syncAlert(jar, { ...c, lastSuccessAt: new Date("2026-10-03T08:00:00Z") }, now)!;
-    expect(a).toMatchObject({ kind: "MONEY_SYNC_BROKEN", key: "sync:c1:2026-10-03T08:00:00.000Z", href: "/finances/j1/settings" });
+    const oct3 = new Date(2026, 9, 3, 4);
+    const a = syncAlert(jar, { ...c, lastSuccessAt: oct3 }, now)!;
+    expect(a).toMatchObject({ kind: "MONEY_SYNC_BROKEN", key: `sync:c1:${oct3.toISOString()}`, href: "/finances/j1/settings" });
     expect(a.title).toBe("⚠️ The bank feed for Family hasn't synced since Oct 3. It may need reconnecting.");
     expect(syncAlert(jar, { ...c, lastError: null, lastSuccessAt: null }, now)).toBeNull();
     expect(syncAlert(jar, { ...c, provider: "PRIVACY", lastSuccessAt: null }, now)!.key).toBe("sync:c1:never");

@@ -37,6 +37,7 @@ import { billDays } from "@/lib/finance/calendar-bills";
 import { getDisabledApps } from "@/lib/app-switches";
 import { PageHeader } from "@/components/page-header";
 import { btn, chip, chipRow, iconBtn, sectionTitle } from "@/components/styles";
+import { PageZone } from "@/components/page-zone";
 import { AgendaWeek } from "./agenda-week";
 import { AgendaMonth } from "./agenda-month";
 import { getHouseholdMembers, shortNames } from "@/lib/people";
@@ -123,6 +124,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const view_ = { start, today, zone, notes, who, memberIds, colors, days, isMonth, month, whoQuery };
 
   return (
+    <PageZone>
     <div className="max-w-[90rem] p-4 sm:p-6">
       <PageHeader title="📅 Calendar">
         <Link href={isMonth ? monthHref(today) : `${weekHref(weekStartOf(today))}#day-${dayKey(today)}`} className={btn}>
@@ -190,6 +192,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <Shown items={items} {...view_} />
       )}
     </div>
+    </PageZone>
   );
 }
 

@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type {
   CategoryRuleModel,
@@ -97,7 +98,10 @@ describe("sealed money", () => {
   it("round-trips, and nothing readable is left in the box", () => {
     const box = sealSection(section);
     expect(box).toMatchObject({ version: 1, cipher: "aes-256-gcm", encoding: "gzip+json", keyVersion: 1, jarCount: 1 });
-    expect(JSON.stringify(box)).not.toMatch(/lego|Family/);
+    // The whole key: "lego" alone turns up in random base64 by chance.
+    expect(JSON.stringify(box)).not.toMatch(/lego store|Family/);
+    // Encrypted, not only compressed and encoded.
+    expect(() => gunzipSync(Buffer.from(box.sealed, "base64"))).toThrow();
     expect(unsealMoney(box)).toEqual(section);
   });
 
