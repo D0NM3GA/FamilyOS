@@ -6,10 +6,10 @@
 #
 # In a privileged container booted with systemd (scripts/setup/test/Dockerfile), with its own
 # Docker inside, it:
-#   1. runs the installer from this checkout with answers and no questions: the newest published
-#      images from main, test values for Cloudflare (a well-formed token that can't connect),
-#      no NAS, no off-site copy, break-glass on with no DNS token; and checks gh on the test
-#      machine was never signed in;
+#   1. runs the installer from this checkout with answers and no questions, written as they were
+#      before the question about reaching the app (so Cloudflare): the newest published images from
+#      main, test values for Cloudflare (a well-formed token that can't connect), no NAS, no off-site
+#      copy, break-glass on with no DNS token; and checks gh on the test machine was never signed in;
 #   1b. runs this checkout's scripts/deploy.sh --check on the installed version with no token;
 #   1c. runs this checkout's scripts/setup-code.sh there: no code without a terminal, a code at one,
 #      only its hash in the file, nothing in any log, a new code each time, none once there's a
@@ -22,42 +22,16 @@
 # No GitHub sign-in is needed. GH_TOKEN, when set (the workflow sets it), goes to GitHub's API only,
 # for its higher hourly limit on a shared CI address; gh checks the records without it. Until this
 # change is on main, the installer runs main's older scripts/deploy.sh, which needs GH_TOKEN.
-# KEEP=1 leaves the container running.
+# KEEP=1 leaves the container running. scripts/setup/test/home.sh installs without Cloudflare.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 name=familyos-setup-test
-out="$(mktemp -d)"
-log() { echo "== $*"; }
-cleanup() {
-  if [ -z "${KEEP:-}" ]; then
-    docker rm -f "$name" > /dev/null 2>&1 || true
-    docker volume rm -f "$name-docker" "$name-containerd" > /dev/null 2>&1 || true
-  fi
-  rm -rf "$out"
-}
-trap cleanup EXIT
-in_vm() { docker exec -i -e GH_TOKEN "$name" "$@"; }
-
-log "building the Debian 13 test machine"
-docker build -q -t "$name" scripts/setup/test > /dev/null
-docker rm -f "$name" > /dev/null 2>&1 || true
-docker volume rm -f "$name-docker" "$name-containerd" > /dev/null 2>&1 || true
-# Docker inside keeps its images on volumes: overlay storage can't sit on the container's own.
-docker run -d --name "$name" --hostname familyos-test --privileged --cgroupns=private \
-  --tmpfs /run --tmpfs /run/lock -v "$name-docker:/var/lib/docker" -v "$name-containerd:/var/lib/containerd" -v "$PWD:/src:ro" "$name" > /dev/null
-for _ in $(seq 1 60); do
-  state="$(docker exec "$name" systemctl is-system-running 2> /dev/null || true)"
-  [ "$state" = running ] || [ "$state" = degraded ] && break
-  sleep 1
-done
-log "systemd: $state"
-
-log "a backup key, as the owner would make on their own computer"
-in_vm bash -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age > /dev/null && age-keygen -o /root/backup-key.txt 2>&1' > "$out/key"
-recipient="$(sed -n 's/^Public key: //p' "$out/key")"
-tunnel_token="$(printf '{"a":"%s","t":"%s","s":"%s"}' "$(openssl rand -hex 16)" \
-  "$(cat /proc/sys/kernel/random/uuid 2> /dev/null || uuidgen | tr '[:upper:]' '[:lower:]')" "$(openssl rand -base64 32)" | base64 | tr -d '\n')"
-lan_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name")"
+# shellcheck source=scripts/setup/test/vm.sh
+. scripts/setup/test/vm.sh
+boot_vm
+make_backup_key
+tunnel_token="$(tunnel_token)"
+lan_ip="$(address_of "$name")"
 in_vm sh -c 'umask 077; cat > /root/answers.env' << ANSWERS
 OWNER="admin"
 APP_URL="https://home.example.com"

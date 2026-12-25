@@ -11,8 +11,9 @@ In the examples the household is the made-up Parker family (Dad, Mom, Grandma, G
 and Max), the address is `familyos.example.com`, and `<you>` is your own user on the server.
 Swap in your own.
 
-Setting up takes four parts, in this order: choose the address (section 2), prepare Cloudflare,
-Microsoft and the backup key in their own websites and on your computer (sections 3 to 5), run
+Setting up takes four parts, in this order: choose how the family reaches the app and its address
+(sections 1 and 2), prepare Cloudflare and Microsoft (each only if you use it) and the backup key
+in their own websites and on your computer (sections 3 to 5), run
 the installer on the server (section 6), then set up the household in the app (section 8).
 
 **Contents**
@@ -44,11 +45,17 @@ the installer on the server (section 6), then set up the household in the app (s
 - **A server running Debian 13** ("trixie"), on an Intel/AMD (amd64) or ARM (arm64) processor.
   The reference setup is a VM on Proxmox: 2 cores, 4 GB of memory and 32 GB of disk is plenty
   (the installer needs at least 2 GB of memory and 10 GB free). Give it a fixed address on your
-  router (break-glass needs it).
-- **A domain on Cloudflare DNS**, and a free Cloudflare Zero Trust account. The app is reached
-  through a Cloudflare Tunnel, so no router ports are opened.
-- **A way for the family to prove who they are to Cloudflare:** the family's Microsoft 365
-  accounts (Microsoft Entra), or one-time codes sent to their email addresses.
+  router.
+- **A way for the family to reach the app.** The installer asks which one, and you can change it
+  later:
+
+  | | Works | You need |
+  | --- | --- | --- |
+  | **At home** (the default) | On your home network, or over a VPN such as Tailscale | A domain you own, or a free name such as `yourfamily.duckdns.org`, and a token from the company that runs its DNS |
+  | **Your own reverse proxy** | Wherever your proxy does | A proxy that already serves https, such as Caddy, nginx or Traefik |
+  | **Cloudflare** | Anywhere, with Cloudflare checking who it is first (section 3) | A domain on Cloudflare DNS, a free Zero Trust account, and Microsoft 365 accounts or email addresses for the family to sign in to Cloudflare with |
+
+  None of them needs a port opened on your router.
 - **A password manager**, for the settings file and the keys in it.
 - **`age` on your own computer**, to make the backup key (section 5).
 - **A NAS share** (or any network share the server can mount) for the nightly backup copies.
@@ -64,7 +71,15 @@ Pick the address the family will use, for example `https://familyos.example.com`
 anyone makes a passkey**. Passkeys are bound to that exact hostname: change it later and every
 passkey stops working, and everyone has to be invited again. It goes in `BETTER_AUTH_URL`.
 
+With **At home**, the address needs an https certificate, which the installer gets from Let's
+Encrypt. That works only for a name on a domain that's really yours: `familyos.lan` or
+`familyos.local` won't do. The app stays private, but its address appears in public certificate
+records, so choose a name you don't mind strangers seeing.
+
 ## 3. Cloudflare
+
+Only for reaching the app through Cloudflare. With **At home** or your own reverse proxy, skip this
+section.
 
 All in the Cloudflare dashboard (Cloudflare moves menus now and then; the names below were right
 in October 2026). The installer asks for three values from here: the tunnel's token, the team
@@ -218,10 +233,16 @@ repository yourself and run `sudo scripts/setup/install.sh`.
 Have these ready:
 
 - the address (section 2) and a contact email (push services and Let's Encrypt ask for one);
-- from Cloudflare (section 3): the tunnel's token, the team domain and the AUD tag;
+- for **At home**: the server's fixed home-network address, and a token from your domain's DNS
+  company that can change its records. For Cloudflare DNS: My Profile → API Tokens → the "Edit zone
+  DNS" template, for your domain only (no tunnel is involved). For Duck DNS: the token at the top of
+  your page. For another company, its page in
+  [this list](https://go-acme.github.io/lego/dns/) says what it needs;
+- for **your own reverse proxy**: its address, unless it runs on this server;
+- for **Cloudflare** (section 3): the tunnel's token, the team domain and the AUD tag;
 - the backup's public key (section 5);
 - the NAS share's address: NFS (`server:/path`) or SMB (`//server/share`, with an account);
-- for break-glass (section 14): the DNS-only Cloudflare API token (section 3, step 6), and the
+- for break-glass (section 14, with Cloudflare only): the DNS-only Cloudflare API token (section 3, step 6), and the
   server's fixed home-network address;
 - for Microsoft sign-in (section 4): the tenant ID, client ID and client secret.
 
@@ -232,11 +253,11 @@ What it does:
 
 1. Checks the machine (Debian 13, memory, disk, the clock, internet access) before changing
    anything.
-2. Asks one question per screen. **Default** asks only what has no default; **Advanced** also asks
+2. Asks one question per screen, starting with how the family will reach the app. **Default** asks only what has no default; **Advanced** also asks
    the owner account, time zone, mount point, backup time, an off-site copy and the version.
    Secrets aren't shown as you type them.
 3. Shows a summary of the answers. Nothing changes on the machine until you choose **Set up**.
-4. Runs 14 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
+4. Runs 13 or 14 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
    when it isn't. If you chose an off-site copy, one step stops for you: `rclone config` for it
    (section 12). The details go in `/var/log/familyos-setup.log`.
 5. Picks the newest version published from `main`, checks its signed build records and starts it
@@ -248,6 +269,13 @@ What it does:
 If a step fails, fix what it says and run the same command again: finished steps are skipped. It
 never replaces a key or password that already exists. To change an answer later, run
 `sudo familyos setup --reconfigure`.
+
+**Lead the address to the server.** With **At home**, add a local DNS record on your router or
+Pi-hole that points the address at the server's home-network address. (With Duck DNS, set that
+address on your Duck DNS page instead. Some routers block public names that lead home, often called
+"DNS rebinding protection": allow this one.) With your own reverse proxy, have it pass the address
+to where the installer says the app is, with the `Host` the browser sent and `X-Forwarded-For` set to
+the visitor's address. `sudo familyos check` says whether the address leads to the server.
 
 Afterwards, **put `/etc/familyos/familyos.env` in the password manager** (section 7 says why),
 then go straight on to section 8.
@@ -284,8 +312,9 @@ Everything the app needs to know lives in **one file outside the repository**,
 code, the image or the database in plain text. The installer writes all of them; this section
 says what each one is, for changing one later.
 
-**Changing a setting:** the installer's answers (the address, Cloudflare, Microsoft, break-glass)
-change with `sudo familyos setup --reconfigure`. For anything else, edit `familyos.env` as
+**Changing a setting:** the installer's answers (how the family reaches the app, Microsoft,
+break-glass) change with `sudo familyos setup --reconfigure`, which also restarts the app with them.
+The address stays as it is, because passkeys are bound to it. For anything else, edit `familyos.env` as
 `<you>`, then run `sudo familyos apply`, which checks how people reach the app and restarts it
 with the new settings. Never rename it `.env.production`: the build would
 read a file by that name and bake it into the image.
@@ -302,7 +331,7 @@ read a file by that name and bake it into the image.
 | `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet. With `ACCESS_MODE=home`, `172.30.43.30`. With `ACCESS_MODE=proxy`, your reverse proxy's address as the app sees it (not your home network's range), so sign-in limits can tell visitors apart |
 | `TZ` | Optional: a time zone, e.g. `America/New_York` | Only used until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
 | `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, phone alerts use the app's `https://` address instead |
-| `ACCESS_MODE` | `cloudflare` | How people reach the app. `cloudflare` needs both Access values below. `home` is https on your home network without Cloudflare (README "At home, without Cloudflare"), and `proxy` is for your own reverse proxy with https: both Access values must be empty. Missing, misspelled or contradictory, the app refuses every request with a 503 and its log says why. Installs from before this setting keep working without it |
+| `ACCESS_MODE` | `cloudflare` | How people reach the app. `cloudflare` needs both Access values below. `home` is https on your home network without Cloudflare, and `proxy` is for your own reverse proxy with https: both Access values must be empty. Missing, misspelled or contradictory, the app refuses every request with a 503 and its log says why. Installs from before this setting keep working without it |
 | `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` | From Cloudflare (section 3). Anything else stops the app with a 503 until fixed |
 | `CF_ACCESS_AUD` | The Access application's Application Audience (AUD) tag | From Cloudflare (section 3) |
 | `CF_ACCESS_DISABLED` | Leave it out | The old name: `1` means `ACCESS_MODE=proxy`. It still works when `ACCESS_MODE` and both Access values are empty |
@@ -714,6 +743,8 @@ VM, the keys, the newest backup, and the app running again within a business day
 
 ## 14. Break-glass: when Cloudflare is down
 
+Only for reaching the app through Cloudflare.
+
 An emergency entrance on the home network, **off unless you switch it on from the server**. It
 serves the app's own address (passkeys only work there) with a certificate kept current in
 advance, skips only Cloudflare's gate (everyone still signs in), tells every admin when it starts
@@ -949,14 +980,20 @@ alerts on again.
 
 ## 17. Security in plain words
 
-- **Nobody outside the family reaches the app.** Cloudflare Access asks everyone who they are
-  before anything reaches the server, and the app itself checks Cloudflare's signature on every
-  request, so even a device on the home network can't go around it.
-- **No open doors at home.** The tunnel connects out to Cloudflare; no router ports are opened, and
-  the app isn't published on the VM's own ports. The database sits on a network with no way out.
-- **Everything in transit is encrypted.** Cloudflare handles HTTPS to every device.
-- **Two locks on the door.** Cloudflare's sign-in (about monthly) and the app's own (passkeys or
-  Microsoft, every 30 days). Kids use PINs only inside a grown-up's sign-in.
+- **Who can reach the app** depends on the way you chose (section 1):
+  - **At home:** only devices on your home network or your VPN. Visitors from public addresses are
+    refused, even if a router port is opened by mistake. Guests on the same network can open the
+    sign-in page.
+  - **Your own reverse proxy:** whoever your proxy lets in.
+  - **Cloudflare:** Cloudflare Access asks everyone who they are before anything reaches the
+    server, and the app itself checks Cloudflare's signature on every request, so even a device on
+    the home network can't go around it.
+- **No open doors at home.** No router ports are opened: Cloudflare's tunnel connects out. The
+  database sits on a network with no way out.
+- **Everything in transit is encrypted** with HTTPS, to every device. With your own reverse proxy on
+  another machine, the stretch between it and the server is plain HTTP on your own network.
+- **The app's own lock.** Everyone signs in with a passkey or Microsoft, every 30 days. Kids use
+  PINs only inside a grown-up's sign-in. Cloudflare adds a second sign-in in front, about monthly.
 - **Passkeys can't be phished or reused** and are tied to this one address.
 - **Secrets stay out of the code.** Settings live in one locked-down file on the server; passwords
   and tokens in files only their user can read. PINs are hashed (Argon2id); stored connections are
@@ -987,10 +1024,10 @@ alerts on again.
 
 - **Weekly:** `sudo familyos check`.
 - **Monthly:** update (section 15), after reading what changed.
-- **Every few months:** the restore drill (`sudo familyos drill`) and a break-glass rehearsal. Check the password manager
+- **Every few months:** the restore drill (`sudo familyos drill`) and, with Cloudflare, a break-glass rehearsal. Check the password manager
   still has the current `familyos.env`, and that the second adult's copy of the keys does too.
 - **When someone leaves or loses a phone:** Settings → Sign-in (reset or take away), remove their
-  phone from alerts, and take them out of the Cloudflare Access policy (and Entra).
+  phone from alerts, and take them out of the Cloudflare Access policy (and Entra), if you use them.
 
 ## 19. Setting up by hand
 

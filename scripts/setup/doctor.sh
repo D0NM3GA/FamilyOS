@@ -93,8 +93,13 @@ say_title "Settings and secrets"
 check "$ETC: $OWNER, 700" "sudo chown $OWNER $ETC && sudo chmod 700 $ETC" mode_is "$ETC" "$OWNER" 700
 check "familyos.env: $OWNER, 600" "sudo chown $OWNER $ENV_FILE && sudo chmod 600 $ENV_FILE" mode_is "$ENV_FILE" "$OWNER" 600
 check "secrets/db_password: $OWNER, 600" "sudo chown $OWNER $SECRETS/db_password && sudo chmod 600 $SECRETS/db_password" mode_is "$SECRETS/db_password" "$OWNER" 600
+# How people reach the app. Settings scripts/stack-mode.sh can't read are reported below, and the
+# rest is then checked as for Cloudflare.
+entrance="$(cd "$APP_DIR" && scripts/stack-mode.sh mode 2> /dev/null || echo cloudflare)"
 tunnel_owner="$(stat -c '%u %a' "$SECRETS/tunnel_token" 2> /dev/null || true)"
-if [ "$tunnel_owner" = "65532 400" ] && [ -s "$SECRETS/tunnel_token" ]; then
+if [ "$entrance" != cloudflare ]; then
+  :
+elif [ "$tunnel_owner" = "65532 400" ] && [ -s "$SECRETS/tunnel_token" ]; then
   pass "secrets/tunnel_token: uid 65532, 400"
 else
   fail "secrets/tunnel_token: ${tunnel_owner:-missing} (needs uid 65532, 400, not empty)" "sudo chown 65532:65532 $SECRETS/tunnel_token && sudo chmod 400 $SECRETS/tunnel_token"
@@ -125,7 +130,7 @@ if [ -r "$ENV_FILE" ]; then
     "cloudflare 2") pass "Cloudflare Access settings" ;;
     "cloudflare "*) fail "Cloudflare Access settings missing" "Set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD: until then the app refuses every request." ;;
     "home 0" | "proxy 0")
-      warn "Running without Cloudflare Access (ACCESS_MODE=$access_mode)" "Anyone who reaches the app gets its sign-in page."
+      pass "Reached without Cloudflare (ACCESS_MODE=$access_mode)"
       [ -n "$(setting TRUSTED_PROXIES)" ] || warn "TRUSTED_PROXIES empty" "Set it to the reverse proxy's address, or visitors can end up sharing one sign-in limit."
       ;;
     "home "* | "proxy "*) fail "ACCESS_MODE=$access_mode, but Cloudflare Access settings are there too" "Empty CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD, or set ACCESS_MODE=cloudflare: until then the app refuses every request." ;;
@@ -149,8 +154,6 @@ else
   fail "No version pinned in $APP_DIR/.env" "familyos update"
 fi
 if [ -n "$(sed -n 's/^FAMILYOS_VERSION=//p' "$APP_DIR/.env" 2> /dev/null)" ]; then
-  # Settings the script can't read are reported above; the tunnel is then looked for, as before.
-  entrance="$(cd "$APP_DIR" && scripts/stack-mode.sh mode 2> /dev/null || echo cloudflare)"
   services=(db app)
   case "$entrance" in cloudflare) services+=(tunnel) ;; home) services+=(home) ;; esac
   for svc in "${services[@]}"; do
@@ -198,25 +201,62 @@ else
 fi
 check "Log rotation for the server's logs" "sudo cp $APP_DIR/deploy/logrotate/familyos /etc/logrotate.d/" test -f /etc/logrotate.d/familyos
 
+cert_end() { date -d "$(openssl x509 -enddate -noout -in "$1" | cut -d= -f2)" +%F; }
+# certificate <file> <script that makes it> <name>
+certificate() {
+  if [ -z "$is_root" ]; then
+    say_info "Certificate: run with sudo to check it"
+  elif [ ! -s "$1" ]; then
+    fail "No $3 certificate" "sudo $APP_DIR/scripts/$2"
+  elif ! openssl x509 -checkend 0 -noout -in "$1" > /dev/null; then
+    fail "Certificate has expired" "sudo $APP_DIR/scripts/$2"
+  # A sixth: later than a weekly renewal job gets to it, at any of Let's Encrypt's lifetimes.
+  elif cert_left "$1" 6; then
+    pass "Certificate good until $(cert_end "$1")"
+  else
+    warn "Certificate ends $(cert_end "$1") and hasn't been renewed" "tail /var/log/familyos-cert.log"
+  fi
+}
+
+# ---- Https at home
+answers() { curl -fsS -o /dev/null --max-time 10 "$@" 2> /dev/null; }
+app_host="$(setting BETTER_AUTH_URL)"
+app_host="${app_host#https://}"
+if [ "$entrance" = home ]; then
+  say_title "Https at home"
+  lan="$(setting HOME_LAN_IP)"
+  if [ -n "$lan" ] && ip -4 -o addr show | has -F " $lan/"; then pass "HOME_LAN_IP $lan is this machine's"; else fail "HOME_LAN_IP '$lan' isn't one of this machine's addresses" "Fix the address on the router, or set it in familyos.env, then: sudo familyos apply"; fi
+  certificate "$ETC/home-certs/site.crt" home-cert.sh "home https"
+  if grep -qs home-cert.sh /etc/cron.d/familyos /etc/cron.d/familyos-home; then
+    pass "Certificate renewal scheduled"
+    [ -z "$is_root" ] || check "secrets/dns.env: root, 600" "sudo chown root:root $SECRETS/dns.env && sudo chmod 600 $SECRETS/dns.env" mode_is "$SECRETS/dns.env" root 600
+  else
+    warn "No certificate renewal scheduled" "Fine with a certificate of your own. Otherwise run the installer again."
+  fi
+  at="${app_host%%:*}:443:$lan"
+  [[ "$app_host" != *:* ]] || at="$app_host:$lan"
+  if answers --resolve "$at" "https://$app_host/api/auth/ok"; then
+    pass "https://$app_host answers on $lan"
+  elif answers -k --resolve "$at" "https://$app_host/api/auth/ok"; then
+    fail "https://$app_host answers, but browsers won't trust its certificate" "sudo $APP_DIR/scripts/home-cert.sh, or put the whole chain in site.crt"
+  else
+    fail "https://$app_host doesn't answer on $lan" "docker compose -f docker-compose.prod.yml logs home (in $APP_DIR)"
+  fi
+  found="$(getent ahostsv4 "${app_host%%:*}" 2> /dev/null | awk 'NR == 1 { print $1 }')"
+  if [ "$found" = "$lan" ]; then pass "${app_host%%:*} leads to $lan"; else warn "${app_host%%:*} leads to ${found:-nothing}, as this server sees it" "Point it at $lan on your router or Pi-hole (a local DNS record)."; fi
+elif [ "$entrance" = proxy ]; then
+  say_title "Your reverse proxy"
+  bind="$(setting PROXY_BIND)"
+  bind="${bind:-127.0.0.1:3000}"
+  if answers -H "Host: $app_host" "http://$bind/api/auth/ok"; then pass "The app answers on http://$bind, for the proxy"; else fail "The app doesn't answer on http://$bind" "sudo familyos apply"; fi
+fi
+
 # ---- Break-glass
-if [ "$BREAK_GLASS" = yes ]; then
+if [ "$BREAK_GLASS" = yes ] && [ "$entrance" = cloudflare ]; then
   say_title "Break-glass"
   lan="$(setting BREAK_GLASS_LAN_IP)"
   if [ -n "$lan" ] && ip -4 -o addr show | has " $lan/"; then pass "BREAK_GLASS_LAN_IP $lan is this machine's"; else fail "BREAK_GLASS_LAN_IP '${lan}' isn't one of this machine's addresses" "Set it in familyos.env, and fix the address on the router."; fi
-  crt="$ETC/break-glass-certs/site.crt"
-  if [ -n "$is_root" ]; then
-    if [ ! -s "$crt" ]; then
-      fail "No break-glass certificate" "sudo $APP_DIR/scripts/break-glass-cert.sh"
-    elif openssl x509 -checkend $((30 * 86400)) -noout -in "$crt" > /dev/null; then
-      pass "Certificate good until $(date -d "$(openssl x509 -enddate -noout -in "$crt" | cut -d= -f2)" +%F)"
-    elif openssl x509 -checkend 0 -noout -in "$crt" > /dev/null; then
-      warn "Certificate ends within 30 days" "tail /var/log/familyos-cert.log"
-    else
-      fail "Certificate has expired" "sudo $APP_DIR/scripts/break-glass-cert.sh"
-    fi
-  else
-    say_info "Certificate: run with sudo to check it"
-  fi
+  certificate "$ETC/break-glass-certs/site.crt" break-glass-cert.sh break-glass
   if grep -q 'break-glass.sh check' /etc/cron.d/familyos 2> /dev/null; then pass "Expiry check scheduled"; else fail "No break-glass expiry check in /etc/cron.d/familyos" "Run the installer again."; fi
 fi
 

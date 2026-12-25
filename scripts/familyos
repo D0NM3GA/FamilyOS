@@ -168,14 +168,19 @@ menu() {
   local choice bg
   while :; do
     bg="$(cd "$APP_DIR" && scripts/break-glass.sh status 2> /dev/null || echo off)"
+    # Break-glass is for when Cloudflare is down.
+    local glass=() about=""
+    if [ "$(in_app scripts/stack-mode.sh mode 2> /dev/null || echo cloudflare)" = cloudflare ]; then
+      glass=(break-glass "Break-glass on or off") about=" Break-glass: $bg."
+    fi
     choice="$(whiptail --backtitle "$WT_TITLE" --title "FamilyOS on $(hostname)" --cancel-button Exit \
-      --menu "Running $(running_version | cut -c1-12). Break-glass: $bg." 21 72 10 \
+      --menu "Running $(running_version | cut -c1-12).$about" 21 72 10 \
       check "Check everything" \
       update "Update to the newest version" \
       rollback "Roll back to the version before" \
       backup "Back up now" \
       drill "Restore drill" \
-      break-glass "Break-glass on or off" \
+      "${glass[@]}" \
       logs "Follow the app's log (Ctrl-C to stop)" \
       setup-code "Make the setup code for a new install" \
       setup "Change setup answers" 3>&1 1>&2 2>&3)" || exit 0

@@ -212,7 +212,7 @@ Three kinds of tests, all run by GitHub Actions on every pull request and every 
 | Lint, types, privacy check, unit tests | `npm run lint`, `npx tsc --noEmit`, `npm run privacy:check`, `npm test`, `npm run test:zones` | the two keys in `.env` (no database) |
 | Migrations match the schema, database tests | `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`, `npm run test:db` | Postgres (`npm run db:up`); the tests make and drop their own scratch databases |
 | Browser tests | `npm run test:e2e` | Postgres, and Chromium once: `npx playwright install --no-shell chromium` (on Linux, add `--with-deps` for its system libraries) |
-| The server installer on Debian 13 (`.github/workflows/setup.yml`, when a change touches it, and every Monday) | `scripts/setup/test/run.sh` | Docker; it boots a Debian 13 container with systemd and installs the newest published images from `main` |
+| The server installer on Debian 13 (`.github/workflows/setup.yml`, when a change touches it, and every Monday) | `scripts/setup/test/run.sh` (Cloudflare), `scripts/setup/test/home.sh` (home, then a proxy, Cloudflare and back) | Docker; each boots a Debian 13 container with systemd and installs the newest published images from `main` |
 
 The **browser tests** (`e2e/`, Playwright) play one made-up household's first day on a brand-new
 install (`e2e/smoke.spec.ts`): Dad types the setup code and sets the app up
@@ -461,9 +461,10 @@ be on Cloudflare; and Cloudflare Access keeps everyone but the family away from 
 
 **The installer** (`scripts/setup/install.sh`) sets up a fresh Debian 13 machine: Docker from
 Docker's own packages, the GitHub CLI, the folders and the settings file with its keys, the NAS
-mount, the first start, the nightly backup and the break-glass jobs. It asks for each answer,
-then checks the result. Before it, prepare Cloudflare, Microsoft (optional) and the backup key
-(`docs/guides/admin.md` §3 to §5). As root:
+mount, https at home with its certificate (or the Cloudflare tunnel, or a port for your own reverse
+proxy), the first start, the nightly backup and the other jobs. It asks how the family reaches the
+app, then only that way's questions, and checks the result. Before it, prepare what that way needs,
+Microsoft (optional) and the backup key (`docs/guides/admin.md` §1 to §5). As root:
 
 ```bash
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/D0NM3GA/FamilyOS/main/install.sh)"
@@ -484,6 +485,8 @@ decide on it first (admin guide §6, "Disk encryption (optional)"). Only the own
 and `INTEGRATION_ENCRYPTION_KEY`.
 
 ### Cloudflare (once, in the dashboard)
+
+Only with `ACCESS_MODE=cloudflare`.
 
 `docs/guides/admin.md` §3 has the steps: the domain on Cloudflare DNS, a tunnel with a public
 hostname (the one in `BETTER_AUTH_URL`) for the service `http://app:3000`, a self-hosted Access
@@ -650,9 +653,8 @@ settings it can't read, it changes nothing.
 
 Caddy (`deploy/Caddyfile.home`) answers https on the server's home-network address and passes
 requests to the app. It cuts off any address that isn't on a home network or in `100.64.0.0/10`
-(Tailscale), so a port forwarded by mistake doesn't open the app to the internet. The installer
-doesn't ask about this mode yet, and still wants Cloudflare's values. On a server that's already
-running:
+(Tailscale), so a port forwarded by mistake doesn't open the app to the internet. It's the
+installer's default, and `sudo familyos setup --reconfigure` moves a server to it. By hand:
 
 1. Give the server a fixed address on the router. On the router or Pi-hole, point the app's
    hostname (`BETTER_AUTH_URL`) at it.

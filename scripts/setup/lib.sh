@@ -60,6 +60,16 @@ EOF
 # pipe (grep -q stops at the first match).
 has() { grep "$@" > /dev/null; }
 
+# cert_left <file> <n>: more than 1/n of the certificate's own lifetime is left. Not a number of days:
+# Let's Encrypt's certificates go from 90 days to 64 in February 2027 and 45 in February 2028. lego
+# renews with a third left.
+cert_left() {
+  local from to
+  from="$(date -d "$(openssl x509 -startdate -noout -in "$1" 2> /dev/null | cut -d= -f2)" +%s 2> /dev/null)" || return 1
+  to="$(date -d "$(openssl x509 -enddate -noout -in "$1" 2> /dev/null | cut -d= -f2)" +%s 2> /dev/null)" || return 1
+  (((to - $(date +%s)) * $2 > to - from))
+}
+
 say() { printf '  %s\n' "$*" >&7; }
 say_ok() { printf '  %s%s%s %s\n' "$C_OK" "$I_OK" "$C_0" "$*" >&7; }
 say_warn() { printf '  %s%s%s %s\n' "$C_WARN" "$I_WARN" "$C_0" "$*" >&7; }

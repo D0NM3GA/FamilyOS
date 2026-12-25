@@ -29,8 +29,9 @@ From the password manager (names only here, never the values):
 - The database password (`db_password`, the same one as in `MIGRATE_DATABASE_URL`).
 - Access to the off-site backups: the bucket's or OneDrive's sign-in, or the rclone remote's
   settings and key.
-- A Cloudflare sign-in that can manage the tunnel and Access, and the DNS-only API token for
-  break-glass (`cf_dns_token`), or make new ones.
+- For a server reached through Cloudflare: a Cloudflare sign-in that can manage the tunnel and
+  Access, and the DNS-only API token for break-glass (`cf_dns_token`), or make new ones.
+- For a server reached at home: the DNS company's token (`dns.env`), or make a new one.
 - The Microsoft app registration's details (`MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID`,
   `MICROSOFT_CLIENT_SECRET`), if the family signs in with Microsoft.
 - The installer's other answers: the backup's public key, the NAS share's address (and its
@@ -56,10 +57,13 @@ From the password manager (names only here, never the values):
    Paste `familyos.env` from the password manager into the first file and the database owner's
    password into the second (as `<you>`, with an editor such as `nano`).
 
-3. **The tunnel.** If the old tunnel's token is in the password manager, use it. Otherwise, in
-   Cloudflare Zero Trust → Networks → Tunnels, delete the old tunnel, make a new one with the same
-   public hostname to `http://app:3000`, and use its token. The Access application and its policy
-   don't change.
+3. **The tunnel** (only with Cloudflare). If the old tunnel's token is in the password manager,
+   use it. Otherwise, in Cloudflare Zero Trust → Networks → Tunnels, delete the old tunnel, make a
+   new one with the same public hostname to `http://app:3000`, and use its token. The Access
+   application and its policy don't change.
+
+   At home instead: give the new server the old one's home-network address on the router, or enter
+   the new address when the installer asks and change the local DNS record to it.
 
 4. **Run the installer** (admin guide section 6, "The installer"):
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Phase 42.7: keeps the break-glass entrance's certificate current, while Cloudflare is up, so
-# the entrance still works during an outage (a Let's Encrypt certificate lasts 90 days). Weekly
-# from root's cron:
+# the entrance still works during an outage (a Let's Encrypt certificate lasts 90 days, 64 from
+# February 2027). Weekly from root's cron:
 #
 #   0 4 * * 1  /opt/familyos/scripts/break-glass-cert.sh >> /var/log/familyos-cert.log 2>&1
 #

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The server installer (admin guide "The server"). Sets up a fresh Debian 13 machine to run the
-# app: packages, folders, settings and keys, the NAS share, the signed images, the nightly backup
-# and the break-glass certificate, then runs scripts/setup/doctor.sh. Started by install.sh at
+# app: packages, folders, settings and keys, the NAS share, the signed images, the way people reach
+# the app (https at home, the family's own reverse proxy, or Cloudflare) with its certificate, and the
+# nightly backup, then runs scripts/setup/doctor.sh. Started by install.sh at
 # the top of the repository, or from a checkout:
 #
 #   sudo scripts/setup/install.sh                 # asks, then sets up
@@ -81,12 +82,12 @@ else
   say_warn "Clock not confirmed in sync (timedatectl): sign-ins and certificates need the right time"
 fi
 
-for host in deb.debian.org github.com ghcr.io api.cloudflare.com; do
-  # A connection on port 443 is enough; bash does it itself, so curl needn't be installed yet.
-  timeout 10 bash -c "exec 3<> /dev/tcp/$host/443" 2>> "$SETUP_LOG" \
-    || die "Can't reach https://$host." "The installer needs internet access to Debian, GitHub, GitHub's registry and Cloudflare."
+# A connection on port 443 is enough; bash does it itself, so curl needn't be installed yet.
+reaches() { timeout 10 bash -c "exec 3<> /dev/tcp/$1/443" 2>> "$SETUP_LOG"; }
+for host in deb.debian.org github.com ghcr.io; do
+  reaches "$host" || die "Can't reach https://$host." "The installer needs internet access to Debian, GitHub and GitHub's registry."
 done
-say_ok "Reaches Debian, GitHub, ghcr.io and Cloudflare"
+say_ok "Reaches Debian, GitHub and ghcr.io"
 
 if lsblk -no FSTYPE 2> /dev/null | has crypto_LUKS; then
   say_ok "Disk encryption is on"
@@ -97,11 +98,11 @@ fi
 # ---- Answers ---------------------------------------------------------------------------------
 # The names below are the answers file's and setup.conf's.
 
-ANSWER_NAMES=(OWNER APP_URL CONTACT_EMAIL TIME_ZONE CF_TEAM_DOMAIN CF_AUD MICROSOFT MS_CLIENT_ID MS_TENANT_ID
+ANSWER_NAMES=(OWNER ACCESS APP_URL CONTACT_EMAIL TIME_ZONE DNS_PROVIDER PROXY_BIND PROXY_ADDRESS CF_TEAM_DOMAIN CF_AUD MICROSOFT MS_CLIENT_ID MS_TENANT_ID
   BACKUP_RECIPIENT NAS_TYPE NAS_SOURCE NAS_USER NAS_DIR BACKUP_TIME RCLONE_REMOTE BREAK_GLASS LAN_IP)
 # Read from an answers file, never kept: secrets live in familyos.env and secrets/, and RELEASE is
 # for the first start only (familyos update after that).
-SECRET_NAMES=(TUNNEL_TOKEN MS_CLIENT_SECRET NAS_PASSWORD DNS_TOKEN RELEASE)
+SECRET_NAMES=(TUNNEL_TOKEN MS_CLIENT_SECRET NAS_PASSWORD DNS_TOKEN DNS_ENV RELEASE)
 
 load_answers() {
   local file="$1" name value
@@ -120,18 +121,84 @@ save_answers() {
 
 for name in "${ANSWER_NAMES[@]}" "${SECRET_NAMES[@]}"; do printf -v "$name" '%s' ""; done
 load_answers "$SAVED"
+# familyos.env says how the server runs now, whatever was answered before: it may have been edited
+# by hand since (README "At home, without Cloudflare").
+running_mode=""
+if [ -s "$ENV_FILE" ]; then
+  running_mode="$(get_setting ACCESS_MODE "$ENV_FILE")"
+  if [ -z "$running_mode" ] && [ "$(get_setting CF_ACCESS_DISABLED "$ENV_FILE")" = 1 ] && [ -z "$(get_setting CF_ACCESS_AUD "$ENV_FILE")" ]; then running_mode=proxy; fi
+  if [ -z "$running_mode" ] && [ -n "$(get_setting CF_ACCESS_AUD "$ENV_FILE")" ]; then running_mode=cloudflare; fi
+  [ -z "$running_mode" ] || ACCESS="$running_mode"
+  # keep_setting <answer> <setting>: the setting wins over the saved answer when it has a value.
+  keep_setting() { local v; v="$(get_setting "$2" "$ENV_FILE")"; [ -z "$v" ] || printf -v "$1" '%s' "$v"; }
+  case "$running_mode" in
+    home) keep_setting LAN_IP HOME_LAN_IP; keep_setting DNS_PROVIDER DNS_PROVIDER ;;
+    proxy) keep_setting PROXY_BIND PROXY_BIND; keep_setting PROXY_ADDRESS TRUSTED_PROXIES ;;
+  esac
+fi
 [ -z "${FAMILYOS_SETUP_ANSWERS:-}" ] || {
   [ -r "$FAMILYOS_SETUP_ANSWERS" ] || die "Can't read the answers file $FAMILYOS_SETUP_ANSWERS."
   load_answers "$FAMILYOS_SETUP_ANSWERS"
 }
+# Answers from before the question about reaching the app: every install went through Cloudflare.
+if [ -z "$ACCESS" ] && [ -n "$CF_TEAM_DOMAIN$CF_AUD" ]; then ACCESS=cloudflare; fi
 
 # Validators: print why a value is refused, or nothing.
 v_url() { [[ "$1" =~ ^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || echo "Use https:// and a hostname in lower case, with no path, for example https://home.example.com"; }
+# Let's Encrypt gives certificates only for names on the public internet.
+v_home_url() {
+  local reason
+  reason="$(v_url "$1")"
+  if [ -n "$reason" ]; then echo "$reason"
+  elif [[ "$1" =~ \.(local|localdomain|lan|home|internal|intranet|corp|private|arpa|test|localhost)$ ]]; then
+    echo "A certificate needs a domain you own (or a free one such as yourfamily.duckdns.org): .${1##*.} names only exist at home."
+  fi
+}
+v_access() { [[ "$1" =~ ^(home|proxy|cloudflare)$ ]] || echo "Use home, proxy or cloudflare."; }
+v_provider() { [[ "$1" =~ ^[a-z0-9]+$ ]] || echo "The company's code in lego's list, in lower case, for example porkbun (https://go-acme.github.io/lego/dns/)."; }
+v_dns_token() { { [ -z "$1" ] && secret_file_set dns.env; } || [[ "$1" =~ ^[A-Za-z0-9._-]{16,}$ ]] || echo "Paste the token your DNS company showed when it was made."; }
+v_dns_env() {
+  [ -n "$1" ] || { secret_file_set dns.env || echo "Enter at least one NAME=value."; return 0; }
+  local pair
+  for pair in $1; do [[ "$pair" =~ ^[A-Z][A-Z0-9_]*=.+$ ]] || { echo "Each one is NAME=value, as on the company's page in lego's list, with a space between them."; return 0; }; done
+}
+# An address on a home network or Tailscale, as scripts/stack-mode.sh allows.
+v_private_ip() {
+  local reason
+  reason="$(v_ip "$1")"
+  if [ -n "$reason" ]; then echo "$reason"
+  elif ! [[ "$1" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]; then echo "That's a public address. Use the one on the home network, for example 192.168.1.20"
+  fi
+}
+v_this_ip() {
+  local reason
+  reason="$(v_private_ip "$1")"
+  if [ -n "$reason" ]; then echo "$reason"
+  elif ! ip -4 -o addr show | has -F " $1/"; then echo "$1 isn't one of this server's addresses. It has: $(ip -4 -o addr show scope global | awk '{ sub("/.*", "", $4); print $4 }' | paste -sd' ')"
+  fi
+}
+v_bind() {
+  local port="${1##*:}"
+  if [[ "$1" != *:* ]] || ! [[ "$port" =~ ^[0-9]{1,5}$ ]] || ((10#$port < 1 || 10#$port > 65535)); then echo "An address and port, for example 127.0.0.1:3000"
+  elif [ "${1%:*}" != 127.0.0.1 ]; then v_this_ip "${1%:*}"
+  fi
+}
+# TRUSTED_PROXIES: addresses or ranges with commas between them; usually one.
+v_proxies() {
+  local one list
+  IFS=, read -ra list <<< "$1"
+  [ "${#list[@]}" -gt 0 ] || { echo "The reverse proxy's address, for example 192.168.1.30"; return 0; }
+  for one in "${list[@]}"; do
+    one="${one// /}"
+    [ -z "$(v_ip "${one%%/*}")" ] || { echo "The reverse proxy's address, for example 192.168.1.30"; return 0; }
+  done
+}
 v_email() { [[ "$1" =~ ^[^@[:space:]\"]+@[^@[:space:]\"]+\.[^@[:space:]\"]+$ ]] || echo "Enter an email address, for example admin@example.com"; }
 v_tz() { [ -n "$1" ] && [ -e "/usr/share/zoneinfo/$1" ] || echo "Not a time zone this system knows. Use a name like America/New_York (timedatectl list-timezones)."; }
 v_team() { [[ "$1" =~ ^[a-z0-9-]+\.cloudflareaccess\.com$ ]] || echo "The team domain looks like yourteam.cloudflareaccess.com"; }
 v_aud() { [[ "$1" =~ ^[0-9a-f]{64}$ ]] || echo "The Application Audience (AUD) tag is 64 characters of 0-9 and a-f."; }
-v_token() { [[ "$1" =~ ^[A-Za-z0-9+/=_-]{50,}$ ]] || echo "Paste the whole token (Cloudflare shows it after --token in the install command)."; }
+# A tunnel token is JSON in base64, so it starts eyJ; the AUD tag is as long but doesn't.
+v_token() { { [ -z "$1" ] && secret_file_set tunnel_token; } || [[ "$1" =~ ^eyJ[A-Za-z0-9+/=_-]{47,}$ ]] || echo "Paste the whole token (Cloudflare shows it after --token in the install command)."; }
 v_guid() { [[ "$1" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]] || echo "Enter the ID as Entra shows it: 8-4-4-4-12 characters."; }
 v_secret() { [ ${#1} -ge 8 ] && [[ "$1" != *'"'* ]] && [[ "$1" != *\\* ]] || echo "Paste the client secret's Value (not its ID)."; }
 v_age() { [[ "$1" =~ ^age1[a-z0-9]{58}$ ]] || echo "The public key starts with age1 and is 62 characters long (age-keygen prints it)."; }
@@ -148,6 +215,84 @@ v_dns() { [ -z "$1" ] || [[ "$1" =~ ^[A-Za-z0-9_-]{30,}$ ]] || echo "Paste the A
 secret_file_set() { [ -s "$SECRETS/$1" ]; }
 deployed() { [ -s "$APP_DIR/.env" ] && grep -q '^FAMILYOS_VERSION=' "$APP_DIR/.env"; }
 
+this_ip() { ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'; }
+
+# The questions for each way of reaching the app. `advanced` is ask_all's.
+ask_home() {
+  BREAK_GLASS=no
+  if [ -n "$advanced" ] || [ -n "$(v_this_ip "$LAN_IP")" ]; then
+    ask_text LAN_IP "Home-network address" "This server's address on the home network, where the app answers. Give it a fixed address (a DHCP reservation) on the router." "${LAN_IP:-$(this_ip)}" v_this_ip
+  fi
+  local keep="" known=cloudflare choice
+  secret_file_set dns.env && keep=" Leave it empty to keep the one saved."
+  if [ -z "$INTERACTIVE" ] || [ -n "${ASK_ONLY_MISSING:-}" ]; then
+    ask_text DNS_PROVIDER "DNS company" "The company your domain's DNS is with: its code in lego's list." "$DNS_PROVIDER" v_provider
+  else
+    case "$DNS_PROVIDER" in "" | cloudflare) ;; duckdns | digitalocean) known="$DNS_PROVIDER" ;; *) known=other ;; esac
+    choice=""
+    ask_menu choice "DNS company" "Where is your domain's DNS? The https certificate comes from Let's Encrypt, which checks that the domain is yours by a DNS record. Nothing at home is opened to the internet." "$known" \
+      cloudflare "Cloudflare (its DNS only: no tunnel)" duckdns "Duck DNS (free names)" digitalocean "DigitalOcean" other "Another company"
+    if [ "$choice" = other ]; then
+      ask_text DNS_PROVIDER "DNS company" "Its code in lego's list, from https://go-acme.github.io/lego/dns/ (for example porkbun, namecheap or route53)." "$([ "$known" = other ] && echo "$DNS_PROVIDER")" v_provider
+    else
+      DNS_PROVIDER="$choice"
+    fi
+  fi
+  if [ -z "$reconfigure" ] && [ "$DNS_PROVIDER" = "$(get_setting DNS_PROVIDER "$ENV_FILE")" ] && secret_file_set dns.env && [ -z "$DNS_TOKEN$DNS_ENV" ]; then return 0; fi
+  # The one saved is for the company before.
+  if [ "$DNS_PROVIDER" != "$(get_setting DNS_PROVIDER "$ENV_FILE")" ]; then keep=""; fi
+  # DNS_ENV in an answers file is enough for any company.
+  [ -z "$DNS_ENV" ] || { [ -z "$(v_dns_env "$DNS_ENV")" ] || die "DNS_ENV: $(v_dns_env "$DNS_ENV")"; return 0; }
+  case "$DNS_PROVIDER" in
+    cloudflare) ask_secret DNS_TOKEN "Cloudflare DNS token" "An API token made with the \"Edit zone DNS\" template, for your domain only (My Profile > API Tokens). What you type isn't shown.$keep" v_dns_token ;;
+    duckdns) ask_secret DNS_TOKEN "Duck DNS token" "The token at the top of your duckdns.org page. What you type isn't shown.$keep" v_dns_token ;;
+    digitalocean) ask_secret DNS_TOKEN "DigitalOcean token" "An API token that can only change domains. What you type isn't shown.$keep" v_dns_token ;;
+    *) ask_secret DNS_ENV "DNS company's keys" "What the company's page in lego's list asks for, each as NAME=value with a space between them. What you type isn't shown.$keep" v_dns_env ;;
+  esac
+  if [ -z "$keep" ] && [ -z "$DNS_TOKEN$DNS_ENV" ]; then die "No token for $DNS_PROVIDER: run this again and paste it."; fi
+}
+
+ask_proxy() {
+  BREAK_GLASS=no
+  local where=here
+  if [ -n "$INTERACTIVE" ] && [ -z "${ASK_ONLY_MISSING:-}" ]; then
+    case "$PROXY_BIND" in "" | 127.*) ;; *) where=elsewhere ;; esac
+    ask_menu where "Your reverse proxy" "Where does your reverse proxy run?" "$where" \
+      here "On this server, not in Docker" elsewhere "On another machine, or in Docker"
+    if [ "$where" = here ]; then
+      PROXY_BIND=127.0.0.1:3000 PROXY_ADDRESS=172.30.43.1
+    else
+      [[ "$PROXY_BIND" != 127.* ]] || PROXY_BIND=""
+      [ "$PROXY_ADDRESS" != 172.30.43.1 ] || PROXY_ADDRESS=""
+    fi
+  fi
+  if [ "$where" = elsewhere ] || [ -z "$INTERACTIVE" ] || [ -n "${ASK_ONLY_MISSING:-}" ]; then
+    local at=127.0.0.1
+    [ "$where" = here ] || at="$(this_ip)"
+    ask_text PROXY_BIND "Where the proxy finds the app" "This server's home-network address and a port. The app answers there in plain http, so use a network you trust." "${PROXY_BIND:-$at:3000}" v_bind
+    ask_text PROXY_ADDRESS "The proxy's address" "The reverse proxy's own address, so the app can tell visitors apart by the X-Forwarded-For header it adds." "${PROXY_ADDRESS:-$([[ "$PROXY_BIND" != 127.* ]] || echo 172.30.43.1)}" v_proxies
+  fi
+}
+
+ask_cloudflare() {
+  msgbox "Cloudflare" "The next three answers come from the Cloudflare dashboard (admin guide, \"Cloudflare\"):\n\n1. Zero Trust > Networks > Tunnels: create a tunnel and copy its token. Its public hostname is your address, service http://app:3000.\n2. Zero Trust > Access > Applications: a self-hosted application for the address, allowing only the family.\n3. On that application: the Application Audience (AUD) tag, and your team domain.\n\nDo those now in a browser, then continue."
+  ask_text CF_TEAM_DOMAIN "Cloudflare team domain" "Your Zero Trust team domain." "${CF_TEAM_DOMAIN:-yourteam.cloudflareaccess.com}" v_team
+  ask_text CF_AUD "Cloudflare Access AUD tag" "The Access application's Application Audience (AUD) tag." "$CF_AUD" v_aud
+  if [ -n "$reconfigure" ] || ! secret_file_set tunnel_token; then
+    ask_secret TUNNEL_TOKEN "Cloudflare Tunnel token" "Paste the tunnel's token. What you type isn't shown.$(secret_file_set tunnel_token && echo " Leave it empty to keep the one saved.")" v_token
+  fi
+
+  ask_yesno BREAK_GLASS "Break-glass entrance" "An emergency way in on the home network when Cloudflare is down (admin guide \"Break-glass\"). It needs a Cloudflare API token that can only edit DNS for your zone, and this server's home-network address.\n\nSet it up now?" "${BREAK_GLASS:-yes}"
+  if [ "$BREAK_GLASS" = yes ]; then
+    if [ -n "$advanced" ] || [ -z "$LAN_IP" ]; then
+      ask_text LAN_IP "Home-network address" "This server's address on the home network. Give it a fixed address (a DHCP reservation) on the router." "${LAN_IP:-$(this_ip)}" v_ip
+    fi
+    if [ -n "$reconfigure" ] || ! secret_file_set cf_dns_token; then
+      ask_secret DNS_TOKEN "Cloudflare DNS token" "An API token with Zone > DNS > Edit for your zone only. What you type isn't shown." v_dns
+    fi
+  fi
+}
+
 ask_all() {
   local mode="${SETUP_MODE:-default}" advanced=""
   [ "$mode" = advanced ] && advanced=1
@@ -162,12 +307,31 @@ ask_all() {
     ask_text OWNER "The owner" "The account that runs the app and the nightly backup. It goes in the docker group, which is as good as root on this machine: give it to no one else." "$OWNER" v_user
   fi
 
-  local current_url
+  # After "Change", keys typed for another company or another way in aren't this one's.
+  [ -z "$INTERACTIVE" ] || DNS_TOKEN="" DNS_ENV=""
+  # How the family reaches the app decides which questions follow.
+  if [ -n "$ACCESS" ] && [ -n "$(v_access "$ACCESS")" ]; then die "ACCESS: $(v_access "$ACCESS")"; fi
+  ask_menu ACCESS "Reaching the app" "How will the family reach the app? You can change this later." "${ACCESS:-home}" \
+    home "At home only, on a domain you own (or by VPN)" \
+    proxy "Through a reverse proxy you already run" \
+    cloudflare "From anywhere, through Cloudflare"
+
+  local current_url url_text url_check=v_url
+  case "$ACCESS" in
+    home)
+      url_text="It must be on a domain you own, or a free one such as yourfamily.duckdns.org, for its https certificate. It can stay unreachable from the internet, but the name appears in public certificate records."
+      url_check=v_home_url
+      ;;
+    proxy) url_text="It must be the hostname your reverse proxy serves with https." ;;
+    cloudflare) url_text="It must be a hostname on your Cloudflare domain." ;;
+  esac
   current_url="$(get_setting BETTER_AUTH_URL "$ENV_FILE")"
   if deployed && [ -n "$current_url" ]; then
     APP_URL="$current_url"
+    # The address can't be asked again: passkeys are bound to it.
+    [ -z "$("$url_check" "$APP_URL")" ] || die "The app's address is $APP_URL. $("$url_check" "$APP_URL")"
   else
-    ask_text APP_URL "The app's address" "The address the family will use. Passkeys are bound to it: changing it later means every grown-up is invited again.\n\nIt must be a hostname on your Cloudflare domain." "${APP_URL:-https://home.example.com}" v_url
+    ask_text APP_URL "The app's address" "The address the family will use. Passkeys are bound to it: changing it later means every grown-up is invited again.\n\n$url_text" "${APP_URL:-https://home.example.com}" "$url_check"
   fi
   ask_text CONTACT_EMAIL "Contact email" "Who runs this server. Let's Encrypt, the phone-alert services and the weather service ask for one. It isn't shown to the family." "$CONTACT_EMAIL" v_email
   local tz_now
@@ -176,12 +340,7 @@ ask_all() {
     ask_text TIME_ZONE "Time zone" "Used until the household sets its own during the guided setup." "${TIME_ZONE:-$tz_now}" v_tz
   fi
 
-  msgbox "Cloudflare" "The next three answers come from the Cloudflare dashboard (admin guide, \"Cloudflare\"):\n\n1. Zero Trust > Networks > Tunnels: create a tunnel and copy its token. Its public hostname is your address, service http://app:3000.\n2. Zero Trust > Access > Applications: a self-hosted application for the address, allowing only the family.\n3. On that application: the Application Audience (AUD) tag, and your team domain.\n\nDo those now in a browser, then continue."
-  ask_text CF_TEAM_DOMAIN "Cloudflare team domain" "Your Zero Trust team domain." "${CF_TEAM_DOMAIN:-yourteam.cloudflareaccess.com}" v_team
-  ask_text CF_AUD "Cloudflare Access AUD tag" "The Access application's Application Audience (AUD) tag." "$CF_AUD" v_aud
-  if [ -n "$reconfigure" ] || ! secret_file_set tunnel_token; then
-    ask_secret TUNNEL_TOKEN "Cloudflare Tunnel token" "Paste the tunnel's token. What you type isn't shown." v_token
-  fi
+  "ask_$ACCESS"
 
   ask_yesno MICROSOFT "Microsoft 365" "Do grown-ups sign in with Microsoft 365 (an Entra app registration, admin guide \"Microsoft 365\")?\n\nChoose No for passkeys only. You can add it later with --reconfigure." "${MICROSOFT:-no}"
   if [ "$MICROSOFT" = yes ]; then
@@ -216,18 +375,6 @@ ask_all() {
     ask_text RCLONE_REMOTE "Off-site copy (rclone)" "An rclone remote and folder for the off-site copy, for example onedrive:Backups/app. The installer opens rclone config for it if the remote doesn't exist yet. Leave empty for none." "$RCLONE_REMOTE" v_rclone
   fi
 
-  ask_yesno BREAK_GLASS "Break-glass entrance" "An emergency way in on the home network when Cloudflare is down (admin guide \"Break-glass\"). It needs a Cloudflare API token that can only edit DNS for your zone, and this server's home-network address.\n\nSet it up now?" "${BREAK_GLASS:-yes}"
-  if [ "$BREAK_GLASS" = yes ]; then
-    local lan
-    lan="$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
-    if [ -n "$advanced" ] || [ -z "$LAN_IP" ]; then
-      ask_text LAN_IP "Home-network address" "This server's address on the home network. Give it a fixed address (a DHCP reservation) on the router." "${LAN_IP:-$lan}" v_ip
-    fi
-    if [ -n "$reconfigure" ] || ! secret_file_set cf_dns_token; then
-      ask_secret DNS_TOKEN "Cloudflare DNS token" "An API token with Zone > DNS > Edit for your zone only. What you type isn't shown." v_dns
-    fi
-  fi
-
   if [ -n "$advanced" ]; then
     ask_text RELEASE "Version" "A commit on main to run, or empty for the newest one with published images." "$RELEASE" v_release
   fi
@@ -236,21 +383,26 @@ ask_all() {
 
 confirm_all() {
   [ -n "$INTERACTIVE" ] || return 0
-  local nas="none" bg="off" ms="no (passkeys)"
+  local nas="none" ms="no (passkeys)" how
   [ "$NAS_TYPE" = none ] || nas="$NAS_SOURCE at $NAS_DIR"
-  [ "$BREAK_GLASS" != yes ] || bg="on, at $LAN_IP"
+  case "$ACCESS" in
+    home) how="at home, https on $LAN_IP
+Certificate    Let's Encrypt, DNS at $DNS_PROVIDER" ;;
+    proxy) how="your reverse proxy ($PROXY_ADDRESS), to $PROXY_BIND" ;;
+    cloudflare) how="Cloudflare, $CF_TEAM_DOMAIN
+Break-glass    $([ "$BREAK_GLASS" = yes ] && echo "on, at $LAN_IP" || echo off)" ;;
+  esac
   [ "$MICROSOFT" != yes ] || ms="yes, tenant $MS_TENANT_ID"
   whiptail --backtitle "$WT_TITLE" --title "Ready to set up" --yes-button "Set up" --no-button "Change" --yesno \
     "Owner          $OWNER
 Address        $APP_URL
 Contact        $CONTACT_EMAIL
 Time zone      $TIME_ZONE
-Cloudflare     $CF_TEAM_DOMAIN
+Reached        $how
 Microsoft      $ms
 Backups        daily at $BACKUP_TIME, encrypted to ${BACKUP_RECIPIENT:0:16}...
 NAS copy       $nas
 Off-site copy  ${RCLONE_REMOTE:-none}
-Break-glass    $bg
 Version        ${RELEASE:-newest on main}
 
 Nothing has changed on this machine yet." 22 78
@@ -278,6 +430,14 @@ if [ -n "$INTERACTIVE" ]; then
 else
   ask_all
 fi
+case "$ACCESS" in
+  home) reaches acme-v02.api.letsencrypt.org || die "Can't reach Let's Encrypt (acme-v02.api.letsencrypt.org), which gives the https certificate." ;;
+  cloudflare) reaches api.cloudflare.com || die "Can't reach Cloudflare (api.cloudflare.com)." ;;
+esac
+# A version from before scripts/stack-mode.sh can only be reached through Cloudflare.
+if deployed && [ "$ACCESS" != cloudflare ] && [ ! -e "$APP_DIR/scripts/stack-mode.sh" ]; then
+  die "The version running can only be reached through Cloudflare." "Update first (sudo familyos update), then: sudo familyos setup --reconfigure"
+fi
 OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
 # Read from the file: git refuses, as root, to work in a checkout another account owns.
 REPO_SLUG="$(sed -n 's#^[[:space:]]*url = ##p' "$APP_DIR/.git/config" 2> /dev/null | head -n1 | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##' || true)"
@@ -290,7 +450,12 @@ say_title "Setting up"
 
 # ---- Steps -----------------------------------------------------------------------------------
 
-STEPS=(packages docker gh owner folders settings nas offsite release pull deploy jobs cert backup)
+STEPS=(packages docker gh owner folders settings nas offsite release pull)
+# https at home can't start without its certificate; break-glass's can come later.
+[ "$ACCESS" != home ] || STEPS+=(homecert)
+STEPS+=(deploy jobs)
+[ "$ACCESS" != cloudflare ] || STEPS+=(cert)
+STEPS+=(backup)
 STEP_TOTAL=${#STEPS[@]}
 
 installed() { dpkg-query -W -f='${Status}' "$1" 2> /dev/null | has 'install ok installed'; }
@@ -412,8 +577,24 @@ write_secret() {
   chmod "$4" "$file"
 }
 
+# What the running containers read, to see whether this run changed it. Printed as a checksum only.
+# A file that isn't there yet counts as empty.
+settings_sum() { { cat "$ENV_FILE" "$SECRETS/tunnel_token" 2> /dev/null || true; } | sha256sum; }
+
+write_cloudflare_secrets() {
+  [ -z "$TUNNEL_TOKEN" ] || write_secret tunnel_token "$TUNNEL_TOKEN" 65532:65532 400
+  [ -e "$SECRETS/tunnel_token" ] || die "No tunnel token: run this again and paste it."
+  # Compose needs the file even when break-glass is off; an empty one is never used then.
+  if [ -n "$DNS_TOKEN" ]; then
+    write_secret cf_dns_token "$DNS_TOKEN" "$OWNER:$OWNER" 600
+  elif [ ! -e "$SECRETS/cf_dns_token" ]; then
+    write_secret cf_dns_token "" "$OWNER:$OWNER" 600
+  fi
+}
+
 step_settings() {
   step_start "Settings and keys"
+  SETTINGS_BEFORE="$(settings_sum)"
   local made=() created=""
   if [ ! -e "$ENV_FILE" ]; then
     install -m 600 -o "$OWNER" -g "$OWNER" "$APP_DIR/familyos.env.example" "$ENV_FILE"
@@ -450,8 +631,28 @@ step_settings() {
   set_setting BETTER_AUTH_URL "$APP_URL" "$ENV_FILE"
   set_setting CONTACT_EMAIL "$CONTACT_EMAIL" "$ENV_FILE"
   set_setting TZ "$TIME_ZONE" "$ENV_FILE"
-  set_setting CF_ACCESS_TEAM_DOMAIN "$CF_TEAM_DOMAIN" "$ENV_FILE"
-  set_setting CF_ACCESS_AUD "$CF_AUD" "$ENV_FILE"
+  # The app refuses every request when the mode and Cloudflare's values disagree, so both are
+  # written every time. The answers stay in setup.conf, for a move back.
+  local team="" aud="" proxies=""
+  case "$ACCESS" in
+    cloudflare) team="$CF_TEAM_DOMAIN" aud="$CF_AUD" proxies=172.30.43.10 ;;
+    home)
+      proxies=172.30.43.30
+      set_setting HOME_LAN_IP "$LAN_IP" "$ENV_FILE"
+      set_setting DNS_PROVIDER "$DNS_PROVIDER" "$ENV_FILE"
+      ;;
+    proxy)
+      proxies="$PROXY_ADDRESS"
+      set_setting PROXY_BIND "$PROXY_BIND" "$ENV_FILE"
+      ;;
+  esac
+  set_setting ACCESS_MODE "$ACCESS" "$ENV_FILE"
+  set_setting CF_ACCESS_TEAM_DOMAIN "$team" "$ENV_FILE"
+  set_setting CF_ACCESS_AUD "$aud" "$ENV_FILE"
+  # Kept when the mode is the same: an admin with another Docker subnet has changed it.
+  if [ "$ACCESS" != "$running_mode" ] || [ "$ACCESS" = proxy ] || [ -z "$(get_setting TRUSTED_PROXIES "$ENV_FILE")" ]; then
+    set_setting TRUSTED_PROXIES "$proxies" "$ENV_FILE"
+  fi
   if [ "$MICROSOFT" = yes ]; then
     set_setting MICROSOFT_TENANT_ID "$MS_TENANT_ID" "$ENV_FILE"
     set_setting MICROSOFT_CLIENT_ID "$MS_CLIENT_ID" "$ENV_FILE"
@@ -463,14 +664,21 @@ step_settings() {
   fi
   if [ "$BREAK_GLASS" = yes ]; then set_setting BREAK_GLASS_LAN_IP "$LAN_IP" "$ENV_FILE"; fi
 
-  [ -z "$TUNNEL_TOKEN" ] || write_secret tunnel_token "$TUNNEL_TOKEN" 65532:65532 400
-  [ -e "$SECRETS/tunnel_token" ] || die "No tunnel token: run this again and paste it."
-  # Compose needs the file even when break-glass is off; an empty one is never used then.
-  if [ -n "$DNS_TOKEN" ]; then
-    write_secret cf_dns_token "$DNS_TOKEN" "$OWNER:$OWNER" 600
-  elif [ ! -e "$SECRETS/cf_dns_token" ]; then
-    write_secret cf_dns_token "" "$OWNER:$OWNER" 600
+  if [ "$ACCESS" = home ] && [ -n "$DNS_TOKEN$DNS_ENV" ]; then
+    local lines="" pair
+    if [ -n "$DNS_TOKEN" ]; then
+      case "$DNS_PROVIDER" in
+        cloudflare) lines="CF_DNS_API_TOKEN=$DNS_TOKEN"$'\n' ;;
+        duckdns) lines="DUCKDNS_TOKEN=$DNS_TOKEN"$'\n' ;;
+        digitalocean) lines="DO_AUTH_TOKEN=$DNS_TOKEN"$'\n' ;;
+      esac
+    fi
+    for pair in $DNS_ENV; do lines+="$pair"$'\n'; done
+    [ -n "$lines" ] || die "$DNS_PROVIDER needs its keys in DNS_ENV, as NAME=value."
+    # Root's alone: only scripts/home-cert.sh, as root, reads it.
+    write_secret dns.env "$lines" root:root 600
   fi
+  if [ "$ACCESS" = cloudflare ]; then write_cloudflare_secrets; fi
   printf '%s\n' "$BACKUP_RECIPIENT" > "$ETC/backup-recipients.txt"
   chown "$OWNER:$OWNER" "$ETC/backup-recipients.txt"
   chmod 644 "$ETC/backup-recipients.txt"
@@ -567,6 +775,9 @@ step_release() {
   fi
   as_owner git -C "$APP_DIR" -c advice.detachedHead=false checkout --quiet "$TARGET" >> "$SETUP_LOG" 2>&1
   TARGET="$(as_owner git -C "$APP_DIR" rev-parse HEAD)"
+  if [ "$ACCESS" != cloudflare ] && [ ! -e "$APP_DIR/scripts/stack-mode.sh" ]; then
+    die "Version ${TARGET:0:12} can only be reached through Cloudflare." "Choose a newer version (RELEASE), or ACCESS=cloudflare."
+  fi
   local out
   if ! out="$(cd "$APP_DIR" && as_owner scripts/deploy.sh --check 2>&1)"; then
     echo "$out" >> "$SETUP_LOG"
@@ -616,13 +827,24 @@ step_pull() {
 
 step_deploy() {
   step_start "Database, migrations, first start"
-  if [ -n "${ALREADY_RUNNING:-}" ]; then step_skip "The app is running"; return; fi
+  if [ -n "${ALREADY_RUNNING:-}" ]; then
+    if [ "$SETTINGS_BEFORE" = "$(settings_sum)" ]; then step_skip "The app is running"; return; fi
+    # Without stack-mode.sh (an older version), Cloudflare is the only way in and compose is enough.
+    (
+      cd "$APP_DIR"
+      if [ -x scripts/stack-mode.sh ]; then as_owner scripts/stack-mode.sh apply; else as_owner docker compose -f docker-compose.prod.yml up -d --wait; fi
+      # A new token is in a file the tunnel reads only when it starts.
+      if [ "$ACCESS" = cloudflare ] && [ -n "$TUNNEL_TOKEN" ]; then as_owner docker compose -f docker-compose.prod.yml restart tunnel; fi
+    ) >> "$SETUP_LOG" 2>&1
+    step_done "The app runs with the new settings"
+    return
+  fi
   (cd "$APP_DIR" && as_owner scripts/deploy.sh) >> "$SETUP_LOG" 2>&1
   step_done "The app is running (${TARGET:0:12})"
 }
 
 step_jobs() {
-  step_start "Nightly backup and break-glass jobs"
+  step_start "Nightly backup and other jobs"
   local hh="${BACKUP_TIME%%:*}" mm="${BACKUP_TIME##*:}" env_line="" file=/etc/cron.d/familyos new kept=""
   [ "$NAS_TYPE" = none ] || env_line+="BACKUP_NAS_DIR=$NAS_DIR "
   [ -z "$RCLONE_REMOTE" ] || env_line+="BACKUP_RCLONE_REMOTE=$RCLONE_REMOTE "
@@ -634,6 +856,10 @@ step_jobs() {
     echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     if [ -n "$kept" ]; then printf '%s\n' "$kept"; fi
     echo "$((10#$mm)) $((10#$hh)) * * * $OWNER ${env_line}$APP_DIR/scripts/backup-prod.sh >> /var/log/familyos-backup.log 2>&1"
+    # Not twice, when README's steps by hand already made one.
+    if [ "$ACCESS" = home ] && ! grep -qs home-cert.sh /etc/cron.d/familyos-home; then
+      echo "30 4 * * * root $APP_DIR/scripts/home-cert.sh >> /var/log/familyos-cert.log 2>&1"
+    fi
     if [ "$BREAK_GLASS" = yes ]; then
       echo "0 4 * * 1 root $APP_DIR/scripts/break-glass-cert.sh >> /var/log/familyos-cert.log 2>&1"
       echo "*/10 * * * * root $APP_DIR/scripts/break-glass.sh check >> /var/log/familyos-break-glass.log 2>&1"
@@ -649,12 +875,30 @@ step_jobs() {
   step_done "Jobs in $file (backup at $BACKUP_TIME)"
 }
 
+step_homecert() {
+  step_start "The home https certificate"
+  local certs="$ETC/home-certs" host="${APP_URL#https://}"
+  if [ -s "$certs/site.crt" ] && [ -s "$certs/site.key" ] \
+    && cert_left "$certs/site.crt" 3 \
+    && openssl x509 -checkhost "$host" -noout -in "$certs/site.crt" | has 'does match'; then
+    step_skip "Certificate not due for renewal"
+    return
+  fi
+  # Printed on its own: lego's reason is what the admin has to act on.
+  if ! "$APP_DIR/scripts/home-cert.sh" >> "$SETUP_LOG" 2>&1; then
+    die "No certificate for $host, so the app can't start yet. The end of $SETUP_LOG says why:" \
+      "$(tail -n 4 "$SETUP_LOG" | cut -c1-240)" \
+      "Usually the DNS token is wrong or can't change this domain. Set a new one: sudo $APP_DIR/scripts/setup/install.sh --reconfigure"
+  fi
+  step_done "Certificate for $host"
+}
+
 step_cert() {
   step_start "Break-glass certificate"
   if [ "$BREAK_GLASS" != yes ]; then step_skip "Break-glass off" "not chosen"; return; fi
   local crt="$ETC/break-glass-certs/site.crt"
-  if [ -s "$crt" ] && openssl x509 -checkend $((30 * 86400)) -noout -in "$crt" > /dev/null 2>&1; then
-    step_skip "Certificate good for 30 days or more"
+  if [ -s "$crt" ] && cert_left "$crt" 3; then
+    step_skip "Certificate not due for renewal"
     return
   fi
   if "$APP_DIR/scripts/break-glass-cert.sh" >> "$SETUP_LOG" 2>&1; then
@@ -704,6 +948,16 @@ say "Backups     daily at $BACKUP_TIME to $BACKUP_DIR$([ "$NAS_TYPE" = none ] ||
 say "Log         $SETUP_LOG"
 echo >&7
 say "${C_B}Next${C_0}"
+# Before the app can be opened: the hostname has to lead here.
+case "$ACCESS" in
+  home)
+    say "First, on your router or Pi-hole, point ${C_B}${APP_URL#https://}${C_0} at ${C_B}$LAN_IP${C_0} (a local DNS record)."
+    ;;
+  proxy)
+    say "First, have your reverse proxy pass ${C_B}${APP_URL#https://}${C_0} to ${C_B}http://$PROXY_BIND${C_0}, with the Host"
+    say "the browser sent, and X-Forwarded-For set to the visitor's address."
+    ;;
+esac
 # The setup code comes last, so nothing scrolls it away, and only on a terminal: an unattended
 # install's output is usually kept. A version from before the code has no such script.
 if [ ! -x "$APP_DIR/scripts/setup-code.sh" ]; then
