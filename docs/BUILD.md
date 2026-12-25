@@ -3153,3 +3153,37 @@ questions and the phone steps for a private certificate are left.
 - **Tests:** `lib/stack-mode.test.ts`, `lib/deploy-guard.test.ts`, and `scripts/home-https-test.sh` on
   the production image (a public address is cut off, made-up address headers are dropped, each move
   between modes closes the entrance before it), in the Container workflow.
+
+### After Phase 70: the installer asks how the family reaches the app
+
+Changed 2026-12-25. The fourth of five changes that make Cloudflare optional; the phone steps for a
+private certificate are left.
+
+- **Changed:** `scripts/setup/install.sh` first asks `ACCESS`: `home` (the default), `proxy` or
+  `cloudflare`, then only that way's questions. `home` asks for the server's home-network address and
+  the DNS company, gets the certificate before the first start and schedules its renewal. Break-glass
+  is asked only with `cloudflare`. The tunnel's token is needed only there too.
+- **Existing servers keep their way in.** The mode, the home address, the DNS company and the proxy's
+  address are read from `familyos.env` first, which may have been edited by hand, then from the saved
+  answers. Answers with Cloudflare's values and no `ACCESS` mean `cloudflare`.
+- **New answers take effect.** Before, `--reconfigure` saved them and the app went on with the old
+  ones until something recreated it. The installer now runs `scripts/stack-mode.sh apply` when
+  `familyos.env` or the tunnel's token changed.
+- **The DNS company's keys** go to `/etc/familyos/secrets/dns.env` (root, 600), never to
+  `familyos.env` or `setup.conf`. Cloudflare, Duck DNS and DigitalOcean need one token; for the other
+  companies lego knows, `DNS_ENV` takes `NAME=value` pairs.
+- **Refused early:** names Let's Encrypt can't certify (`.lan`, `.local` and others), a public address
+  or one that isn't the server's, an Access AUD tag pasted as the tunnel's token (both are long
+  strings; a token starts `eyJ`), and versions from before `scripts/stack-mode.sh` without Cloudflare.
+- **`scripts/setup/doctor.sh`** checks the way in that's in use: the certificate's end date and
+  renewal, whether browsers would trust it, whether the hostname leads to the server, or whether the
+  app answers where the reverse proxy looks. Running without Cloudflare is no longer a warning.
+- **A late certificate is judged by its own lifetime**, with a sixth of it left, not by 30 days. Let's
+  Encrypt's default goes from 90 days to 64 on 2027-02-10
+  (https://letsencrypt.org/2026/10/07/64-day-certs) and lego renews with a third left, about 21 days,
+  so the 30-day check would have warned about working servers.
+- **"No domain" isn't offered:** it needs a private certificate on every phone, not yet tried on real ones.
+- **Tests:** the Setup workflow runs two installs side by side. `scripts/setup/test/run.sh` uses answers
+  written before this question. `scripts/setup/test/home.sh` installs without Cloudflare, with a
+  certificate from Pebble (Let's Encrypt's test server), then moves the server to a proxy, to
+  Cloudflare and back.

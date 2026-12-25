@@ -46,16 +46,24 @@ concurrency:
 
 jobs:
   install:
-    name: Installer on Debian 13
+    name: Installer on Debian 13 (${{ matrix.reached }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - reached: Cloudflare
+            script: scripts/setup/test/run.sh
+          - reached: home and proxy
+            script: scripts/setup/test/home.sh
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Shellcheck
-        run: shellcheck -x -s bash install.sh scripts/familyos scripts/setup/*.sh scripts/setup/test/run.sh scripts/break-glass-cert.sh scripts/setup-code.sh scripts/stack-mode.sh scripts/home-cert.sh scripts/home-https-test.sh scripts/deploy.sh
-      - name: Install, check, run again, restore, certificate options
+        run: shellcheck -x -s bash install.sh scripts/familyos scripts/setup/*.sh scripts/setup/test/*.sh scripts/break-glass-cert.sh scripts/setup-code.sh scripts/stack-mode.sh scripts/home-cert.sh scripts/home-https-test.sh scripts/deploy.sh
+      - name: Install, check, run again (what each script covers is at its top)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/setup/test/run.sh
+        run: ${{ matrix.script }}
