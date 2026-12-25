@@ -1,4 +1,4 @@
-import { BACKUP_HEARTBEAT, BACKUP_LATE_MS, JOB_LATE_MS, JOBS, heartbeatState, readHeartbeats, type HeartbeatRow, type HeartbeatState } from "@/lib/heartbeat";
+import { BACKUP_HEARTBEAT, BACKUP_LATE_MS, CERT_LATE_MS, JOB_LATE_MS, JOBS, heartbeatState, readHeartbeats, watchedCertificate, type HeartbeatRow, type HeartbeatState } from "@/lib/heartbeat";
 
 /**
  * Phase 61: did the server's own work happen? Each background job's last good run and last
@@ -29,15 +29,19 @@ export async function SystemCard({ timeZone }: { timeZone: string | undefined })
       </li>
     );
   };
+  // Only once its job has reported: a server with a certificate of its own never does.
+  const cert = watchedCertificate();
+  const certRow = cert ? rows.get(cert.name) : undefined;
   return (
     <section id="system" className="mt-6 scroll-mt-6 rounded-lg bg-card p-4 shadow-sm ring-1 ring-border">
       <h2 className="text-sm font-semibold text-foreground">System</h2>
       <p className="mt-1 text-xs text-muted-foreground">
-        The server&apos;s own work: jobs every 30 minutes, and the nightly backup on the server once it reports here. Late
+        The server&apos;s own work: jobs every 30 minutes, and the nightly backup and the https certificate once the server reports them here. Late
         means it hasn&apos;t run when it should have.
       </p>
       <ul className="mt-2 divide-y divide-border text-sm">
         {line("Nightly backup", rows.get(BACKUP_HEARTBEAT), BACKUP_LATE_MS)}
+        {cert && certRow && line(cert.label, certRow, CERT_LATE_MS)}
         {JOBS.map((j) => line(j.label, rows.get(j.name), JOB_LATE_MS))}
       </ul>
     </section>

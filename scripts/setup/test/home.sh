@@ -8,6 +8,8 @@
 #      tunnel, Cloudflare value or break-glass job is there;
 #   2. the doctor's problems are only the ones those stand-ins cause, and a certificate is called late
 #      by its own lifetime (90 or 64 days);
+#   2b. a good and a late certificate reach system_heartbeat, the server's clock is on the time zone
+#      answered, familyos --help works without sudo, and a refused certificate's reason gets its advice;
 #   3. a second run changes nothing;
 #   4. answers it must refuse;
 #   5. the same server moved to a reverse proxy, to Cloudflare and back home, with its keys kept, one
@@ -90,6 +92,31 @@ made 90 31 && cert_left c 3 && made 90 29 && ! cert_left c 3 || exit 1
 made 64 15 && cert_left c 6 && made 64 10 && ! cert_left c 6 || exit 1
 ! cert_left missing 6
 CERTS
+
+log "2b. the certificate's state reaches Data & backups > System; the clock; the help"
+heartbeat() { in_vm docker exec familyos-db-1 psql -U familyos -d familyos -Atc "select ${1} from system_heartbeat where name = 'home-certificate'"; }
+# From this checkout: /opt/familyos has main's scripts until a change is merged.
+in_vm env FAMILYOS_ACME_SERVER="https://$(address_of "$name-acme"):14000/dir" /src/scripts/home-cert.sh > "$out/renew" 2>&1 || { cat "$out/renew"; fail "the renewal job failed"; }
+heartbeat '"lastErrorAt" is null, detail' | grep -q '^t|Good until 20' || fail "a good certificate isn't recorded: $(heartbeat '*')"
+in_vm bash -s << 'LATE' || fail "couldn't record a late one"
+cd "$(mktemp -d)"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout k -out c -subj /CN=x \
+  -not_before "$(date -u -d "80 days ago" +%Y%m%d%H%M%SZ)" -not_after "$(date -u -d "10 days" +%Y%m%d%H%M%SZ)" 2> /dev/null
+# No .env beside this checkout, and compose refuses every command without a version.
+FAMILYOS_VERSION=none /src/scripts/heartbeat.sh home-certificate certificate "$PWD/c"
+LATE
+heartbeat '"lastErrorAt" > "lastOkAt", "lastError"' | grep -q '^t|Not renewed, runs out 20' || fail "a late certificate isn't recorded: $(heartbeat '*')"
+[ "$(in_vm timedatectl show -p Timezone --value)" = America/New_York ] || fail "the clock isn't on the answers' time zone"
+grep -q 'daily at 03:15 (America/New_York)' "$out/first" || fail "it doesn't say whose 03:15"
+in_vm runuser -u admin -- /src/scripts/familyos --help | grep -q 'sudo familyos check' || fail "the help needs root"
+in_vm bash -s << 'REASON' || fail "cert_problem or cert_advice is wrong"
+. /src/scripts/setup/lib.sh
+said() { printf '2026-01-01T00:00:00Z INFO  Registering\n2026-01-01T00:00:01Z ERROR Error error="%s"\nhome certificate: stopped\n' "$1" > /tmp/said; cert_advice "$(cert_problem /tmp/said)"; }
+[ "$(cert_problem /dev/null)" = "" ] || exit 1
+said "registration: acme: error: 400 :: urn:ietf:params:acme:error:invalidContact :: no" | grep -q "contact email" || exit 1
+said "dns01: error presenting token (x): cloudflare: [status code 403] 9109: Invalid access token" | grep -q "refused the token" || exit 1
+said "dns01: propagation: time limit exceeded" | grep -q "a few minutes" || exit 1
+REASON
 
 log "3. a second run changes nothing"
 # Without the keys: the ones saved are used.

@@ -254,7 +254,7 @@ What it does:
 1. Checks the machine (Debian 13, memory, disk, the clock, internet access) before changing
    anything.
 2. Asks one question per screen, starting with how the family will reach the app. **Default** asks only what has no default; **Advanced** also asks
-   the owner account, time zone, mount point, backup time, an off-site copy and the version.
+   the owner account, mount point, backup time, an off-site copy and the version.
    Secrets aren't shown as you type them.
 3. Shows a summary of the answers. Nothing changes on the machine until you choose **Set up**.
 4. Runs 13 or 14 steps, one line each, with a ✔ when a step is done and a ✖ with the command that failed
@@ -276,6 +276,32 @@ address on your Duck DNS page instead. Some routers block public names that lead
 "DNS rebinding protection": allow this one.) With your own reverse proxy, have it pass the address
 to where the installer says the app is, with the `Host` the browser sent and `X-Forwarded-For` set to
 the visitor's address. `sudo familyos check` says whether the address leads to the server.
+Then open the address on a phone: the check runs on the server, so it can't see a firewall between
+the phone and the server.
+
+**Separate home networks.** Some homes split their network (VLANs): one part for the family, others
+for kids, guests, smart devices or servers. On an ordinary single home network, skip this. What to
+allow depends on the way you chose:
+
+- **Cloudflare:** nothing. The server connects out to Cloudflare and every device reaches the app
+  through the internet, so no network needs to reach the server. Only the break-glass entrance
+  (section 14) needs the rule below, for the network you'd use it from; add it in advance and keep
+  it switched off until then.
+- **At home:** on your router or firewall, let each network the family uses, the kids' too if they
+  have their own, reach **the server's address on TCP port 443, and nothing else on it**. Keep SSH
+  (port 22) to the computer you manage the server from. Leave guests and smart devices blocked.
+- **Your own reverse proxy:** the same rule, to the proxy's address. The proxy must be able to reach
+  the app at the address the installer shows.
+
+With **At home** or your own proxy, those networks also have to get the server's (or proxy's) address
+when they look the name up: add the local DNS record wherever each network's devices ask, usually the
+router. An allow rule must come before the rule that blocks one network from another.
+
+| On a phone on that network | Usually means |
+| --- | --- |
+| The page never loads and times out | The firewall blocks it: check the rule, its order and the port |
+| "Server not found" | That network's DNS doesn't have the local record |
+| It opens on one network and not another | The second network has no rule, or a different DNS server |
 
 Afterwards, **put `/etc/familyos/familyos.env` in the password manager** (section 7 says why),
 then go straight on to section 8.
@@ -329,7 +355,7 @@ read a file by that name and bake it into the image.
 | `BETTER_AUTH_SECRET` | `openssl rand -base64 32` | Signs sign-ins and cookies. Make it once and keep it |
 | `INTEGRATION_ENCRYPTION_KEY` | `openssl rand -base64 32` (a different one) | Encrypts stored connections (bank feed, phone-alert keys) and seals money jars in backups. Make it once and keep it |
 | `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet. With `ACCESS_MODE=home`, `172.30.43.30`. With `ACCESS_MODE=proxy`, your reverse proxy's address as the app sees it (not your home network's range), so sign-in limits can tell visitors apart |
-| `TZ` | Optional: a time zone, e.g. `America/New_York` | Only used until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
+| `TZ` | Optional: a time zone, e.g. `America/New_York` | The app only uses it until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
 | `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, phone alerts use the app's `https://` address instead |
 | `ACCESS_MODE` | `cloudflare` | How people reach the app. `cloudflare` needs both Access values below. `home` is https on your home network without Cloudflare, and `proxy` is for your own reverse proxy with https: both Access values must be empty. Missing, misspelled or contradictory, the app refuses every request with a 503 and its log says why. Installs from before this setting keep working without it |
 | `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` | From Cloudflare (section 3). Anything else stops the app with a 503 until fixed |
@@ -630,7 +656,10 @@ can't remove" has the steps.
 off-site sign-in where a second adult can reach them.
 
 **The jobs.** The installer writes the nightly backup into `/etc/cron.d/familyos`, at 03:15 unless
-you chose another time, with the NAS folder and the off-site remote you gave it. Running the
+you chose another time, by the server's own clock. New servers are often on UTC, where 03:15 is the
+evening before in America, so the installer moves a server that's on UTC to the time zone you gave
+it (a zone you set yourself stays). `sudo familyos check` shows the time with its zone. A server
+installed before this: `sudo familyos setup --reconfigure`. The job runs with the NAS folder and the off-site remote you gave it. Running the
 installer again rewrites the job lines; setting lines you add below `PATH=` (`NAME=value`, such as
 `BACKUP_PING_URL=…` or `BACKUP_RCLONE_PRUNE=0`) are kept. **The off-site copy:** in **Advanced**,
 the installer asks for an rclone remote and folder, for example `onedrive:Backups/app`, and opens
@@ -762,7 +791,7 @@ installer: section 19, steps 7, 11 and 12.
 
 If getting the certificate fails, the installer carries on and says so; `sudo familyos check`
 shows whether there is a certificate and when it runs out. The certificate log is
-`/var/log/familyos-cert.log`.
+`/var/log/familyos-cert.log`. If it later stops being renewed, admins are told (section 16).
 
 ### In an emergency, at home
 
@@ -905,6 +934,10 @@ every 30 minutes, the backup every night); **Failing** shows the short reason. A
 reminder (the bell, and Teams or email if they use them for reminders) when a job starts failing
 or runs late, or the backup fails or is more than 36 hours late: once per problem, again if it
 comes back after working, and a line in the morning summary. Switch it off in My notifications.
+**The https certificate** is there too, with the day it runs out: the one the family uses with **At
+home**, or break-glass's with Cloudflare. It renews itself with about a third of its life left. If
+it hasn't with a quarter left (about 16 days), it shows **Failing** and admins get the reminder every
+week until it's fixed. (With your own reverse proxy, the proxy looks after the certificate.)
 A job that takes more than 10 minutes is marked failed ("timed out") and the rest carry on.
 The reminder comes from the reminders job itself, so it can't tell you that job stopped. For a nudge when
 nothing is looking, set `HEALTHCHECK_PING_URL` in the settings file to a check-in URL (a
@@ -962,6 +995,27 @@ that's down makes the app unhealthy and Docker restarts it. Look at
 **The tunnel doesn't start.** It waits for the app to be healthy. If the app is healthy, check the
 tunnel's log: if it can't read its token, `tunnel_token` isn't owned by uid 65532 (section 7).
 
+**The https certificate isn't being renewed.** See why, then try again now:
+
+```bash
+sudo tail -n 20 /var/log/familyos-cert.log
+```
+
+```bash
+sudo /opt/familyos/scripts/home-cert.sh
+```
+
+(For break-glass's: `sudo /opt/familyos/scripts/break-glass-cert.sh`.) What the reason means:
+
+| It says | Do this |
+| --- | --- |
+| `invalidContact` | Let's Encrypt refuses the contact email: set a real address |
+| `access token`, `credentials`, `error presenting token` | The DNS company refused the token, or it can't change this domain: make a new one |
+| `propagation`, `time limit exceeded` | The DNS company was slow: try again in a few minutes |
+| `rateLimited` | Too many tries for this name: wait until the time it gives |
+
+`sudo familyos setup --reconfigure` changes the email or the token.
+
 **The app stopped at start with a settings error.** A partial set of `MICROSOFT_*` or `OIDC_*`,
 or `DEV_AUTH` set. The log names it.
 
@@ -983,7 +1037,8 @@ alerts on again.
 - **Who can reach the app** depends on the way you chose (section 1):
   - **At home:** only devices on your home network or your VPN. Visitors from public addresses are
     refused, even if a router port is opened by mistake. Guests on the same network can open the
-    sign-in page.
+    sign-in page; on a guest network of their own, blocked from the server (section 6, "Separate
+    home networks"), they can't.
   - **Your own reverse proxy:** whoever your proxy lets in.
   - **Cloudflare:** Cloudflare Access asks everyone who they are before anything reaches the
     server, and the app itself checks Cloudflare's signature on every request, so even a device on

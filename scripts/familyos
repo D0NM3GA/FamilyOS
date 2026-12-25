@@ -39,6 +39,8 @@ ui_setup
 trap 'ui_on_exit; rm -rf "$FAMILYOS_CMD_COPY"' EXIT
 WT_TITLE="FamilyOS"
 
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
+case "${1:-}" in -h | --help | help) usage; exit 0 ;; esac
 [ "$(id -u)" = 0 ] || die "Run it with sudo: sudo familyos $*"
 OWNER="$(get_setting OWNER "$SAVED")"
 [ -n "$OWNER" ] || OWNER="$(stat -c %U "$ETC/familyos.env" 2> /dev/null || true)"
@@ -204,6 +206,5 @@ case "${1:-}" in
   check | update | rollback | backup | drill | apply | logs | setup) c="$1"; shift; "cmd_$c" "$@" ;;
   break-glass) shift; cmd_break_glass "$@" ;;
   setup-code) cmd_setup_code ;;
-  -h | --help | help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "No command $1 (familyos --help)" ;;
 esac

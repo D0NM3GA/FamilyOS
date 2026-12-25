@@ -337,7 +337,7 @@ ask_all() {
   local tz_now
   tz_now="$(timedatectl show -p Timezone --value 2> /dev/null || echo UTC)"
   if [ -n "$advanced" ] || [ -z "$TIME_ZONE" ]; then
-    ask_text TIME_ZONE "Time zone" "Used until the household sets its own during the guided setup." "${TIME_ZONE:-$tz_now}" v_tz
+    ask_text TIME_ZONE "Time zone" "The nightly backup runs by it. The app uses it until the household sets its own during the guided setup." "${TIME_ZONE:-$tz_now}" v_tz
   fi
 
   "ask_$ACCESS"
@@ -371,7 +371,7 @@ ask_all() {
   fi
 
   if [ -n "$advanced" ]; then
-    ask_text BACKUP_TIME "Backup time" "When the nightly backup runs, in this server's time zone (HH:MM)." "${BACKUP_TIME:-03:15}" v_time
+    ask_text BACKUP_TIME "Backup time" "When the nightly backup runs (HH:MM, $(clock_zone) time)." "${BACKUP_TIME:-03:15}" v_time
     ask_text RCLONE_REMOTE "Off-site copy (rclone)" "An rclone remote and folder for the off-site copy, for example onedrive:Backups/app. The installer opens rclone config for it if the remote doesn't exist yet. Leave empty for none." "$RCLONE_REMOTE" v_rclone
   fi
 
@@ -400,7 +400,7 @@ Contact        $CONTACT_EMAIL
 Time zone      $TIME_ZONE
 Reached        $how
 Microsoft      $ms
-Backups        daily at $BACKUP_TIME, encrypted to ${BACKUP_RECIPIENT:0:16}...
+Backups        daily at $BACKUP_TIME ($(clock_zone)), encrypted to ${BACKUP_RECIPIENT:0:16}...
 NAS copy       $nas
 Off-site copy  ${RCLONE_REMOTE:-none}
 Version        ${RELEASE:-newest on main}
@@ -662,7 +662,8 @@ step_settings() {
     set_setting MICROSOFT_CLIENT_ID "" "$ENV_FILE"
     set_setting MICROSOFT_CLIENT_SECRET "" "$ENV_FILE"
   fi
-  if [ "$BREAK_GLASS" = yes ]; then set_setting BREAK_GLASS_LAN_IP "$LAN_IP" "$ENV_FILE"; fi
+  # Emptied when it's off: the app watches break-glass's certificate only while this is set.
+  if [ "$BREAK_GLASS" = yes ]; then set_setting BREAK_GLASS_LAN_IP "$LAN_IP" "$ENV_FILE"; else set_setting BREAK_GLASS_LAN_IP "" "$ENV_FILE"; fi
 
   if [ "$ACCESS" = home ] && [ -n "$DNS_TOKEN$DNS_ENV" ]; then
     local lines="" pair
@@ -843,8 +844,24 @@ step_deploy() {
   step_done "The app is running (${TARGET:0:12})"
 }
 
+# The zone this server's clock will be on, which cron runs by. A cloud image's is UTC, where 03:15 is
+# the evening before in America: TIME_ZONE replaces it. One somebody chose stays.
+clock_zone() {
+  local now
+  now="$(timedatectl show -p Timezone --value 2> /dev/null || true)"
+  case "$now" in "" | UTC | Etc/UTC) echo "${TIME_ZONE:-UTC}" ;; *) echo "$now" ;; esac
+}
+
 step_jobs() {
   step_start "Nightly backup and other jobs"
+  local zone clock_set=""
+  zone="$(clock_zone)"
+  if [ "$zone" != "$(timedatectl show -p Timezone --value)" ]; then
+    timedatectl set-timezone "$zone" >> "$SETUP_LOG" 2>&1
+    # Running programs keep the zone they started with.
+    systemctl restart cron >> "$SETUP_LOG" 2>&1
+    clock_set=1
+  fi
   local hh="${BACKUP_TIME%%:*}" mm="${BACKUP_TIME##*:}" env_line="" file=/etc/cron.d/familyos new kept=""
   [ "$NAS_TYPE" = none ] || env_line+="BACKUP_NAS_DIR=$NAS_DIR "
   [ -z "$RCLONE_REMOTE" ] || env_line+="BACKUP_RCLONE_REMOTE=$RCLONE_REMOTE "
@@ -866,13 +883,13 @@ step_jobs() {
     fi
   )"
   if [ -f "$file" ] && [ "$(cat "$file")" = "$new" ]; then
-    step_skip "Jobs in $file"
+    if [ -n "$clock_set" ]; then step_done "This server's clock is on $zone time (backup at $BACKUP_TIME)"; else step_skip "Jobs in $file"; fi
     return
   fi
   printf '%s\n' "$new" > "$file.new"
   chmod 644 "$file.new"
   mv "$file.new" "$file"
-  step_done "Jobs in $file (backup at $BACKUP_TIME)"
+  step_done "Jobs in $file (backup at $BACKUP_TIME, $zone)"
 }
 
 step_homecert() {
@@ -884,12 +901,21 @@ step_homecert() {
     step_skip "Certificate not due for renewal"
     return
   fi
-  # Printed on its own: lego's reason is what the admin has to act on.
-  if ! "$APP_DIR/scripts/home-cert.sh" >> "$SETUP_LOG" 2>&1; then
-    die "No certificate for $host, so the app can't start yet. The end of $SETUP_LOG says why:" \
-      "$(tail -n 4 "$SETUP_LOG" | cut -c1-240)" \
-      "Usually the DNS token is wrong or can't change this domain. Set a new one: sudo $APP_DIR/scripts/setup/install.sh --reconfigure"
+  # This run's output on its own: its reason is what the admin has to act on, all of it.
+  local output reason
+  output="$(mktemp)"
+  if ! "$APP_DIR/scripts/home-cert.sh" 2>&1 | tee -a "$SETUP_LOG" > "$output"; then
+    reason="$(cert_problem "$output")"
+    # It stopped before asking for one: its own last words.
+    [ -n "$reason" ] || reason="$(grep 'home certificate: ' "$output" | tail -n 1 | sed 's/^.*home certificate: //' || true)"
+    rm -f "$output"
+    die "No certificate for $host, so the app can't start yet:" \
+      "${reason:-no reason given}" \
+      "$(cert_advice "$reason")" \
+      "To change an answer: sudo $APP_DIR/scripts/setup/install.sh --reconfigure" \
+      "Everything it said: $SETUP_LOG"
   fi
+  rm -f "$output"
   step_done "Certificate for $host"
 }
 
@@ -944,7 +970,7 @@ echo >&7
 say "Address     $APP_URL"
 say "Settings    $ENV_FILE"
 [ -z "${SETTINGS_NEW_KEYS:-}" ] || say "            ${C_WARN}New keys were made: copy this file to the password manager now.${C_0}"
-say "Backups     daily at $BACKUP_TIME to $BACKUP_DIR$([ "$NAS_TYPE" = none ] || echo " and $NAS_DIR")"
+say "Backups     daily at $BACKUP_TIME ($(clock_zone)) to $BACKUP_DIR$([ "$NAS_TYPE" = none ] || echo " and $NAS_DIR")"
 say "Log         $SETUP_LOG"
 echo >&7
 say "${C_B}Next${C_0}"
@@ -952,6 +978,8 @@ say "${C_B}Next${C_0}"
 case "$ACCESS" in
   home)
     say "First, on your router or Pi-hole, point ${C_B}${APP_URL#https://}${C_0} at ${C_B}$LAN_IP${C_0} (a local DNS record)."
+    say "Then open it on a phone. If your home has separate networks (VLANs), the family's need to be"
+    say "allowed to reach $LAN_IP on port 443 (admin guide \"Separate home networks\")."
     ;;
   proxy)
     say "First, have your reverse proxy pass ${C_B}${APP_URL#https://}${C_0} to ${C_B}http://$PROXY_BIND${C_0}, with the Host"

@@ -30,6 +30,10 @@ setting() { sed -n "s/^$1=//p" "$env_file" | tail -n1 | sed -e 's/^"\(.*\)"$/\1/
 # HOME_CERT_ALLOW_NONROOT=1 only for a test on Docker Desktop, which ignores file owners.
 [ "$(id -u)" = 0 ] || [ -n "${HOME_CERT_ALLOW_NONROOT:-}" ] || { echo "Run it with sudo: sudo $0" >&2; exit 1; }
 
+# However this ends, the certificate's state goes to Data & backups > System, where admins are told
+# about one that isn't being renewed.
+trap 'scripts/heartbeat.sh home-certificate certificate "$certs/site.crt"' EXIT
+
 host="$(setting BETTER_AUTH_URL | sed -E 's#^https?://##; s#[:/].*$##' | tr '[:upper:]' '[:lower:]')"
 email="$(setting CONTACT_EMAIL)"
 provider="$(setting DNS_PROVIDER)"

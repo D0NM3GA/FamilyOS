@@ -62,7 +62,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Shellcheck
-        run: shellcheck -x -s bash install.sh scripts/familyos scripts/setup/*.sh scripts/setup/test/*.sh scripts/break-glass-cert.sh scripts/setup-code.sh scripts/stack-mode.sh scripts/home-cert.sh scripts/home-https-test.sh scripts/deploy.sh
+        run: shellcheck -x -s bash install.sh scripts/familyos scripts/setup/*.sh scripts/setup/test/*.sh scripts/break-glass-cert.sh scripts/setup-code.sh scripts/stack-mode.sh scripts/home-cert.sh scripts/heartbeat.sh scripts/home-https-test.sh scripts/deploy.sh
       - name: Install, check, run again (what each script covers is at its top)
         env:
           GH_TOKEN: ${{ github.token }}

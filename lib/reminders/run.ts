@@ -9,7 +9,7 @@ import { formatTimeOfDay } from "@/lib/format";
 import { addDays, atMidnight } from "@/lib/tasks/schedule";
 import { ensureInstancesGenerated } from "@/lib/tasks/instances";
 import { CHORES_FROM_HOUR, DOSE_AHEAD_MS, DOSE_GRACE_MS, DOSE_LOOKBACK_MS, HOMEWORK_FROM_HOUR, planChores, planDosesDue, planHomework, planCars, planDates, planDoses, planMedLow, planRecalls, planSchool, planSystem, type NewRecall, type Reminder, type ReminderKind } from "./plan";
-import { JOBS } from "@/lib/heartbeat-state";
+import { JOBS, watchedCertificate } from "@/lib/heartbeat-state";
 import { computeDueStatus } from "@/lib/vehicles/due-status";
 import { daysUntilMiles, milesPerDay, MILEAGE_WINDOW_DAYS, type Reading } from "@/lib/vehicles/mileage";
 import { checkRecalls } from "@/lib/vehicles/nhtsa";
@@ -86,7 +86,7 @@ export async function remindHousehold(householdId: string, now: Date): Promise<n
   }
   kinds.push(["dates", () => dateReminders(householdId, grownUps, now)]);
   // Phase 67b: a job or the nightly backup that stopped, to the admins.
-  kinds.push(["system", async () => planSystem(await prisma.systemHeartbeat.findMany(), JOBS, people.filter((p) => p.admin), now)]);
+  kinds.push(["system", async () => planSystem(await prisma.systemHeartbeat.findMany(), JOBS, people.filter((p) => p.admin), now, watchedCertificate())]);
 
   for (const [name, plan] of kinds) {
     try {

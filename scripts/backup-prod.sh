@@ -52,29 +52,8 @@ recipients="${BACKUP_AGE_RECIPIENTS:-/etc/familyos/backup-recipients.txt}"
 compose=(docker compose ${COMPOSE_PROJECT:+-p "$COMPOSE_PROJECT"} -f docker-compose.prod.yml)
 log() { echo "$(date -u +%FT%TZ) $*"; }
 
-# How it went, for the System card: an upsert into system_heartbeat through psql. Fixed words and
-# a size only, in UTC as Prisma stores times. Never fails the backup (a database from before
-# Phase 61 has no such table).
-heartbeat() {
-  local ok="$1" detail="$2"
-  local out
-  out="$("${compose[@]}" exec -T db psql -U familyos -d familyos -q -v ON_ERROR_STOP=1 -v ok="$ok" -v detail="$detail" 2>&1 <<'SQL'
-INSERT INTO system_heartbeat (name, "lastOkAt", "lastErrorAt", "lastError", detail, "updatedAt")
-VALUES ('backup',
-        CASE WHEN :'ok' = 'ok' THEN (now() AT TIME ZONE 'UTC') END,
-        CASE WHEN :'ok' = 'ok' THEN NULL ELSE (now() AT TIME ZONE 'UTC') END,
-        CASE WHEN :'ok' = 'ok' THEN NULL ELSE :'detail' END,
-        CASE WHEN :'ok' = 'ok' THEN :'detail' END,
-        (now() AT TIME ZONE 'UTC'))
-ON CONFLICT (name) DO UPDATE SET
-  "lastOkAt" = COALESCE(EXCLUDED."lastOkAt", system_heartbeat."lastOkAt"),
-  "lastErrorAt" = COALESCE(EXCLUDED."lastErrorAt", system_heartbeat."lastErrorAt"),
-  "lastError" = COALESCE(EXCLUDED."lastError", system_heartbeat."lastError"),
-  detail = COALESCE(EXCLUDED.detail, system_heartbeat.detail),
-  "updatedAt" = (now() AT TIME ZONE 'UTC');
-SQL
-)" || log "couldn't record this run for the System card: $(printf '%s' "$out" | tail -n1)"
-}
+# How it went, for the System card. Fixed words and a size only.
+heartbeat() { scripts/heartbeat.sh backup "$1" "$2"; }
 
 ping() {
   [ -n "${BACKUP_PING_URL:-}" ] || return 0

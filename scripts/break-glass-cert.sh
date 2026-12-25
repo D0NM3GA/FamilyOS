@@ -18,6 +18,10 @@ lego_dir="${FAMILYOS_LEGO_DIR:-/var/lib/familyos/lego}"
 compose=(docker compose ${COMPOSE_PROJECT:+-p "$COMPOSE_PROJECT"} -f docker-compose.prod.yml)
 setting() { sed -n "s/^$1=//p" "$env_file" | tail -n1 | sed 's/^"\(.*\)"$/\1/'; }
 
+# However this ends, the certificate's state goes to Data & backups > System, where admins are told
+# about one that isn't being renewed.
+trap 'scripts/heartbeat.sh break-glass-certificate certificate "$certs/site.crt"' EXIT
+
 host="$(setting BETTER_AUTH_URL | sed -E 's#^https?://##; s#[:/].*$##')"
 email="$(setting CONTACT_EMAIL)"
 [ -n "$host" ] || { echo "No BETTER_AUTH_URL in $env_file." >&2; exit 1; }
