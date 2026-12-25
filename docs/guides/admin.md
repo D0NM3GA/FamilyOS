@@ -417,7 +417,7 @@ sudo familyos setup-code
    and dashes don't matter), then name the household and make your passkey (or, with Microsoft on,
    sign in with a Microsoft account that has the Admin role). You have an hour from typing the code;
    after that the page asks for it again. Afterwards `/setup` is gone for good.
-2. The **guided setup** (`/settings/get-started`) follows. Seven short steps, each skippable. **Continue** saves the step you're on:
+2. The **guided setup** (`/settings/get-started`) follows. Seven short steps, each skippable. On a phone or tablet, tap **All steps** at the top to jump to another one. **Continue** saves the step you're on:
    - **Household basics:** where home is (use this device's location, or type a ZIP code; the app
      keeps it to about a kilometre, for rain warnings on outdoor chores) and the time zone (taken
      from the device you set up on).

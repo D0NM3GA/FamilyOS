@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { backupSignInState, requireActiveProfile } from "@/lib/active-profile";
 import { isAdmin } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
@@ -48,28 +48,22 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
   const index = STEPS.findIndex((s) => s.id === step);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-wrap items-start gap-6 p-4 sm:p-6">
-      <nav aria-label="Setup steps" className="ui-card w-full max-w-full flex-[1_1_15rem] rounded-2xl border-2 border-border bg-card p-3 sm:w-auto">
-        <ol className="space-y-1">
-          {STEPS.map((s, i) => (
-            <li key={s.id}>
-              <Link
-                href={`${SETUP_PATH}?step=${s.id}`}
-                aria-current={s.id === step ? "step" : undefined}
-                className="flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm font-semibold text-foreground hover:bg-muted aria-[current=step]:bg-sun/40 aria-[current=step]:font-extrabold dark:aria-[current=step]:bg-sun/25"
-              >
-                <span
-                  className={`grid size-7 shrink-0 place-items-center rounded-full border-2 text-xs font-extrabold ${
-                    i < index ? "border-transparent bg-sun text-ink" : s.id === step ? "border-ink bg-ink text-on-ink dark:border-sun dark:bg-sun dark:text-ink" : "border-border"
-                  }`}
-                >
-                  {i < index ? <Check className="size-4" aria-hidden="true" /> : i === 0 ? "·" : i === STEPS.length - 1 ? "★" : i}
-                </span>
-                {s.label}
-              </Link>
-            </li>
-          ))}
-        </ol>
+    <div className="mx-auto flex max-w-6xl flex-wrap items-start gap-4 p-4 sm:p-6 lg:gap-6">
+      {/* Beside the step from lg up. Below that the list would fill the screen and push the step off
+          it, so it folds away. Keyed on the step, so it's closed again on the next one. */}
+      <nav aria-label="Setup steps" className="ui-card w-full rounded-2xl border-2 border-border bg-card lg:hidden">
+        <details key={step} className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-sm font-bold text-foreground [&::-webkit-details-marker]:hidden">
+            All steps
+            <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="px-3 pb-3">
+            <StepList step={step} />
+          </div>
+        </details>
+      </nav>
+      <nav aria-label="Setup steps" className="ui-card hidden max-w-full flex-[1_1_15rem] rounded-2xl border-2 border-border bg-card p-3 lg:block">
+        <StepList step={step} />
       </nav>
 
       {/* A div, not <main>: the (app) layout has the page's one main (and its graph paper). */}
@@ -81,6 +75,32 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
         {!OWN_FOOTER.includes(step) && <Footer step={step} />}
       </div>
     </div>
+  );
+}
+
+function StepList({ step }: { step: StepId }) {
+  const index = STEPS.findIndex((s) => s.id === step);
+  return (
+    <ol className="space-y-1">
+      {STEPS.map((s, i) => (
+        <li key={s.id}>
+          <Link
+            href={`${SETUP_PATH}?step=${s.id}`}
+            aria-current={s.id === step ? "step" : undefined}
+            className="flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm font-semibold text-foreground hover:bg-muted aria-[current=step]:bg-sun/40 aria-[current=step]:font-extrabold dark:aria-[current=step]:bg-sun/25"
+          >
+            <span
+              className={`grid size-7 shrink-0 place-items-center rounded-full border-2 text-xs font-extrabold ${
+                i < index ? "border-transparent bg-sun text-ink" : s.id === step ? "border-ink bg-ink text-on-ink dark:border-sun dark:bg-sun dark:text-ink" : "border-border"
+              }`}
+            >
+              {i < index ? <Check className="size-4" aria-hidden="true" /> : i === 0 ? "·" : i === STEPS.length - 1 ? "★" : i}
+            </span>
+            {s.label}
+          </Link>
+        </li>
+      ))}
+    </ol>
   );
 }
 

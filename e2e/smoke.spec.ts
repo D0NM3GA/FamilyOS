@@ -247,6 +247,27 @@ test("every page is accessible, light at desktop width and dark at phone width",
   problems.expectNone();
 });
 
+// On a phone, what the page is about is on the screen when it opens: a setup step under the list of
+// steps, and today under the days before it.
+test("on a phone, a setup step and the calendar's today are on screen when they open", async () => {
+  const desktop = page.viewportSize()!;
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings/get-started?step=home");
+    await expect(page.getByRole("heading", { name: "Household basics" })).toBeInViewport({ ratio: 1 });
+    await page.getByText("All steps", { exact: true }).click();
+    await page.getByRole("link", { name: "Pick your apps" }).click();
+    await expect(page.getByRole("heading", { name: "Pick your apps" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("link", { name: "Household basics" })).toBeHidden();
+
+    await page.goto("/calendar");
+    await expect(page.locator('section[id^="day-"]').filter({ hasText: "Today" }).getByRole("heading")).toBeInViewport({ ratio: 1 });
+  } finally {
+    await page.setViewportSize(desktop);
+  }
+  problems.expectNone();
+});
+
 // Phase 47: the pet room, which the every-page pass above only sees as the egg picker. Picking
 // an egg puts the room, the care buttons and its panels on screen; axe checks each. Phase 56:
 // a few taps hatch the egg, so the hatched pet and its first decoration get checked too.

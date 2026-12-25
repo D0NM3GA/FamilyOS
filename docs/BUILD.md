@@ -3216,3 +3216,20 @@ Changed 2026-12-25. Six problems found by installing the app on a new Debian 13 
 - **`familyos --help`** works without `sudo`.
 - **Tests:** `lib/reminders/system.test.ts`, `lib/heartbeat.test.ts` and step 2b of
   `scripts/setup/test/home.sh`.
+
+### After Phase 70: fixes from the first setup on a phone
+
+Changed 2026-12-25. Three problems found by running first-time setup in Safari on an iPhone 18 Pro
+simulator (iOS 27.3).
+
+- **The guided setup's step is on screen when it opens.** The list of nine steps filled a phone's
+  screen, so each step started below it. Under 1024 px (`lg`) the list in
+  `app/(app)/settings/get-started/page.tsx` is folded behind "All steps"; from 1024 px it stays
+  beside the step.
+- **The calendar's week opens at today on a phone.** The week is one list there, Sunday first.
+  `app/(app)/calendar/show-today.tsx` scrolls to today when today starts in the lower half of the
+  screen or below it. It does nothing when the address names a day or the page is already scrolled.
+- **The Neo-brutal card in the look picker** has its picture below its words (`app/looks/brut.css`).
+  The words ran over the picture at phone width.
+- **Test:** "on a phone, a setup step and the calendar's today are on screen when they open" in
+  `e2e/smoke.spec.ts`.
