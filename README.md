@@ -1020,7 +1020,8 @@ Straight from FamilyOS, no Teams needed. A phone alerts whoever turned it on las
    `INTEGRATION_ENCRYPTION_KEY` changes, Settings → Alerts offers an admin new keys.
 2. Phone alerts need **https**: the real address, or `npm run dev:lan` for testing
    (README, Testing on phones).
-3. **iPhone / iPad:** in Safari, open FamilyOS, tap **Share → Add to Home Screen**, then open
+3. **iPhone / iPad:** in Safari, open FamilyOS, tap **Share → Add to Home Screen** (Share can be in the
+   address bar's menu, and Add to Home Screen under View More), then open
    FamilyOS from the Home Screen and sign in there (it has its own sign-in).
    **Android:** Chrome works as-is.
 4. **Settings → My notifications → This phone → Turn on alerts on this phone**, then allow

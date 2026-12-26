@@ -3233,3 +3233,22 @@ simulator (iOS 27.3).
   The words ran over the picture at phone width.
 - **Test:** "on a phone, a setup step and the calendar's today are on screen when they open" in
   `e2e/smoke.spec.ts`.
+
+### After Phase 70: fixes from Safari on the iPhone and iPad simulators
+
+Changed 2026-12-25. Four problems found by running setup, an invite and the main pages in Safari on
+an iPhone 18 Pro and an iPad (A16), iOS 27.3.
+
+- **A cancelled passkey has a plain message.** The invite page, setup and Settings → Passkeys showed
+  the browser's own error. `passkeyNotMade` in `lib/passkey-error.ts` picks the words by the error's
+  code; the server's own messages still show.
+- **The theme choices no longer overlap on an upright iPad.** `ThemePicker` in
+  `components/theme-toggle.tsx` gives "Match device" the width of its words, and on the Settings page
+  the row moves below the name when both don't fit on one line.
+- **The bottom bar is hidden while the on-screen keyboard is open.** It sat above the keyboard and
+  covered the form. `useOnScreenKeyboard` in `lib/on-screen-keyboard.ts` compares the page's height
+  with the visible part; `AppRoot` sets `data-keyboard`, which also makes `--bottom-bar-h` 0.
+- **The Home Screen steps name the newer Safari's menus** (`app/(app)/settings/alerts/this-device.tsx`,
+  the family guide, the README).
+- **Tests:** `lib/passkey-error.test.ts`, `lib/on-screen-keyboard.test.ts`, and "the theme choices
+  don't run into each other at any width" in `e2e/smoke.spec.ts`.

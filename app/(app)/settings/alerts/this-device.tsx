@@ -128,8 +128,8 @@ export function ThisDevice({ vapidPublicKey }: { vapidPublicKey: string | null }
     case "installFirst":
       body = (
         <p className="text-sm text-muted-foreground">
-          On an iPhone or iPad, add {appName} to your Home Screen first: tap <b>Share</b>, then <b>Add to Home Screen</b>. Open it
-          from there, sign in, and come back to this page.
+          On an iPhone or iPad, add {appName} to your Home Screen first: tap <b>Share</b> (on some iPhones it&apos;s in the menu in the address bar),
+          then <b>Add to Home Screen</b> (under <b>View More</b> if it isn&apos;t showing). Open it from there, sign in, and come back to this page.
         </p>
       );
       break;

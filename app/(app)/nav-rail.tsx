@@ -98,7 +98,11 @@ export function NavRail() {
   );
 }
 
-/** Below md the rail becomes a bottom bar: the first few apps plus "All apps". */
+/**
+ * Below md the rail becomes a bottom bar: the first few apps plus "All apps". It's hidden while the
+ * keyboard is open (data-keyboard, components/look.tsx): it would sit on top of the keyboard and
+ * cover the form being filled in.
+ */
 export function BottomBar() {
   const { apps, launcherOpen, setLauncherOpen } = useNav();
   const current = activeAppId(usePathname());
@@ -106,7 +110,7 @@ export function BottomBar() {
   return (
     <nav
       aria-label="Apps"
-      className="ui-bottom-bar fixed inset-x-0 bottom-0 z-30 flex h-[var(--bottom-bar-h)] items-stretch justify-around bg-chrome px-1 pb-[env(safe-area-inset-bottom)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] md:hidden"
+      className="ui-bottom-bar fixed inset-x-0 bottom-0 z-30 flex h-[var(--bottom-bar-h)] items-stretch justify-around bg-chrome px-1 pb-[env(safe-area-inset-bottom)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] md:hidden in-data-keyboard:hidden"
     >
       {apps.slice(0, BOTTOM_BAR_COUNT).map((app) => {
         const active = app.id === current;

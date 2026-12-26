@@ -169,7 +169,7 @@ export function ThemePicker() {
   const mode = useSyncExternalStore(subscribe, readStoredMode, getServerSnapshot);
   useFollowSystem(mode);
   return (
-    <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+    <div role="group" aria-label="Theme" className="grid grid-cols-[1fr_1fr_auto] gap-1 rounded-xl bg-muted p-1">
       {(
         [
           ["light", "Light", Sun],
@@ -184,7 +184,7 @@ export function ThemePicker() {
           onClick={() => setMode(value)}
           className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-bold whitespace-nowrap max-sm:text-xs text-muted-foreground transition hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:min-h-9"
         >
-          <Icon size={15} aria-hidden="true" className="max-sm:hidden" />
+          <Icon size={15} aria-hidden="true" className="shrink-0 max-sm:hidden" />
           {label}
         </button>
       ))}

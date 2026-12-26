@@ -268,6 +268,24 @@ test("on a phone, a setup step and the calendar's today are on screen when they 
   problems.expectNone();
 });
 
+// Each choice keeps the room its words need: an upright iPad once put "Match device" over its neighbors.
+test("the theme choices don't run into each other at any width", async () => {
+  const usual = page.viewportSize()!;
+  try {
+    await page.goto("/settings");
+    const choices = page.getByRole("group", { name: "Theme" }).getByRole("button");
+    await expect(choices).toHaveCount(3);
+    for (const width of [375, 640, 768, 820, 1024, 1180]) {
+      await page.setViewportSize({ width, height: 900 });
+      const over = await choices.evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent));
+      expect(over, `at ${width}px`).toEqual([]);
+    }
+  } finally {
+    await page.setViewportSize(usual);
+  }
+  problems.expectNone();
+});
+
 // Phase 47: the pet room, which the every-page pass above only sees as the egg picker. Picking
 // an egg puts the room, the care buttons and its panels on screen; axe checks each. Phase 56:
 // a few taps hatch the egg, so the hatched pet and its first decoration get checked too.

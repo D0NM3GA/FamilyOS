@@ -54,6 +54,8 @@ to do it.
 It then opens like any other app, full screen, with the family's icon.
 
 - **iPhone or iPad:** open the address in Safari, tap **Share**, then **Add to Home Screen**.
+  On some iPhones **Share** is in the menu in the address bar. If you don't see **Add to Home
+  Screen**, tap **View More**.
   Open it from the Home Screen and sign in there: it keeps its own sign-in, separate from Safari.
 - **Android:** in Chrome, open the menu (⋮) and choose **Add to Home screen** (or **Install
   app**).

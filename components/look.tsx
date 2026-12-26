@@ -3,6 +3,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { syncThemeColor } from "@/components/theme-toggle";
+import { useOnScreenKeyboard } from "@/lib/on-screen-keyboard";
 import { LOOKS_TO_CHOOSE, lookOf, type Worn } from "@/lib/looks";
 import { LookSheet } from "@/components/look-sheet";
 
@@ -58,6 +59,7 @@ export function AppRoot({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [welcomed, setWelcomed] = useState(false);
   const pathname = usePathname();
+  const keyboard = useOnScreenKeyboard();
   // Up here, not on the card that was finished: the card leaves the page straight away.
   const [moment, setMoment] = useState(0);
   const celebrate = useCallback(() => setMoment((n) => n + 1), []);
@@ -101,8 +103,9 @@ export function AppRoot({
   return (
     <Ctx.Provider value={value}>
       {/* data-view drives the `big:` variant (globals.css); data-bunson-volume gates Bunson's
-          moments in pure CSS; data-app-root scopes the one-Bunson-per-screen rule. */}
-      <div data-app-root data-view={view} data-bunson-volume={volume} data-look={shown.look} data-color={shown.color} className={className}>
+          moments in pure CSS; data-app-root scopes the one-Bunson-per-screen rule;
+          data-keyboard hides the phone's bottom bar while its keyboard is open. */}
+      <div data-app-root data-view={view} data-bunson-volume={volume} data-look={shown.look} data-color={shown.color} data-keyboard={keyboard || undefined} className={className}>
         {children}
         {showSheet && <LookSheet />}
         {/* Decorative: the action announces itself. Re-keyed so a second one plays again; it ends itself. */}

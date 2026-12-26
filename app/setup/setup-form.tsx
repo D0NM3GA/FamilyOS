@@ -3,6 +3,7 @@
 import { useKeptActionState } from "@/components/keep-typed";
 import { useState, useTransition } from "react";
 import { authClient } from "@/lib/auth-client";
+import { passkeyNotMade } from "@/lib/passkey-error";
 import { btn, btnPrimary, field, fieldLabel } from "@/components/styles";
 import { completeSetup, startSetup, type SetupState } from "./actions";
 import { ProviderSignInButton } from "@/app/sign-in/provider-button";
@@ -26,7 +27,7 @@ export function SetupForm({ microsoft, provider }: { microsoft: boolean; provide
       setPasskeyError(null);
       const res = await authClient.passkey.addPasskey({ context: token, createSession: true }).catch(() => null);
       if (!res || res.error) {
-        setPasskeyError(res?.error?.message ?? "The passkey wasn't made. Try again.");
+        setPasskeyError(passkeyNotMade(res?.error));
         return;
       }
       setPasskeyMade(true);

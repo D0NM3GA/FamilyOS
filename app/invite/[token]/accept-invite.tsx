@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { passkeyNotMade } from "@/lib/passkey-error";
 import { btn, btnPrimary } from "@/components/styles";
 import { continueAsYourself } from "@/app/profiles/actions";
 import { OIDC_PROVIDER_ID } from "@/lib/oidc-config";
@@ -35,7 +36,7 @@ export function AcceptInvite({ token, provider, initialError }: { token: string;
             setError(null);
             const res = await authClient.passkey.addPasskey({ context: token, createSession: true }).catch(() => null);
             if (!res || res.error) {
-              setError(res?.error?.message ?? "The passkey wasn't made. Try again.");
+              setError(passkeyNotMade(res?.error));
               return;
             }
             await continueAsYourself().catch(() => null);
