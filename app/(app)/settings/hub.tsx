@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bell,
@@ -20,6 +20,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
+import { useEarlyTyping } from "@/components/early-typing";
 import type { HubGroup, HubIcon, HubStatus, HubTile } from "@/lib/settings-hub";
 
 const ICONS: Record<HubIcon, { Icon: LucideIcon; tint: string }> = {
@@ -56,6 +57,8 @@ export function SettingsHub({ groups }: { groups: HubGroup[] }) {
   const shown = groups.map((g) => ({ ...g, tiles: q ? g.tiles.filter((t) => matches(t, q)) : g.tiles })).filter((g) => g.tiles.length);
   const count = shown.reduce((n, g) => n + g.tiles.length, 0);
   const searchId = useId();
+  const box = useRef<HTMLInputElement>(null);
+  useEarlyTyping(box, query, setQuery);
 
   if (groups.length === 0) return null;
   return (
@@ -67,6 +70,7 @@ export function SettingsHub({ groups }: { groups: HubGroup[] }) {
         <div className="flex min-h-12 items-center gap-2 rounded-xl border-2 border-input bg-card px-3 focus-within:border-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
+            ref={box}
             id={searchId}
             type="search"
             value={query}

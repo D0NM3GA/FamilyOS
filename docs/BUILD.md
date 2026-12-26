@@ -3252,3 +3252,17 @@ an iPhone 18 Pro and an iPad (A16), iOS 27.3.
   the family guide, the README).
 - **Tests:** `lib/passkey-error.test.ts`, `lib/on-screen-keyboard.test.ts`, and "the theme choices
   don't run into each other at any width" in `e2e/smoke.spec.ts`.
+
+### After Phase 70: typing in a search box before the page has started
+
+Changed 2026-12-26. Text typed in the Pantry's box before the page's code had started was cleared,
+and in the Settings search box it narrowed nothing. The Container workflow's run for `c8cf4cd` failed
+on it: the Pantry test typed 65 ms after the page loaded.
+
+- **Cause:** React doesn't report typing from before it takes over the server's page, so the box's
+  state stayed empty.
+- **Fix:** `useEarlyTyping` in `components/early-typing.ts` hands the text over when the box starts.
+  `pantry-box.tsx` and `settings/hub.tsx` use it. The other search boxes use `defaultValue`, or are
+  only made after the page has started, so they weren't affected.
+- **Test:** "what's typed before a page's code has started is kept and searched for" in
+  `e2e/smoke.spec.ts` holds back the page's scripts until the typing is done.
