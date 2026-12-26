@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { devices, expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { devices, expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 import { APPS } from "../lib/apps";
 import { lookOf } from "../lib/looks";
 import { addPasskeyDevice, expectAccessible, expectNoErrorScreen, watchForProblems } from "./support";
@@ -756,6 +756,41 @@ test("Pantry has one box: it finds as you type, and offers to add what's new", a
   await expect(page).toHaveURL(/q=Zucc/);
   await expect(page).toHaveURL(/filter=needs/);
   problems.expectNone();
+});
+
+// The page shows before its code runs. The code is held back here until the typing is done, as on a slow phone.
+test("what's typed before a page's code has started is kept and searched for", async ({ browser }) => {
+  const context = await browser.newContext({ storageState: await page.context().storageState(), serviceWorkers: "block" });
+  try {
+    const slow = await context.newPage();
+    const slowProblems = watchForProblems(slow);
+    const typeEarly = async (path: string, name: string, text: string) => {
+      let start = () => {};
+      const typed = new Promise<void>((resolve) => (start = resolve));
+      const hold = async (route: Route) => {
+        await typed;
+        await route.continue();
+      };
+      await slow.route("**/_next/static/**/*.js", hold);
+      await slow.goto(path, { waitUntil: "commit" });
+      const box = slow.getByRole("searchbox", { name });
+      await box.pressSequentially(text);
+      await expect(box).toHaveValue(text);
+      start();
+      return box;
+    };
+    const pantry = await typeEarly("/groceries/pantry", "Find or add something", "Rutabaga");
+    await expect(slow).toHaveURL(/q=Rutabaga/);
+    await expect(pantry).toHaveValue("Rutabaga");
+    await expect(slow.getByRole("button", { name: "+ Add \u201cRutabaga\u201d" })).toBeVisible();
+
+    const settings = await typeEarly("/settings", "Search settings", "zzzz");
+    await expect(slow.getByRole("link", { name: /My notifications/ })).toHaveCount(0);
+    await expect(settings).toHaveValue("zzzz");
+    slowProblems.expectNone();
+  } finally {
+    await context.close();
+  }
 });
 
 test("home location from a ZIP code, then from this device", async () => {

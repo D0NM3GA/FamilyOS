@@ -4,6 +4,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useEarlyTyping } from "@/components/early-typing";
 import { SubmitButton } from "@/components/submit";
 import { btn, btnPrimary, field } from "@/components/styles";
 import { productNameKey } from "@/lib/product-name";
@@ -44,6 +45,7 @@ export function PantryBox({ q, filter, nameKeys, clearHref }: { q: string; filte
       startTransition(() => router.replace(search ? `/groceries/pantry?${search}` : "/groceries/pantry", { scroll: false }));
     }, SETTLE_MS);
   };
+  useEarlyTyping(box, value, onChange);
 
   const typed = value.trim();
   const key = productNameKey(typed);
