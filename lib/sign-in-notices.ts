@@ -30,12 +30,17 @@ const OWN_SIGN_IN_CARD: TeamsCard = { heading: "🔐 Your sign-in", linkText: "O
 /** The kinds that tell the person themselves; their own, so always. */
 const TELLS_SUBJECT = new Set<SignInEventKind>(["PASSKEYS_RESET", "SIGN_IN_REMOVED", "ROLE_CHANGED", "PASSKEY_ADDED", "ENTRA_ACCESS_ENDED", "SIGNED_OUT_EVERYWHERE"]);
 /** The kinds the other admins hear about (if their switch is on). */
-const TELLS_ADMINS = new Set<SignInEventKind>(["PASSKEYS_RESET", "SIGN_IN_REMOVED", "ROLE_CHANGED", "ENTRA_ACCESS_ENDED", "SIGNED_OUT_EVERYWHERE", "PIN_LOCKED"]);
+const TELLS_ADMINS = new Set<SignInEventKind>(["PASSKEYS_RESET", "SIGN_IN_REMOVED", "ROLE_CHANGED", "ENTRA_ACCESS_ENDED", "SIGNED_OUT_EVERYWHERE", "PIN_LOCKED", "INTEGRATION_CHANGED"]);
 /**
  * Phase 67a: a lockout tells every admin, the device's grown-up and the locked person included:
  * a kid trying Mom's tile on Dad's tablet is news to both.
  */
 const TELLS_EVERY_ADMIN = new Set<SignInEventKind>(["PIN_LOCKED"]);
+/**
+ * An outside service's settings changed (Settings → Integrations): every admin, whatever their
+ * switch says and whoever did it, so a change made on someone's unlocked device is seen.
+ */
+const TELLS_ALL_ALWAYS = new Set<SignInEventKind>(["INTEGRATION_CHANGED"]);
 
 const roleWords = (role: string | null | undefined) => (role === "Admin" ? "an admin" : "a grown-up without admin");
 
@@ -56,7 +61,7 @@ function subjectTitle(kind: SignInEventKind, actor: string, role?: string | null
   }
 }
 
-function adminTitle(kind: SignInEventKind, actor: string, subject: string, role?: string | null): string {
+function adminTitle(kind: SignInEventKind, actor: string, subject: string, role?: string | null, detail?: string | null): string {
   switch (kind) {
     case "PASSKEYS_RESET":
       return `🔐 ${actor} reset ${subject}'s passkeys.`;
@@ -68,6 +73,8 @@ function adminTitle(kind: SignInEventKind, actor: string, subject: string, role?
       return `🔐 ${actor} signed ${subject} out on every device.`;
     case "PIN_LOCKED":
       return `🔐 ${subject}'s profile locked after too many wrong PINs, on ${actor}'s sign-in.`;
+    case "INTEGRATION_CHANGED":
+      return `🔌 ${actor} changed an integration${detail ? `: ${detail}` : ""}. If nobody meant to, check Settings → Integrations.`;
     default:
       return `🔐 ${actor} made ${subject} ${roleWords(role)}.`;
   }
@@ -88,6 +95,8 @@ export type SignInNoticeInput = {
   subject: Who;
   /** The role it gave, for ROLE_CHANGED: "Admin" or "Adult". */
   role?: string | null;
+  /** What changed, for INTEGRATION_CHANGED: the service, never its settings. */
+  detail?: string | null;
 };
 
 /**
@@ -128,16 +137,18 @@ export async function writeSignInNotices(tx: Tx, n: SignInNoticeInput): Promise<
         entraAccessEndedAt: null,
         // Phase 67a: a lockout reaches every admin; the switch for others' sign-ins quiets it only
         // when it was nobody's device or tile of theirs.
-        ...(TELLS_EVERY_ADMIN.has(n.kind)
+        ...(TELLS_ALL_ALWAYS.has(n.kind)
+          ? {}
+          : TELLS_EVERY_ADMIN.has(n.kind)
           ? { OR: [...[n.actor.id, n.subject.id].filter((id): id is string => id !== null).map((id) => ({ id })), wantsOthersNotices] }
           : { id: { notIn: [n.actor.id, n.subject.id].filter((id): id is string => id !== null) }, ...wantsOthersNotices }),
       },
       select: { id: true },
     });
     for (const admin of admins) {
-      const title = n.kind === "PIN_LOCKED" && admin.id === n.subject.id ? ownLockTitle(n.actor, n.subject) : adminTitle(n.kind, n.actor.firstName, n.subject.firstName, n.role);
+      const title = n.kind === "PIN_LOCKED" && admin.id === n.subject.id ? ownLockTitle(n.actor, n.subject) : adminTitle(n.kind, n.actor.firstName, n.subject.firstName, n.role, n.detail);
       const created = await tx.notification.create({
-        data: { householdId: n.householdId, recipientId: admin.id, kind: "SIGN_IN_CHANGED", title, href: "/settings/sign-in" },
+        data: { householdId: n.householdId, recipientId: admin.id, kind: "SIGN_IN_CHANGED", title, href: n.kind === "INTEGRATION_CHANGED" ? "/settings/integrations" : "/settings/sign-in" },
         select: { id: true },
       });
       otherNotices.push(created.id);

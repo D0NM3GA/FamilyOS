@@ -31,7 +31,7 @@ export class DocumentError extends Error {
   }
 }
 
-export const NOT_CONFIGURED = "Receipt reading isn't set up yet. Ask a grown-up (see the admin guide).";
+export const NOT_CONFIGURED = "Receipt reading isn't set up yet. An admin can do it in Settings → Integrations.";
 
 /** The resource's custom-subdomain endpoint, or null when it isn't a safe one to send a token to. */
 export function checkEndpoint(raw: string | undefined): URL | null {
@@ -57,8 +57,8 @@ export function checkEndpoint(raw: string | undefined): URL | null {
   return ok ? url : null;
 }
 
-export function documentsConfigured(): boolean {
-  return checkEndpoint(process.env.DOCINTEL_ENDPOINT) != null;
+export function documentsConfigured(env: Record<string, string | undefined>): boolean {
+  return checkEndpoint(env.DOCINTEL_ENDPOINT) != null;
 }
 
 export type Deps = {
@@ -87,14 +87,43 @@ function retryAfterMs(res: Response): number {
 }
 
 /**
+ * Settings → Integrations' check before an address is saved: asks the resource about its receipt
+ * model, which needs the same address and role as reading one. Sends no document. Null when it
+ * answers; otherwise why not, fit to show.
+ */
+export async function probeEndpoint(endpoint: URL, deps: Pick<Deps, "fetchFn" | "token"> = {}): Promise<string | null> {
+  let token: string;
+  try {
+    token = await (deps.token ?? (() => getAppToken(COGNITIVE_SERVICES_SCOPE, { fetchFn: deps.fetchFn })))();
+  } catch {
+    return "Microsoft didn't accept the app's own sign-in, which receipt reading uses. Check Microsoft 365 first.";
+  }
+  const url = new URL("/documentintelligence/documentModels/prebuilt-receipt", endpoint);
+  url.searchParams.set("api-version", API_VERSION);
+  let res: Response;
+  try {
+    res = await (deps.fetchFn ?? fetch)(url, { headers: { Authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch {
+    return "Nothing answered at that address. Check it against the resource's page in Azure.";
+  }
+  drain(res);
+  if (res.ok) return null;
+  if (res.status === 401 || res.status === 403) {
+    invalidateAppToken(COGNITIVE_SERVICES_SCOPE);
+    return "Azure refused the app. Give it the Cognitive Services User role on the resource, wait about 5 minutes, then save again.";
+  }
+  return `Azure answered with an error (${res.status}). Check the address, or try again in a few minutes.`;
+}
+
+/**
  * Reads one document with a prebuilt model ("prebuilt-receipt") and returns the raw
  * AnalyzeResult. Throws DocumentError with copy fit to show a person.
  */
 export async function analyzeDocument(
-  input: { model: string; bytes: Uint8Array },
+  input: { model: string; bytes: Uint8Array; endpoint: string | undefined },
   deps: Deps = {},
 ): Promise<unknown> {
-  const endpoint = checkEndpoint(process.env.DOCINTEL_ENDPOINT);
+  const endpoint = checkEndpoint(input.endpoint);
   if (!endpoint) throw new DocumentError(NOT_CONFIGURED, "notConfigured");
   if (!/^prebuilt-[a-z.]+$/i.test(input.model)) throw new DocumentError("Unknown document type.", "failed");
 

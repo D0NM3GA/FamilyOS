@@ -19,6 +19,7 @@ import { civilDate, giftGroup, isUnrevealed, parseGiftForm, spreadGiftMarks, vis
 import { shiftMonth, todayCivil } from "@/lib/finance/budget";
 import { scheduleOrderScan } from "@/lib/finance/order-mail/scan";
 import { logJarEvent, merchantLabel } from "@/lib/finance/history";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { matchOrder, retailerName } from "@/lib/finance/order-mail/orders";
 import { fingerprint } from "@/lib/crypto";
 import { sendJarChatTest } from "@/lib/finance/alerts";
@@ -896,7 +897,7 @@ export async function linkOrder(jarId: string, orderId: string, formData: FormDa
   if (!order) return;
   // A 🎁 order hands its mark to the charge it's now on, in the same transaction.
   if (!(await matchOrder(prisma, jar.id, order.id, txn.id, "PERSON"))) return;
-  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_LINKED", txnId: txn.id, data: { retailer: retailerName(order.retailer) } });
+  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_LINKED", txnId: txn.id, data: { retailer: retailerName(order.retailer, await serviceEnv()) } });
   revalidatePath(jarPath(jar.id));
 }
 
@@ -912,7 +913,7 @@ export async function unlinkOrder(jarId: string, orderId: string) {
   });
   if (!order) return;
   await prisma.mailOrder.updateMany({ where: { id: order.id, jarId: jar.id }, data: { matchedTxnId: null, matchedBy: "PERSON", matchedAt: null } });
-  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_UNLINKED", txnId: order.matchedTxnId, data: { retailer: retailerName(order.retailer) } });
+  await logJarEvent(prisma, { jarId: jar.id, actorId: viewer.id, kind: "ORDER_UNLINKED", txnId: order.matchedTxnId, data: { retailer: retailerName(order.retailer, await serviceEnv()) } });
   revalidatePath(jarPath(jar.id));
 }
 

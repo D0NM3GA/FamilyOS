@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdult } from "@/lib/authz";
 import { DocumentError, analyzeDocument } from "@/lib/documents/client";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { parseReceipt } from "@/lib/documents/receipt";
 import { takeRead } from "@/lib/documents/read-budget";
 import { captureError } from "@/lib/observability";
@@ -40,7 +41,7 @@ export async function readReceipt(_prev: ReadState, formData: FormData): Promise
   if (!takeRead(profile.householdId)) return { status: "error", message: "That's a lot of receipts for one hour. Try again a little later." };
 
   try {
-    const result = await analyzeDocument({ model: "prebuilt-receipt", bytes });
+    const result = await analyzeDocument({ model: "prebuilt-receipt", bytes, endpoint: (await serviceEnv()).DOCINTEL_ENDPOINT });
     const receipt = parseReceipt(result);
     if (receipt.lines.length === 0) {
       return { status: "error", message: "Couldn't find any items on that. Try a flatter, brighter shot of the whole receipt." };

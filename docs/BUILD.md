@@ -3266,3 +3266,29 @@ on it: the Pantry test typed 65 ms after the page loaded.
   only made after the page has started, so they weren't affected.
 - **Test:** "what's typed before a page's code has started is kept and searched for" in
   `e2e/smoke.spec.ts` holds back the page's scripts until the typing is done.
+
+### After Phase 70: Settings → Integrations, part 1
+
+Changed 2026-12-26 (the owner's request: outside services are set up in the app, not in server
+files). Part 2 moves Microsoft 365 and the OpenID Connect provider.
+
+- **The page** (`app/(app)/settings/integrations/`) lists every outside service and its state.
+  Receipt reading, grocery order emails and the contact email are set there; Teams, email, school
+  calendars and Outlook are linked. The hub has an **Integrations** group; **Your data** is its own.
+- **Bank feeds stay in each money jar** (the owner's call): the page lists only the viewer's jars,
+  because a central list would show an admin that a private jar exists.
+- **Storage:** `lib/integrations/settings.ts` keeps each service as one `ServerSecret` row
+  (`integration:<service>`), sealed with `INTEGRATION_ENCRYPTION_KEY`. `resealServerSecrets` already
+  covers a change of key. A row that can't be read turns its service off and the page says so.
+- **The server's file wins, a whole service at a time** (the owner's call): existing installs don't
+  change, and a bad setting can be overruled without the app. The page shows "Set on the server".
+- **Reading them:** `await serviceEnv()` is `process.env` with the stored settings filled in. The
+  grocery, receipt and User-Agent functions take it as an argument and no longer read `process.env`.
+- **Who can change them:** an admin on their own sign-in from the last 5 minutes
+  (`NEW_WAY_IN_SECONDS`). Each change is an `INTEGRATION_CHANGED` entry in Recent changes, and every
+  admin gets a notice whatever their sign-in notices switch says, the one who did it included.
+- **Receipt reading is tested before it's saved:** `probeEndpoint` asks the resource about its
+  receipt model, which needs the same address and role as reading a receipt, and sends no document.
+- **Tests:** `lib/integrations/check.test.ts`, `lib/integrations/settings.db.test.ts`,
+  `lib/documents/documents.test.ts`, `lib/settings-hub.test.ts`, and "an admin sets up an
+  integration" in `e2e/smoke.spec.ts`.

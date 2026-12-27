@@ -162,6 +162,38 @@ test("an admin invites someone new, who joins from her own browser with her own 
   problems.expectNone();
 });
 
+test("an admin sets up an integration, and removes it again", async () => {
+  await page.goto("/settings/integrations");
+  const store = page.locator("section", { has: page.getByRole("heading", { name: "Grocery order emails" }) });
+  await expect(store).toContainText("Not set up");
+  await store.getByLabel("The store's name").fill("Corner Market");
+  await store.getByLabel("The address its order emails come from").fill("noreply@cornermarket");
+  await store.getByRole("button", { name: "Save Grocery order emails" }).click();
+  // Refused, and what was typed is still there.
+  await expect(store.getByRole("alert")).toContainText("email address a store sends from");
+  await expect(store.getByLabel("The store's name")).toHaveValue("Corner Market");
+  await store.getByLabel("The address its order emails come from").fill("noreply@cornermarket.example");
+  await store.getByRole("button", { name: "Save Grocery order emails" }).click();
+  await expect(store.getByRole("status")).toHaveText("Saved.");
+  await expect(store).toContainText("Set up");
+
+  await page.reload();
+  await expect(store.getByLabel("The store's name")).toHaveValue("Corner Market");
+  await store.getByRole("button", { name: "Remove Grocery order emails" }).click();
+  await store.getByRole("button", { name: "Yes, remove" }).click();
+  await expect(store.getByRole("status")).toHaveText("Removed.");
+  await expect(store).toContainText("Not set up");
+  // A refused save after that shows its own answer, not the removal's.
+  await store.getByLabel("The store's name").fill("(.*)");
+  await store.getByLabel("The address its order emails come from").fill("noreply@cornermarket.example");
+  await store.getByRole("button", { name: "Save Grocery order emails" }).click();
+  await expect(store.getByRole("alert")).toContainText("name can be");
+  await expect(store.getByRole("status")).toHaveCount(0);
+  await page.goto("/settings/sign-in");
+  await expect(page.getByText("changed an integration (Grocery order emails, removed)")).toBeVisible();
+  problems.expectNone();
+});
+
 // Every app (lib/apps.ts, so a new one is covered without touching this), a few pages beyond
 // their landing pages, and every page under Settings, as the admin.
 const PAGES = [
@@ -176,6 +208,7 @@ const PAGES = [
     "/settings/household",
     "/settings/make-it-yours",
     "/settings/alerts",
+    "/settings/integrations",
     "/settings/apps",
     "/settings/sign-in",
     "/settings/passkeys",
@@ -378,7 +411,7 @@ test("the barcode decoder still loads under the script policy", async () => {
 // Phase 45.3: Settings is a hub of tiles in groups that say who they change things for.
 test("Settings is a hub, and its search narrows the tiles", async () => {
   await page.goto("/settings");
-  for (const name of ["Just for you", "Family and sign-in", "Make it yours", "Connections and data"]) {
+  for (const name of ["Just for you", "Family and sign-in", "Make it yours", "Integrations", "Your data"]) {
     await expect(page.getByRole("heading", { name })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: /Household and people/ })).toContainText("no home location");

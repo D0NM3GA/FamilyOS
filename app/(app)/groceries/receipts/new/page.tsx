@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
 import { documentsConfigured, NOT_CONFIGURED } from "@/lib/documents/client";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { ReceiptFlow } from "./receipt-flow";
 import { backLink } from "@/components/styles";
 import { requireAppOn } from "@/lib/app-guard";
@@ -26,7 +27,7 @@ export default async function NewReceiptPage({ searchParams }: { searchParams: P
       <h1 className="mt-2 text-3xl font-extrabold">📸 Snap the receipt</h1>
       {!isAdult(profile) ? (
         <p className="mt-4 text-muted-foreground">Receipts are a grown-up job.</p>
-      ) : !documentsConfigured() ? (
+      ) : !documentsConfigured(await serviceEnv()) ? (
         <p className="mt-4 rounded-2xl border-2 border-dashed border-ink/20 p-4 font-semibold">{NOT_CONFIGURED}</p>
       ) : (
         <>

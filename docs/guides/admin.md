@@ -356,7 +356,7 @@ read a file by that name and bake it into the image.
 | `INTEGRATION_ENCRYPTION_KEY` | `openssl rand -base64 32` (a different one) | Encrypts stored connections (bank feed, phone-alert keys) and seals money jars in backups. Make it once and keep it |
 | `TRUSTED_PROXIES` | `172.30.43.10` | The tunnel's fixed address in `docker-compose.prod.yml`; leave it unless you change the subnet. With `ACCESS_MODE=home`, `172.30.43.30`. With `ACCESS_MODE=proxy`, your reverse proxy's address as the app sees it (not your home network's range), so sign-in limits can tell visitors apart |
 | `TZ` | Optional: a time zone, e.g. `America/New_York` | The app only uses it until the household has a time zone (setup takes it from the device you set up on). After that the app keeps the household's own |
-| `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, phone alerts use the app's `https://` address instead |
+| `CONTACT_EMAIL` | An address for whoever runs the server | Push services, the US Weather Service, Open Food Facts and Let's Encrypt ask for one. Without it, the one in Settings → Integrations is used (not by Let's Encrypt), and phone alerts can use the app's `https://` address instead |
 | `ACCESS_MODE` | `cloudflare` | How people reach the app. `cloudflare` needs both Access values below. `home` is https on your home network without Cloudflare, and `proxy` is for your own reverse proxy with https: both Access values must be empty. Missing, misspelled or contradictory, the app refuses every request with a 503 and its log says why. Installs from before this setting keep working without it |
 | `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com` | From Cloudflare (section 3). Anything else stops the app with a 503 until fixed |
 | `CF_ACCESS_AUD` | The Access application's Application Audience (AUD) tag | From Cloudflare (section 3) |
@@ -368,8 +368,26 @@ read a file by that name and bake it into the image.
 | `OIDC_DISCOVERY_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` (and optional `OIDC_SCOPES`) | Your own identity provider | Optional; all four or none. Redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc` |
 | `ALERT_MAILBOX` | The shared mailbox alert emails come from, if it isn't set in Settings → Alerts | Optional (section 11) |
 | `FAMILY_CALENDAR_NAME` | The exact name of a calendar Home shows by default | Optional; each Microsoft grown-up can pick their own in Settings → Calendar on Home |
-| `DOCINTEL_ENDPOINT` | Azure Document Intelligence custom-subdomain endpoint | Optional, for receipt prices (README "Receipts") |
+| `DOCINTEL_ENDPOINT` | Azure Document Intelligence custom-subdomain endpoint | Optional, for receipt prices (README "Receipts"). Settings → Integrations can set it instead |
+| `GROCERY_ORDER_STORE`, `GROCERY_ORDER_SENDER` | Your grocery store's name and the address its order emails come from | Optional. Settings → Integrations can set them instead |
 | `BACKGROUND_JOBS` | Leave unset | On in production. `0` turns money syncs and alerts off |
+
+### Settings → Integrations
+
+Receipt reading, grocery order emails and the contact email can be set in the app instead of this
+file: **Settings → Integrations** (the **Outside services** tile). It lists every outside service,
+says which are set up, and links to the ones with their own page. Bank feeds stay inside each
+money jar, and the page lists only the jars you're in. Microsoft 365 and another sign-in provider
+are still set in this file.
+
+- **Who can change it:** an admin on their own sign-in from the last 5 minutes. Every admin gets a
+  notice, and Settings → Sign-in lists it under **Recent changes**.
+- **Receipt reading is checked first:** the app asks your Azure resource before saving.
+- **This file wins:** when it sets a service, the page says **Set on the server** and can't change
+  it. To move one into the app, remove it here, run `sudo familyos apply`, then save it on the page.
+- **Where it's kept:** in the database, encrypted with `INTEGRATION_ENCRYPTION_KEY`. The nightly
+  dump has it, encrypted; the household backup from the app doesn't, so after restoring one onto a
+  new server, set these up again.
 
 Leave the phone-alert keys (`VAPID_*`) unset: the server makes its own and keeps them, encrypted,
 in the database. **Never set `DEV_AUTH`**: the app refuses to start with it in production.

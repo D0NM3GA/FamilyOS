@@ -22,7 +22,8 @@ export type HubIcon =
   | "alerts"
   | "outlook"
   | "data"
-  | "devices";
+  | "devices"
+  | "integrations";
 
 export type HubStatus = { text: string; tone: "ok" | "attention" | "neutral" };
 
@@ -65,6 +66,8 @@ export type HubFacts = {
   outlookSync: { error: boolean } | null;
   /** Phase 70a: the Outlook calendars copied for everyone (admins). */
   outlookCopies: { count: number; error: boolean } | null;
+  /** Settings → Integrations: how many services are set up, and whether a stored one can't be read. */
+  integrations: { on: number; unreadable: boolean };
   lastBackup: { at: Date; label: string } | null;
   now: Date;
 };
@@ -203,6 +206,19 @@ export function buildHub(f: HubFacts): HubGroup[] {
 
   const connect: HubTile[] = [];
   if (f.admin) {
+    connect.push({
+      id: "integrations",
+      href: "/settings/integrations",
+      title: "Outside services",
+      description: "Every service the app works with, in one place: Microsoft 365, receipt reading, order emails, banks and school calendars.",
+      icon: "integrations",
+      status: f.integrations.unreadable
+        ? { text: "Needs a look: one can't be read", tone: "attention" }
+        : f.integrations.on > 0
+          ? { text: `${f.integrations.on} set up`, tone: "ok" }
+          : { text: "None set up", tone: "neutral" },
+      keywords: "integrations connect microsoft entra google oidc azure receipts grocery simplefin privacy bank contact email api",
+    });
     const on = [f.alertsTeams && "Teams", f.alertsEmail && "email"].filter(Boolean).join(" and ");
     connect.push({
       id: "alerts",
@@ -246,8 +262,17 @@ export function buildHub(f: HubFacts): HubGroup[] {
       keywords: "outlook microsoft calendar kids tablet family copy",
     });
   }
+  if (connect.length) {
+    groups.push({
+      id: "integrations",
+      title: "Integrations",
+      scope: f.admin ? "Admins · changes things for everyone" : "Grown-ups · changes things for everyone",
+      tiles: connect,
+    });
+  }
+
   const staleDays = f.lastBackup ? (f.now.getTime() - f.lastBackup.at.getTime()) / 86_400_000 : Infinity;
-  connect.push({
+  const data: HubTile = {
     id: "data",
     href: "/data",
     title: "Data and backups",
@@ -257,12 +282,12 @@ export function buildHub(f: HubFacts): HubGroup[] {
       ? { text: "No backup yet", tone: "attention" }
       : { text: `Last backup: ${f.lastBackup.label.toLowerCase()}`, tone: staleDays > BACKUP_STALE_DAYS ? "attention" : "ok" },
     keywords: "backup download spreadsheets export restore",
-  });
+  };
   groups.push({
-    id: "connect",
-    title: "Connections and data",
+    id: "data",
+    title: "Your data",
     scope: "Grown-ups · changes things for everyone",
-    tiles: connect,
+    tiles: [data],
   });
 
   return groups;

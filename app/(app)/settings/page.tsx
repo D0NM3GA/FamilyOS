@@ -7,7 +7,8 @@ import { ThemePicker } from "@/components/theme-toggle";
 import { getHouseholdMembers } from "@/lib/people";
 import { appOn } from "@/lib/app-switches";
 import { resolveViewMode } from "@/lib/view-prefs";
-import { microsoftEnabled } from "@/lib/auth";
+import { microsoftEnabled, oidcSignIn } from "@/lib/auth";
+import { loadServices } from "@/lib/integrations/settings";
 import { getFamilyLook, getHouseholdRow } from "@/lib/household-settings";
 import { pendingInvites } from "@/lib/invites";
 import { alertMailbox } from "@/lib/alerts/email";
@@ -36,7 +37,7 @@ export default async function SettingsPage() {
   const admin = isAdmin(profile);
   const none = Promise.resolve(null);
 
-  const [signIn, owner, members, household, look, invites, phones, passkeys, hasPin, alerts, alertChannels, lastBackup, outlookSync, calendarOn, setup, outlookCopies] = await Promise.all([
+  const [signIn, owner, members, household, look, invites, phones, passkeys, hasPin, alerts, alertChannels, lastBackup, outlookSync, calendarOn, setup, outlookCopies, services, provider] = await Promise.all([
     adult && profile.authUserId ? backupSignInState(profile) : none,
     isSessionOwner(profile),
     adult ? getHouseholdMembers(profile.householdId) : Promise.resolve([]),
@@ -67,6 +68,8 @@ export default async function SettingsPage() {
     // Phase 45.4: what's left to set up.
     loadSetupChecklist(profile),
     admin ? prisma.outlookCalendar.findMany({ where: { householdId: profile.householdId, active: true }, select: { lastError: true } }) : Promise.resolve(null),
+    admin ? loadServices() : none,
+    admin ? oidcSignIn() : none,
   ]);
 
   const groups = buildHub({
@@ -91,6 +94,10 @@ export default async function SettingsPage() {
     outlookOn: adult && calendarOn && microsoftEnabled(),
     outlookSync: outlookSync ? { error: Boolean(outlookSync.lastError) } : null,
     outlookCopies: outlookCopies ? { count: outlookCopies.length, error: outlookCopies.some((c) => Boolean(c.lastError) && c.lastError !== COPY_ERRORS.truncated) } : null,
+    integrations: {
+      on: Object.values(services ?? {}).filter((s) => s.source === "app" || s.source === "server").length + (microsoftEnabled() ? 1 : 0) + (provider ? 1 : 0),
+      unreadable: Object.values(services ?? {}).some((s) => s.source === "unreadable"),
+    },
     lastBackup: lastBackup ? { at: lastBackup.createdAt, label: formatRelative(lastBackup.createdAt) } : null,
     now: new Date(),
   });

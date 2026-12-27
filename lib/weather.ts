@@ -16,10 +16,9 @@
  *   `fetch` cache-revalidate option instead of reinventing a TTL.
  */
 
+import { serviceEnv } from "@/lib/integrations/settings";
 import { outboundUserAgent } from "@/lib/user-agent";
 
-// NWS's Terms of Service require a contact address in the User-Agent (lib/user-agent.ts).
-const USER_AGENT = outboundUserAgent();
 const TIMEOUT_MS = 4000;
 const POINTS_REVALIDATE_S = 86400; // the lat/lon -> grid mapping never changes day to day
 const FORECAST_REVALIDATE_S = 3600; // matches NWS's own Cache-Control max-age
@@ -81,7 +80,8 @@ export function isWeatherServiceUrl(link: string): boolean {
 async function fetchJson(url: string, revalidateSeconds: number): Promise<unknown | null> {
   try {
     const res = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/geo+json" },
+      // NWS's Terms of Service require a contact address in the User-Agent (lib/user-agent.ts).
+      headers: { "User-Agent": outboundUserAgent(await serviceEnv()), Accept: "application/geo+json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       next: { revalidate: revalidateSeconds },
     });

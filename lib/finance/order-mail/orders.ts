@@ -2,6 +2,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { prisma, type Tx } from "@/lib/prisma";
 import { groceryStore, type ParsedOrder, type Retailer } from "./parse";
 import { civilDate, spreadGiftMarks, visibleOrderWhere } from "../gifts";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { todayCivil } from "../budget";
 
 /**
@@ -14,17 +15,18 @@ import { todayCivil } from "../budget";
  */
 
 type Db = Tx | typeof prisma;
+type ServiceEnv = Record<string, string | undefined>;
 const DAY = 86_400_000;
 const MAX_HASHES = 10;
 
 // ---- matching (pure) ------------------------------------------------------------------------
 
 /** What on a bank row names the retailer (a Privacy-paid row by its real merchant). */
-function hints(retailer: Retailer): RegExp {
+function hints(retailer: Retailer, env: ServiceEnv): RegExp {
   if (retailer === "AMAZON") return /\bamazon|\bamzn/i;
   if (retailer === "APPLE") return /\bapple\b|apple\.com|\bitunes/i;
   // The store's first word as a bank prints it ("CORNER MARKET #12"), or the Instacart charge.
-  const word = groceryStore()?.name.split(/\s+/)[0]?.replace(/[^\p{L}\p{N}]/gu, "");
+  const word = groceryStore(env)?.name.split(/\s+/)[0]?.replace(/[^\p{L}\p{N}]/gu, "");
   return word ? new RegExp(`\\b${word}|\\binstacart`, "iu") : /\binstacart/i;
 }
 /** Days after the order day a charge may post (Amazon charges at shipping, which can lag). */
@@ -44,13 +46,13 @@ const dayNum = (d: string) => Date.parse(`${d}T00:00:00Z`) / DAY;
  * both want, is left for a person. Orders without a total aren't matched automatically.
  * Amazon charges each shipment separately, so a split order won't match: link it by hand.
  */
-export function matchOrders(orders: MatchOrder[], txns: MatchTxn[]): [string, string][] {
+export function matchOrders(orders: MatchOrder[], txns: MatchTxn[], env: ServiceEnv): [string, string][] {
   const picks: [string, string][] = [];
   for (const o of orders) {
     if (o.totalCents == null || o.totalCents <= 0) continue;
     const [lo, hi] = WINDOW[o.retailer];
     const scored = txns
-      .filter((t) => t.amountCents < 0 && hints(o.retailer).test(t.text))
+      .filter((t) => t.amountCents < 0 && hints(o.retailer, env).test(t.text))
       .map((t) => ({ t, gap: dayNum(t.postedOn) - dayNum(o.orderedOn), diff: Math.abs(-t.amountCents - o.totalCents!) }))
       .filter(({ gap, diff }) => gap >= lo && gap <= hi && diff <= o.totalCents! * TOLERANCE[o.retailer])
       .sort((a, b) => a.diff - b.diff || Math.abs(a.gap) - Math.abs(b.gap));
@@ -137,6 +139,7 @@ export async function matchJarOrders(db: Db, jarId: string, now: Date = new Date
   const pairs = matchOrders(
     orders.map((o) => ({ id: o.id, retailer: o.retailer, orderedOn: o.orderedOn.toISOString().slice(0, 10), totalCents: o.totalCents })),
     txns.map((t) => ({ id: t.id, postedOn: t.postedOn.toISOString().slice(0, 10), amountCents: t.amountCents, text: [t.merchantKey, t.merchantName, t.payee, t.description].filter(Boolean).join(" ") })),
+    await serviceEnv(),
   );
   for (const [orderId, txnId] of pairs) {
     await matchOrder(db, jarId, orderId, txnId, "AUTO", now);
@@ -234,8 +237,8 @@ export function orderItems(o: { items: unknown }): { name: string; qty: number; 
 }
 
 /** A retailer as people say it; the grocery store by the family's own setting. */
-export function retailerName(r: Retailer): string {
+export function retailerName(r: Retailer, env: ServiceEnv): string {
   if (r === "AMAZON") return "Amazon";
   if (r === "APPLE") return "Apple";
-  return groceryStore()?.name ?? "Grocery pickup";
+  return groceryStore(env)?.name ?? "Grocery pickup";
 }
