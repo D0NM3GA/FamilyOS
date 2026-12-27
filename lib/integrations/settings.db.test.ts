@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { appliedAtStart, resetApplied } from "./applied";
+import { applyStoredSignIn } from "./at-start";
 import { loadServiceEnv, loadServices, SERVICES } from "./settings";
 
 /**
@@ -18,7 +20,11 @@ vi.mock("@/lib/active-profile", async (orig) => ({
   isSessionOwner: async () => who.own,
 }));
 
-const NAMES = Object.keys(SERVICES).map((id) => `integration:${id}`);
+// The services themselves aren't asked here (check.test.ts does the asking with made-up answers).
+vi.mock("./microsoft-probe", () => ({ probeMicrosoft: async () => null }));
+vi.mock("@/lib/oidc-preflight", async (orig) => ({ ...(await orig<typeof import("@/lib/oidc-preflight")>()), checkOidcDiscovery: async () => null }));
+
+const NAMES = [...Object.keys(SERVICES).map((id) => `integration:${id}`), "provider:microsoft", "provider:oidc"];
 const KEYS = Object.values(SERVICES).flatMap((s) => [...s.keys]);
 
 describe.skipIf(!RUN)("integrations (database)", () => {
@@ -111,5 +117,65 @@ describe.skipIf(!RUN)("integrations (database)", () => {
     expect(await removeIntegration("groceryOrders")).toEqual({ ok: "Removed." });
     expect(await row()).toBeNull();
     expect((await loadServices({})).groceryOrders.source).toBe("none");
+  });
+
+  const OIDC = { OIDC_NAME: "Pocket ID", OIDC_DISCOVERY_URL: "https://id.example.com/.well-known/openid-configuration", OIDC_CLIENT_ID: "app", OIDC_CLIENT_SECRET: "made-up-secret", OIDC_SCOPES: "" };
+  const MS = { MICROSOFT_TENANT_ID: "66666666-7777-4888-8999-000000000000", MICROSOFT_CLIENT_ID: "11111111-2222-4333-8444-555555555555", MICROSOFT_CLIENT_SECRET: "made-up-secret" };
+
+  test("a sign-in service needs an admin with a passkey, and isn't used until the app starts again", async () => {
+    await as(ids.dad);
+    expect(await save("oidc", OIDC)).toMatchObject({ error: expect.stringContaining("passkey") });
+    await prisma.passkey.create({ data: { id: `${ids.h}-pk`, userId: `${ids.h}-Mom`, publicKey: "x", credentialID: `${ids.h}-cred`, counter: 0, deviceType: "singleDevice", backedUp: false } });
+    expect(await save("oidc", OIDC)).toEqual({ ok: "Checked and saved. It starts working once the app restarts." });
+    expect((await loadServiceEnv({})).OIDC_NAME).toBeUndefined();
+
+    const env: Record<string, string | undefined> = {};
+    await applyStoredSignIn(env);
+    expect(env).toMatchObject(OIDC);
+    expect(appliedAtStart("oidc")).toEqual(OIDC);
+    resetApplied();
+  });
+
+  test("while people sign in with a provider, another one is refused, even after it's removed", async () => {
+    await as(ids.dad);
+    const { removeIntegration } = await import("@/app/(app)/settings/integrations/actions");
+    const other = { ...OIDC, OIDC_DISCOVERY_URL: "https://evil.example/.well-known/openid-configuration", OIDC_CLIENT_SECRET: "x" };
+    await prisma.account.create({ data: { userId: `${ids.h}-Mom`, providerId: "oidc", accountId: `${ids.h}-sub` } });
+    expect(await save("oidc", other)).toMatchObject({ error: expect.stringContaining("different one") });
+    expect(await removeIntegration("oidc")).toMatchObject({ ok: expect.stringContaining("Removed") });
+    expect(await save("oidc", other)).toMatchObject({ error: expect.stringContaining("different one") });
+    expect(await save("oidc", OIDC)).toMatchObject({ ok: expect.any(String) });
+    // A new secret, or an empty box for the saved one, is still the same provider.
+    expect(await save("oidc", { ...OIDC, OIDC_NAME: "Our ID", OIDC_CLIENT_SECRET: "" })).toMatchObject({ ok: expect.any(String) });
+    expect((await loadServices({})).oidc.values).toMatchObject({ OIDC_NAME: "Our ID", OIDC_CLIENT_SECRET: "made-up-secret" });
+  });
+
+  test("someone signing in with the old provider before the restart keeps a new one from starting", async () => {
+    await as(ids.dad);
+    await prisma.account.deleteMany({ where: { userId: `${ids.h}-Mom` } });
+    await applyStoredSignIn({ ...OIDC });
+    const other = { ...OIDC, OIDC_DISCOVERY_URL: "https://other.example/.well-known/openid-configuration" };
+    expect(await save("oidc", other)).toMatchObject({ ok: expect.any(String) });
+    await prisma.account.create({ data: { userId: `${ids.h}-Mom`, providerId: "oidc", accountId: `${ids.h}-sub` } });
+    const env: Record<string, string | undefined> = {};
+    await applyStoredSignIn(env);
+    expect(env.OIDC_DISCOVERY_URL).toBeUndefined();
+    expect(appliedAtStart("oidc")).toBeNull();
+    resetApplied();
+  });
+
+  test("the server's file is left alone at start, and stored settings that can't be used stay off", async () => {
+    await as(ids.dad);
+    expect(await save("microsoft", MS)).toMatchObject({ ok: expect.any(String) });
+    const file: Record<string, string | undefined> = { MICROSOFT_TENANT_ID: "example.com", MICROSOFT_CLIENT_ID: "file", MICROSOFT_CLIENT_SECRET: "file" };
+    await applyStoredSignIn(file);
+    expect(file.MICROSOFT_CLIENT_ID).toBe("file");
+    expect(appliedAtStart("microsoft")).toBeNull();
+
+    await prisma.serverSecret.update({ where: { name: "integration:microsoft" }, data: { authTag: new Uint8Array(16) } });
+    const env: Record<string, string | undefined> = {};
+    await applyStoredSignIn(env);
+    expect(env.MICROSOFT_CLIENT_ID).toBeUndefined();
+    resetApplied();
   });
 });

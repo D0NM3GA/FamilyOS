@@ -86,7 +86,7 @@ owner is docs/PLAN.md ("Current state" and "Open items").
 | Area | What's there |
 |---|---|
 | **Foundation** | Grown-ups sign in with a passkey, Microsoft (Entra) or the family's own OIDC provider; sticker-style profile picker + PIN for kids, light/dark/system theming |
-| **Sign-in and users (Phase 40)** | First-visitor setup with a passkey; Settings → Sign-in for admins (invite a grown-up with a one-time link, change a role, reset lost passkeys with a one-hour link, take a sign-in away, always keeping an admin); Settings → My passkeys; a sign-in audit log and notices; Microsoft and OIDC optional, set in `.env`; Microsoft people checked against Entra's app assignments every half hour |
+| **Sign-in and users (Phase 40)** | First-visitor setup with a passkey; Settings → Sign-in for admins (invite a grown-up with a one-time link, change a role, reset lost passkeys with a one-hour link, take a sign-in away, always keeping an admin); Settings → My passkeys; a sign-in audit log and notices; Microsoft and OIDC optional, set in Settings → Integrations or `.env`; Microsoft people checked against Entra's app assignments every half hour |
 | **Tests and CI (Phase 41)** | Unit, database and Playwright browser tests, run by GitHub Actions on every pull request along with lint, types, the privacy check and a migrations-match-schema check; weekly supply-chain checks |
 | **Sticker Book shell (Phase 19)** | The app's look (graph paper, ink, person colors, Baloo 2/Gaegu), Microsoft 365-style nine-dot app launcher, a rail in one fixed order (Home, People, Calendar, Chores, Meds, Groceries, School, Money, Store, Cars, Garage, Data, Settings) showing the first six with Show more for the rest (admin-center style; per-person pins removed 2026-10-09), phone bottom bar with the first four; the rail stays put and scrolls on its own, apart from the page; Settings/Data stay plain |
 | **Apps on and off (Phase 36)** | Admins turn off apps the family doesn't use (Settings → Apps): gone for everyone from the rail, launcher, Home, search, the calendar week and Bunson, their background work paused, nothing deleted |
@@ -1508,7 +1508,7 @@ Microsoft only (the owner's call), so Entra's Conditional Access always applies 
 change to a sign-in goes in the sign-in audit log (the page's "Recent changes").
 
 **Inviting a grown-up (Phase 40.2b).** Which ways in an install has (passkeys, and Microsoft when
-its `MICROSOFT_*` values are set) is set in `.env`; Settings → Sign-in says which are on, in a
+it is set up) is set in Settings → Integrations or `.env`; Settings → Sign-in says which are on, in a
 sentence rather than a list (the owner's call). An admin, signed in within the last 5 minutes, invites
 someone from Settings → Sign-in: a grown-up already in the household on a PIN, or someone new,
 as Adult or Admin. The app shows a link once; send it to them yourself (it works once, for 48
@@ -1529,8 +1529,9 @@ in My notifications.
 
 **Your own OIDC provider (optional, Phase 40.3).** Families with an identity provider (Google,
 Authentik, Keycloak, Pocket ID…) can sign in with it: register a confidential client there with
-the redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc`, set the four `OIDC_*` values in
-`.env` (see `.env.example`), and restart. It must say whether an email is verified
+the redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc`, then fill in **Settings → Integrations → Another
+sign-in provider** and restart when the page offers it. The four `OIDC_*` values in `.env` (see
+`.env.example`) do the same and win over the page. It must say whether an email is verified
 (`email_verified` in its ID token or userinfo response) for invites to use it. At start the
 app checks it can reach the provider; if it can't, the app starts without it and the sign-in page
 just doesn't offer it until a restart (the owner's call). Nobody gets in through it uninvited:
@@ -1540,7 +1541,8 @@ provider has confirmed and that matches the invite's (a reset's link stays passk
 Signing out leaves the app, not the provider; "sign in again" asks the provider to check again
 (it may not). Admins change the role of, or take away, an OIDC person's sign-in in Settings →
 Sign-in like a passkey person's (there's nothing to reset). Switching to a different provider
-later means everyone on it is invited again.
+later means everyone on it is invited again. While anyone signs in with one, Settings →
+Integrations refuses a different one; only `.env` can switch it.
 
 **Microsoft (optional).** Sign-in is pinned to the family's single Entra tenant. Role (**Admin** or **Adult**) comes
 from an Entra **App Role** assigned to your Microsoft account — not a guess by the app —

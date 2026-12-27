@@ -4,6 +4,12 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     await import("./sentry.server.config");
     const { describeError, log } = await import("./lib/observability/log");
+    // Sign-in settings saved in Settings → Integrations, before anything below (or lib/auth.ts)
+    // reads them. Not during `next build`, which has no database.
+    if (process.env.NEXT_PHASE !== "phase-production-build") {
+      const { applyStoredSignInWhenReady } = await import("./lib/integrations/at-start");
+      await applyStoredSignInWhenReady();
+    }
     // Phase 40.1b: a half-set Microsoft sign-in stops the server here, at start, with the
     // missing settings named, rather than on the first signed-in request.
     const { microsoftConfigFrom } = await import("./lib/microsoft-config");

@@ -3292,3 +3292,35 @@ files). Part 2 moves Microsoft 365 and the OpenID Connect provider.
 - **Tests:** `lib/integrations/check.test.ts`, `lib/integrations/settings.db.test.ts`,
   `lib/documents/documents.test.ts`, `lib/settings-hub.test.ts`, and "an admin sets up an
   integration" in `e2e/smoke.spec.ts`.
+
+### After Phase 70: Settings → Integrations, part 2
+
+Changed 2026-12-26 (the owner's request, as part 1). Microsoft 365 and the OpenID Connect provider
+are set up in the app.
+
+- **At start:** `instrumentation.ts` calls `applyStoredSignInWhenReady`
+  (`lib/integrations/at-start.ts`), which copies the stored `MICROSOFT_*` and `OIDC_*` settings into
+  `process.env` before `lib/auth.ts` loads. Code that reads them didn't change. The server's file
+  wins, a whole service at a time. It waits up to a minute for the database, then in production ends
+  the process so Docker starts it again.
+- **Bad stored settings** leave that provider off and log `integrations.not_applied`. A half-set
+  server file still stops the app, as before.
+- **A change waits for a restart**, because Better Auth is built once. The page says so and offers
+  **Restart now** when `APP_RESTARTS=1`, which `docker-compose.prod.yml` sets beside its restart
+  policy. The process sends itself SIGTERM, with a 10-second limit.
+- **Checked before saving:** Microsoft is asked for the app's own token (`microsoft-probe.ts`); the
+  other provider's discovery document is read (`checkOidcDiscovery`). Neither shows that the redirect
+  address is registered, and the second doesn't test the client secret.
+- **An admin with a passkey is required** to save or remove either one (the owner's call), so a wrong
+  setting can't lock everyone out.
+- **The same provider only, while anyone signs in with it** (`provider-guard.ts`): accounts are
+  stored as "this provider's person N", so an admin who pointed the app at their own server could sign
+  in as another grown-up and open a private money jar. The last provider the app ran with is kept,
+  sealed, as `provider:<service>`. It is checked on save and again at start.
+- **Secrets are never shown again.** The page says only whether one is saved. An empty box keeps the
+  saved one while the ids and address are unchanged; with a new address it must be typed again, so a
+  saved secret can't be sent to a new address.
+- **The installer still asks about Microsoft**, for unattended installs, and says the app can do it
+  later.
+- **Tests:** `lib/integrations/check.test.ts`, `lib/integrations/settings.db.test.ts`, and "an admin
+  sets up an integration" in `e2e/smoke.spec.ts`.

@@ -140,7 +140,7 @@ if [ -r "$ENV_FILE" ]; then
   if grep -q '^DEV_AUTH=' "$ENV_FILE"; then fail "DEV_AUTH is in familyos.env" "Remove it: the app refuses to start with it."; fi
   ms=0
   for key in MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET MICROSOFT_TENANT_ID; do [ -z "$(setting "$key")" ] || ms=$((ms + 1)); done
-  case "$ms" in 0) say_info "Microsoft sign-in off" ;; 3) pass "Microsoft sign-in settings" ;; *) fail "Microsoft sign-in: $ms of 3 settings" "Set all three MICROSOFT_* or none: a partial set stops the app." ;; esac
+  case "$ms" in 0) say_info "Microsoft sign-in not set here (Settings → Integrations can set it)" ;; 3) pass "Microsoft sign-in settings" ;; *) fail "Microsoft sign-in: $ms of 3 settings" "Set all three MICROSOFT_* or none: a partial set stops the app." ;; esac
 else
   fail "Can't read $ENV_FILE" "Run this with sudo, or as $OWNER."
 fi
