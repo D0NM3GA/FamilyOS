@@ -5,6 +5,7 @@ import { getGraphToken, graphWithToken, type Graph } from "@/lib/graph/client";
 import { captureError } from "@/lib/observability";
 import { appOn } from "@/lib/app-switches";
 import { classify, directSenders, groceryStore, parseOrder, senderVerified } from "./parse";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { matchJarOrders, recordOrder, seenHashes } from "./orders";
 
 /**
@@ -86,6 +87,7 @@ export async function runOrderScan(opts: { personId: string; jarId: string; grap
     return { found: 0, skipped: 0, error: null };
   }
 
+  const env = await serviceEnv();
   const lookBack = new Date(now.getTime() - FIRST_LOOK_BACK_DAYS * DAY);
   const since = scan.cursor ?? lookBack;
   let cursor = scan.cursor;
@@ -99,7 +101,7 @@ export async function runOrderScan(opts: { personId: string; jarId: string; grap
 
   /** Reads one message if it's an unread order email. False when the run must stop. */
   const read = async (m: Message): Promise<boolean> => {
-    const c = classify(m.from?.emailAddress?.address ?? "", m.subject ?? "");
+    const c = classify(m.from?.emailAddress?.address ?? "", m.subject ?? "", env);
     if (!c) return true;
     const hash = sha(m.internetMessageId || m.id);
     if (skippedSeen.has(hash) || (await seenHashes(prisma, opts.jarId, [hash])).size) return true;
@@ -124,7 +126,7 @@ export async function runOrderScan(opts: { personId: string; jarId: string; grap
 
   try {
     // 1. The direct senders, filtered by Graph, oldest first, from the cursor.
-    const filter = `receivedDateTime ge ${since.toISOString()} and (${directSenders().map((s) => `from/emailAddress/address eq '${s}'`).join(" or ")})`;
+    const filter = `receivedDateTime ge ${since.toISOString()} and (${directSenders(env).map((s) => `from/emailAddress/address eq '${s}'`).join(" or ")})`;
     let path: string | null = `/me/messages?${new URLSearchParams({ $filter: filter, $orderby: "receivedDateTime asc", $select: SELECT, $top: "50" })}`;
     let pages = 0;
     outer: while (path && pages < MAX_PAGES) {
@@ -141,7 +143,7 @@ export async function runOrderScan(opts: { personId: string; jarId: string; grap
     // 2. Relayed senders can't be filtered by address: a short search (by relevance) over
     //    the whole look-back window, not the cursor, so a run capped by step 1 can't skip
     //    past them; the hashes keep it from reading anything twice.
-    const store = groceryStore();
+    const store = groceryStore(env);
     if (store && bodies < MAX_BODIES) {
       await renew();
       const page = await get<Page>(opts.graph, `/me/messages?${new URLSearchParams({ $search: `"${store.name} Order Confirmation"`, $select: SELECT, $top: "25" })}`);

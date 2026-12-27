@@ -13,6 +13,7 @@ import { backLink, btn, card, field } from "@/components/styles";
 import { centsToInput, formatMoney } from "@/lib/money";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { groceryStore } from "@/lib/finance/order-mail/parse";
 
 export const metadata: Metadata = { title: "Jar settings" };
@@ -86,7 +87,7 @@ export default async function JarSettingsPage({
   const skippedWhere = skippedIn ? skippedIn.name : `another jar ${sf?.createdBy?.firstName ?? "the person who connected it"} is in`;
   // Phase 50: the member's own group chats, only while choosing (it's a Microsoft call).
   const chatList = shown.pick === "1" && teamsLink?.teamsAppId ? await myGroupChats() : null;
-  const grocer = groceryStore();
+  const grocer = groceryStore(await serviceEnv());
   const orderStores = grocer ? `Amazon, Apple and ${grocer.name}` : "Amazon and Apple";
   const memberEmails = chatList?.ok ? await jarMemberEmails(jar) : new Set<string>();
   const when = (d: Date | null) => (d ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "not yet");

@@ -24,6 +24,7 @@ const base: HubFacts = {
   outlookOn: false,
   outlookSync: null,
   outlookCopies: null,
+  integrations: { on: 0, unreadable: false },
   lastBackup: null,
   now: NOW,
 };
@@ -38,7 +39,7 @@ describe("the Settings hub", () => {
 
   test("an admin sees every group, each saying who it changes things for", () => {
     const groups = buildHub(base);
-    expect(groups.map((g) => g.id)).toEqual(["you", "family", "look", "connect"]);
+    expect(groups.map((g) => g.id)).toEqual(["you", "family", "look", "integrations", "data"]);
     for (const g of groups) expect(g.scope).toMatch(/changes/i);
     expect(groups[0].scope).toBe("Only changes things for you");
   });
@@ -50,6 +51,7 @@ describe("the Settings hub", () => {
     expect(ids).not.toContain("make-it-yours");
     expect(ids).not.toContain("apps");
     expect(ids).not.toContain("alerts");
+    expect(ids).not.toContain("integrations");
     expect(ids).toEqual(expect.arrayContaining(["notifications", "starting-views", "data"]));
     expect(buildHub({ ...base, admin: false }).find((g) => g.id === "family")?.scope).toBe("Changes things for everyone");
   });
@@ -77,6 +79,12 @@ describe("the Settings hub", () => {
     expect(tile("alerts", { alertsTeams: true, alertsEmail: true })?.status).toEqual({ text: "On: Teams and email", tone: "ok" });
     expect(tile("notifications", { phones: 2 })?.status).toEqual({ text: "On for 2 phones", tone: "ok" });
     expect(tile("apps", { appsHidden: 2 })?.status?.text).toBe("2 hidden");
+  });
+
+  test("integrations: how many, and one that can't be read", () => {
+    expect(tile("integrations")?.status).toEqual({ text: "None set up", tone: "neutral" });
+    expect(tile("integrations", { integrations: { on: 2, unreadable: false } })?.status).toEqual({ text: "2 set up", tone: "ok" });
+    expect(tile("integrations", { integrations: { on: 2, unreadable: true } })?.status?.tone).toBe("attention");
   });
 
   test("backups: none, recent, and stale", () => {

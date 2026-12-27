@@ -8,11 +8,11 @@
  * food. Data is ODbL; the item sheet credits it.
  */
 
+import { serviceEnv } from "@/lib/integrations/settings";
 import { outboundUserAgent } from "@/lib/user-agent";
 import { OPEN_FOOD_FACTS_IMAGES } from "@/lib/security/csp";
 
 const BASE = "https://world.openfoodfacts.org";
-const USER_AGENT = outboundUserAgent();
 // fetch() has no default overall timeout (Node's undici headers timeout is 300s) — without
 // this, a stalled request (a phone with one bar of signal, standing in a store) hangs the
 // caller for minutes instead of degrading to the "couldn't find it, add by hand" path
@@ -37,7 +37,7 @@ export async function lookupBarcode(barcode: string): Promise<OffProduct | null>
   try {
     const res = await fetch(
       `${BASE}/api/v3/product/${encodeURIComponent(code)}?product_type=all&fields=code,product_name,brands,image_url,quantity`,
-      { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) },
+      { headers: { "User-Agent": outboundUserAgent(await serviceEnv()) }, signal: AbortSignal.timeout(TIMEOUT_MS) },
     );
     if (!res.ok) return null;
 

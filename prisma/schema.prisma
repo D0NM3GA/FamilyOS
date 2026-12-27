@@ -820,6 +820,9 @@ enum SignInEventKind {
   BREAK_GLASS_OFF
   /// 53: an admin set or cleared the mailbox alert email comes from (detail: the address).
   ALERT_MAILBOX_SET
+  /// An admin saved or removed an outside service's settings in Settings → Integrations (detail:
+  /// the service, and "removed" when it was). Never the settings themselves.
+  INTEGRATION_CHANGED
   /// 67a: someone signed one of their own devices out (detail "one device") or every other one
   /// ("everywhere else"); an admin signed someone out on every device.
   SIGNED_OUT_ELSEWHERE
@@ -2721,9 +2724,10 @@ model FinHoldingValue {
 }
 
 /// Phase 45.2: secrets that belong to the server itself, not to a household: the phone-alert
-/// (VAPID) key pair the server makes when `.env` has none (lib/alerts/vapid.ts). The value is
+/// (VAPID) key pair the server makes when `.env` has none (lib/alerts/vapid.ts), and the outside
+/// services set up in Settings → Integrations (lib/integrations/settings.ts). The value is
 /// encrypted with INTEGRATION_ENCRYPTION_KEY (lib/crypto.ts), its AAD the row's name. Never in
-/// a backup: a restore elsewhere makes its own pair.
+/// a backup: a restore elsewhere makes its own pair, and its services are set up again.
 model ServerSecret {
   name           String   @id
   encryptedValue Bytes

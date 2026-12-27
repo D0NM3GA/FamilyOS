@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isWeatherServiceUrl, parseForecastPeriods } from "./weather";
 
+// The contact email can be stored in the app; these tests run without a database.
+vi.mock("@/lib/integrations/settings", () => ({ serviceEnv: async () => process.env }));
+
 // Trimmed from a real, live api.weather.gov response captured during Phase 11's scope and
 // implementation review — 14 periods (7 days, day/night split), a startTime carrying the
 // location's own UTC offset, and (added deliberately, since no live sample happened to

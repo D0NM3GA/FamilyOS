@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DocumentError, analyzeDocument, checkEndpoint } from "./client";
+import { describe, expect, it, vi } from "vitest";
+import { DocumentError, analyzeDocument, checkEndpoint, probeEndpoint } from "./client";
 import { parseReceipt, toCents } from "./receipt";
 
 const ENDPOINT = "https://familyos-docs.cognitiveservices.azure.com/";
@@ -38,15 +38,6 @@ describe("checkEndpoint", () => {
 });
 
 describe("analyzeDocument", () => {
-  const saved = process.env.DOCINTEL_ENDPOINT;
-  beforeEach(() => {
-    process.env.DOCINTEL_ENDPOINT = ENDPOINT;
-  });
-  afterEach(() => {
-    if (saved === undefined) delete process.env.DOCINTEL_ENDPOINT;
-    else process.env.DOCINTEL_ENDPOINT = saved;
-  });
-
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const base = { token: async () => "T", sleep: async () => {} };
@@ -64,7 +55,7 @@ describe("analyzeDocument", () => {
       return calls.filter((c) => c.method === "GET").length === 1 ? json({ status: "running" }) : json({ status: "succeeded", analyzeResult: { ok: 1 } });
     }) as unknown as typeof fetch;
 
-    expect(await analyzeDocument({ model: "prebuilt-receipt", bytes }, { ...base, fetchFn })).toEqual({ ok: 1 });
+    expect(await analyzeDocument({ model: "prebuilt-receipt", bytes, endpoint: ENDPOINT }, { ...base, fetchFn })).toEqual({ ok: 1 });
     expect(calls[0].url).toBe(`${ENDPOINT}documentintelligence/documentModels/prebuilt-receipt:analyze?api-version=2024-11-30`);
     expect(calls.every((c) => c.redirect === "error" && c.auth === "Bearer T")).toBe(true);
     expect(calls.map((c) => c.method)).toEqual(["POST", "GET", "GET", "DELETE"]);
@@ -75,13 +66,13 @@ describe("analyzeDocument", () => {
     const fetchFn = vi.fn(async () =>
       new Response(null, { status: 202, headers: { "operation-location": "https://evil.example/documentintelligence/x" } }),
     ) as unknown as typeof fetch;
-    await expect(analyzeDocument({ model: "prebuilt-receipt", bytes }, { ...base, fetchFn })).rejects.toThrow(DocumentError);
+    await expect(analyzeDocument({ model: "prebuilt-receipt", bytes, endpoint: ENDPOINT }, { ...base, fetchFn })).rejects.toThrow(DocumentError);
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it("errors are fixed text: the service's body never reaches the message", async () => {
     const fetchFn = vi.fn(async () => json({ error: { message: "SECRET-MARKER line items" } }, 400)) as unknown as typeof fetch;
-    const err = await fail(analyzeDocument({ model: "prebuilt-receipt", bytes }, { ...base, fetchFn }));
+    const err = await fail(analyzeDocument({ model: "prebuilt-receipt", bytes, endpoint: ENDPOINT }, { ...base, fetchFn }));
     expect(err).toBeInstanceOf(DocumentError);
     expect(String(err.message)).not.toContain("SECRET-MARKER");
     expect(err.message).toContain("400");
@@ -89,25 +80,48 @@ describe("analyzeDocument", () => {
 
   it("busy, refused, failed and not configured are told apart", async () => {
     const kind = async (res: Response) =>
-      (await fail(analyzeDocument({ model: "prebuilt-receipt", bytes }, { ...base, fetchFn: (async () => res) as unknown as typeof fetch }))).kind;
+      (await fail(analyzeDocument({ model: "prebuilt-receipt", bytes, endpoint: ENDPOINT }, { ...base, fetchFn: (async () => res) as unknown as typeof fetch }))).kind;
     expect(await kind(new Response(null, { status: 429 }))).toBe("busy");
     expect(await kind(new Response(null, { status: 403 }))).toBe("refused");
-    delete process.env.DOCINTEL_ENDPOINT;
-    expect(await kind(new Response(null, { status: 202 }))).toBe("notConfigured");
+    expect((await fail(analyzeDocument({ model: "prebuilt-receipt", bytes, endpoint: undefined }, base))).kind).toBe("notConfigured");
   });
 
   it("a failed analysis and a run past the deadline both end", async () => {
     let t = 0;
     const started = () => new Response(null, { status: 202, headers: { "operation-location": `${ENDPOINT}documentintelligence/r/1` } });
     const failed = vi.fn(async (_u: unknown, init?: RequestInit) => (init?.method === "POST" ? started() : json({ status: "failed" }))) as unknown as typeof fetch;
-    expect((await fail(analyzeDocument({ model: "prebuilt-receipt", bytes }, { ...base, fetchFn: failed }))).kind).toBe("failed");
+    expect((await fail(analyzeDocument({ model: "prebuilt-receipt", bytes, endpoint: ENDPOINT }, { ...base, fetchFn: failed }))).kind).toBe("failed");
 
     const forever = vi.fn(async (_u: unknown, init?: RequestInit) => (init?.method === "POST" ? started() : json({ status: "running" }))) as unknown as typeof fetch;
     const err = await fail(analyzeDocument(
-      { model: "prebuilt-receipt", bytes },
+      { model: "prebuilt-receipt", bytes, endpoint: ENDPOINT },
       { ...base, fetchFn: forever, now: () => t, sleep: async (ms) => void (t += ms) },
     ));
     expect(err.kind).toBe("timeout");
+  });
+});
+
+describe("probeEndpoint", () => {
+  const ask = (res: () => Promise<Response>, token = async () => "T") => {
+    const fetchFn = vi.fn(res) as unknown as typeof fetch;
+    return { fetchFn, result: probeEndpoint(new URL(ENDPOINT), { fetchFn, token }) };
+  };
+
+  it("asks the resource about the receipt model, and says nothing when it answers", async () => {
+    const { fetchFn, result } = ask(async () => new Response("{}", { status: 200 }));
+    expect(await result).toBeNull();
+    const [url, init] = vi.mocked(fetchFn).mock.calls[0];
+    expect(String(url)).toBe(`${ENDPOINT}documentintelligence/documentModels/prebuilt-receipt?api-version=2024-11-30`);
+    expect(init).toMatchObject({ redirect: "error", headers: { Authorization: "Bearer T" } });
+  });
+
+  it("says which part is wrong, never quoting the service", async () => {
+    expect(await ask(async () => new Response("MARKER", { status: 403 })).result).toMatch(/role/);
+    expect(await ask(async () => Promise.reject(new Error("MARKER"))).result).toMatch(/Nothing answered/);
+    expect(await ask(async () => new Response("MARKER", { status: 500 })).result).toBe("Azure answered with an error (500). Check the address, or try again in a few minutes.");
+    const noToken = ask(async () => new Response(null), async () => Promise.reject(new Error("MARKER")));
+    expect(await noToken.result).toMatch(/Microsoft 365/);
+    expect(noToken.fetchFn).not.toHaveBeenCalled();
   });
 });
 

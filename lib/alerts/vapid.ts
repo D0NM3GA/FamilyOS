@@ -1,6 +1,7 @@
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { log } from "@/lib/observability/log";
 import { checkVapid, generateVapidKeys, isVapidSubject, vapidConfig, type Vapid } from "./webpush";
 
@@ -21,7 +22,8 @@ export type VapidState =
 const envHasKeys = (env: Record<string, string | undefined>) => Boolean(env.VAPID_PUBLIC_KEY?.trim() || env.VAPID_PRIVATE_KEY?.trim());
 
 /**
- * Who runs this server, for push services: `mailto:` CONTACT_EMAIL, else the app's own address
+ * Who runs this server, for push services: `mailto:` CONTACT_EMAIL
+ * (the server's file, or Settings → Integrations), else the app's own address
  * when it's `https://` (the owner's call, 2026-10-22: no family email to Apple, Google or
  * Mozilla unless someone chose to set one). Null on a plain-http install with no contact
  * address: push services want one, so phone alerts stay off there.
@@ -73,7 +75,8 @@ async function createStored(): Promise<StoredPair | "unreadable" | null> {
  * it's asked, so a page showing "This phone" can hand its public key to the browser; the
  * unique name and the read-back in createStored make that safe for concurrent first requests.
  */
-export async function getVapidState(env: Record<string, string | undefined> = process.env): Promise<VapidState> {
+export async function getVapidState(given?: Record<string, string | undefined>): Promise<VapidState> {
+  const env = given ?? (await serviceEnv());
   // A VAPID_SUBJECT that isn't mailto: or https: is the server owner's to fix; it says nothing
   // about the keys, so it must never look like unreadable keys (whose fix clears every phone).
   if (env.VAPID_SUBJECT?.trim() && !isVapidSubject(env.VAPID_SUBJECT.trim())) return { ok: false, reason: "badSubject" };

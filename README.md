@@ -176,10 +176,10 @@ machine too; what matters is in docs/PLAN.md and docs/BUILD.md.
 | `FAMILY_CALENDAR_NAME` | Optional default: the exact name of the calendar Home shows, e.g. a synced Google Calendar, for anyone who hasn't picked one in Settings → Calendar on Home (each Microsoft grown-up can). Unset → their main Outlook calendar |
 | `ALERT_MAILBOX` | Fallback for the shared mailbox alert emails come from (see Alerts); the mailbox set in Settings → Alerts → Email wins. Neither → email alerts unavailable |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Optional phone push keys (`node scripts/generate-vapid.mjs`) and contact. Empty → the server makes and keeps its own, with `CONTACT_EMAIL` or the `https://` `BETTER_AUTH_URL` as the contact (see Alerts) |
-| `DOCINTEL_ENDPOINT` | Azure AI Document Intelligence custom-subdomain endpoint for receipt prices (see Receipts). Empty → "Snap the receipt" explains it isn't set up |
+| `DOCINTEL_ENDPOINT` | Azure AI Document Intelligence custom-subdomain endpoint for receipt prices (see Receipts). Also in Settings → Integrations; set here, this wins. Neither → "Snap the receipt" explains it isn't set up |
 | `DEV_AUTH` | **Temporary, local only.** `1` shows the dev test sign-in on localhost (docs/BUILD.md "Dev sign-in"); never set in production |
 | `BACKGROUND_JOBS` | Background jobs (money syncs and alerts, every 30 minutes). Unset → on in production, off in development; `1` on, `0` off |
-| `CONTACT_EMAIL` | Contact address outside services ask for in the User-Agent (api.weather.gov, Open Food Facts). Empty → a placeholder |
+| `CONTACT_EMAIL` | Contact address outside services ask for in the User-Agent (api.weather.gov, Open Food Facts). Also in Settings → Integrations; set here, this wins. Neither → a placeholder |
 | `SEED_ADMIN_EMAIL` / `_FIRST_NAME` / `_LAST_NAME` | Who `npm run db:seed` makes the first admin; use your Microsoft sign-in address so your first sign-in links to it |
 | `INTEGRATION_ENCRYPTION_KEY` | 32 random bytes, base64 — encrypts household-level third-party credentials (SimpleFIN, Kroger, ...) at rest. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
 
@@ -1090,9 +1090,10 @@ permission: an Azure role on the one resource is the whole grant.
 2. On the resource: **Access control (IAM) → Add role assignment → Cognitive Services User**
    → members: the **FamilyOS** app (search by its name; it's the enterprise app behind the
    app registration). Role assignments can take about 5 minutes to apply.
-3. Set `DOCINTEL_ENDPOINT` in `.env` to the resource's endpoint, e.g.
-   `DOCINTEL_ENDPOINT="https://familyos-docs.cognitiveservices.azure.com/"`. FamilyOS refuses
-   any other kind of address (it sends a token there).
+3. In **Settings → Integrations → Receipt reading**, paste the resource's endpoint, e.g.
+   `https://familyos-docs.cognitiveservices.azure.com/`, and save. FamilyOS asks the resource
+   first, and refuses any other kind of address (it sends a token there). `DOCINTEL_ENDPOINT` in
+   `.env` sets the same thing and wins.
 4. Optional hardening, once a receipt reads fine: turn off key access so only Entra works:
    ```powershell
    Set-AzCognitiveServicesAccount -ResourceGroupName <group> -Name <resource> -DisableLocalAuth $true
@@ -1336,8 +1337,9 @@ already has read access to your own mail from signing in). Only the order is kep
 order number, date, total, item names), never the email. It reads when you open the jar, at
 most every 6 hours (or **Scan now**), looking back 90 days the first time.
 
-- The grocery store is yours to name: `GROCERY_ORDER_SENDER` (its order emails' address) and
-  `GROCERY_ORDER_STORE` (its name) in `.env`. Its pickup confirmations (Instacart-style) are
+- The grocery store is yours to name, in **Settings → Integrations → Grocery order emails**: its
+  name and its order emails' address (or `GROCERY_ORDER_STORE` and `GROCERY_ORDER_SENDER` in
+  `.env`, which win). Its pickup confirmations (Instacart-style) are
   read only once both are set.
 - An order is put on the charge that paid for it (same total, the retailer's name on the
   charge, within a few days; Amazon up to three weeks; grocery pickup within 15% since you pay at the

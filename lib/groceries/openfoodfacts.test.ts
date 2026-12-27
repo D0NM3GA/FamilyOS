@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { lookupBarcode } from "./openfoodfacts";
 
+// The contact email can be stored in the app; these tests run without a database.
+vi.mock("@/lib/integrations/settings", () => ({ serviceEnv: async () => process.env }));
+
 function jsonResponse(body: unknown, ok = true) {
   return { ok, json: async () => body } as Response;
 }

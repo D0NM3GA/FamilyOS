@@ -24,10 +24,11 @@ export type Retailer = "AMAZON" | "APPLE" | "GROCERY";
 
 /**
  * The family's grocery store, from GROCERY_ORDER_SENDER (its order emails' address) and
- * GROCERY_ORDER_STORE (its name, as its emails and bank rows spell it). Null, and its emails
+ * GROCERY_ORDER_STORE (its name, as its emails and bank rows spell it), in the server's file or
+ * Settings → Integrations: callers pass `await serviceEnv()`. Null, and its emails
  * aren't read, until both are set. The address goes into a Graph filter, so it's checked here.
  */
-export function groceryStore(env: Partial<Record<string, string>> = process.env): { sender: string; domain: string; name: string } | null {
+export function groceryStore(env: Partial<Record<string, string>>): { sender: string; domain: string; name: string } | null {
   const sender = env.GROCERY_ORDER_SENDER?.trim().toLowerCase() ?? "";
   const name = env.GROCERY_ORDER_STORE?.trim() ?? "";
   const m = /^[a-z0-9._+-]{1,64}@([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+)$/.exec(sender);
@@ -83,21 +84,21 @@ const FIXED: Rule[] = [
   { retailer: "APPLE", sender: "no_reply@email.apple.com", domain: "apple.com", subject: /^your receipt from apple/i },
 ];
 
-function rules(env: Partial<Record<string, string>> = process.env): Rule[] {
+function rules(env: Partial<Record<string, string>>): Rule[] {
   const store = groceryStore(env);
   if (!store) return FIXED;
   return [...FIXED, { retailer: "GROCERY", sender: store.sender, domain: store.domain, subject: new RegExp(`${escapeRegExp(store.name)} order confirmation`, "i") }];
 }
 
 /** The direct senders Graph can filter on server-side (relayed ones are found by search). */
-export function directSenders(env: Partial<Record<string, string>> = process.env): string[] {
+export function directSenders(env: Partial<Record<string, string>>): string[] {
   return rules(env).map((r) => r.sender);
 }
 
 export type Classified = { retailer: Retailer; domain: string; relay: string | null };
 
 /** An order email we read, or null for everything else (never opened). */
-export function classify(from: string, subject: string, env: Partial<Record<string, string>> = process.env): Classified | null {
+export function classify(from: string, subject: string, env: Partial<Record<string, string>>): Classified | null {
   const { address, relay } = decodeSender(from);
   const rule = rules(env).find((r) => r.sender === address && r.subject.test(subject.trim()));
   return rule ? { retailer: rule.retailer, domain: rule.domain, relay } : null;

@@ -11,6 +11,7 @@ import { findCategoryByKey } from "@/lib/finance/categories";
 import { leftOutAccountIds } from "@/lib/finance/left-out";
 import { ACTIVITY_MONTH_LIMIT, activityFilters, activityHref, activityWhere, monthSteps } from "@/lib/finance/activity";
 import { isUnrevealed, MAX_REVEAL_DAYS, visibleIssueWhere } from "@/lib/finance/gifts";
+import { serviceEnv } from "@/lib/integrations/settings";
 import { orderItems, ordersOnCharges, retailerName, unmatchedOrders, type OrderView } from "@/lib/finance/order-mail/orders";
 import { scheduleOrderScan } from "@/lib/finance/order-mail/scan";
 import { jarHistory, merchantLabel } from "@/lib/finance/history";
@@ -640,10 +641,10 @@ function Surprise({
 }
 
 /** One order's headline: who, what, when, how much, and whose email it came from. */
-function OrderLine({ order }: { order: OrderView }) {
+async function OrderLine({ order }: { order: OrderView }) {
   return (
     <span className="font-bold">
-      📦 {retailerName(order.retailer)}
+      📦 {retailerName(order.retailer, await serviceEnv())}
       {order.label ? ` · ${order.label}` : ""} · {utcDay(order.orderedOn)}
       {order.totalCents != null && <> · {formatMoney(order.totalCents)}</>}
       {order.person && <span className="font-normal text-muted-foreground"> · {order.person.firstName}&apos;s email</span>}
