@@ -3324,3 +3324,6 @@ are set up in the app.
   later.
 - **Tests:** `lib/integrations/check.test.ts`, `lib/integrations/settings.db.test.ts`, and "an admin
   sets up an integration" in `e2e/smoke.spec.ts`.
+- **Changed 2026-12-27:** **Restart now** is also under the service that changed
+  (`app/(app)/settings/integrations/page.tsx`). The box at the top of the page is off screen after a
+  save further down.
