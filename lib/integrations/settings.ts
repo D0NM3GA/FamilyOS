@@ -3,6 +3,7 @@ import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { log } from "@/lib/observability/log";
+import { appliedAtStart } from "./applied";
 
 /**
  * Settings → Integrations: an outside service's settings, kept in the database so nobody has to
@@ -16,24 +17,51 @@ import { log } from "@/lib/observability/log";
 
 type Env = Record<string, string | undefined>;
 
+type Service = {
+  label: string;
+  keys: readonly string[];
+  /** Never sent back to the page, not even to the admin who typed them. */
+  secrets?: readonly string[];
+  /** Read once, when the app starts (lib/integrations/at-start.ts), so a change waits for a restart. */
+  atStart?: true;
+};
+
 export const SERVICES = {
+  microsoft: {
+    label: "Microsoft 365",
+    keys: ["MICROSOFT_TENANT_ID", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
+    secrets: ["MICROSOFT_CLIENT_SECRET"],
+    atStart: true,
+  },
+  oidc: {
+    label: "Another sign-in provider",
+    keys: ["OIDC_NAME", "OIDC_DISCOVERY_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_SCOPES"],
+    secrets: ["OIDC_CLIENT_SECRET"],
+    atStart: true,
+  },
   receipts: { label: "Receipt reading", keys: ["DOCINTEL_ENDPOINT"] },
   groceryOrders: { label: "Grocery order emails", keys: ["GROCERY_ORDER_SENDER", "GROCERY_ORDER_STORE"] },
   contact: { label: "Contact email", keys: ["CONTACT_EMAIL"] },
-} as const;
+} as const satisfies Record<string, Service>;
 
 export type ServiceId = keyof typeof SERVICES;
 export type ServiceSource = "server" | "app" | "unreadable" | "none";
 export type ServiceState = { source: ServiceSource; values: Record<string, string> };
 
 export const SERVICE_IDS = Object.keys(SERVICES) as ServiceId[];
+export const AT_START = SERVICE_IDS.filter((id) => "atStart" in SERVICES[id]);
+export const secretsOf = (id: ServiceId): readonly string[] => (SERVICES[id] as Service).secrets ?? [];
 export const isServiceId = (id: unknown): id is ServiceId => typeof id === "string" && Object.hasOwn(SERVICES, id);
 
 const rowName = (id: ServiceId) => `integration:${id}`;
 
-/** The service's settings from the server's file, or null when it has none of them. Pure. */
+/**
+ * The service's settings from the server's file, or null when it has none of them. Ones the app
+ * itself put in process.env when it started aren't the file's.
+ */
 export function fromServer(id: ServiceId, env: Env): Record<string, string> | null {
-  const set = SERVICES[id].keys.flatMap((k) => (env[k]?.trim() ? [[k, env[k].trim()] as const] : []));
+  if (env === process.env && appliedAtStart(id)) return null;
+  const set = (SERVICES[id].keys as readonly string[]).flatMap((k) => (env[k]?.trim() ? [[k, env[k].trim()] as const] : []));
   return set.length ? Object.fromEntries(set) : null;
 }
 
@@ -73,10 +101,14 @@ export async function loadServices(env: Env = process.env): Promise<Record<Servi
   return Object.fromEntries(SERVICE_IDS.map((id) => [id, state(id)])) as Record<ServiceId, ServiceState>;
 }
 
-/** The server's settings with the ones stored in the app filled in. */
+/**
+ * The server's settings with the ones stored in the app filled in. The sign-in ones aren't: those
+ * are whatever the app started with, already in process.env.
+ */
 export async function loadServiceEnv(env: Env = process.env): Promise<Env> {
   const merged = { ...env };
-  for (const s of Object.values(await loadServices(env))) if (s.source === "app") Object.assign(merged, s.values);
+  const services = await loadServices(env);
+  for (const id of SERVICE_IDS) if (services[id].source === "app" && !AT_START.includes(id)) Object.assign(merged, services[id].values);
   return merged;
 }
 

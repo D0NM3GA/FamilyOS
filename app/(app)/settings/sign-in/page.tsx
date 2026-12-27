@@ -75,7 +75,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
   const microsoft = microsoftEnabled();
   // Phase 53: straight to where the app's roles are given out (its id kept by the last check).
   const rolesUrl = entra ? entraUsersAndGroupsUrl(entra.servicePrincipalId, process.env.MICROSOFT_CLIENT_ID?.trim()) : null;
-  // Phase 40.3: the ways in, in a sentence (the owner's call: providers live in .env).
+  // Phase 40.3: the ways in, in a sentence (set in Settings → Integrations or .env).
   const ways = [microsoft ? "Microsoft" : null, provider?.name ?? null, "a passkey"].filter(Boolean) as string[];
   const waysText = ways.length === 1 ? ways[0] : `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)}`;
   // Own keys only: "__proto__" and friends aren't codes (Fable's review).
@@ -87,7 +87,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
         {back}
         <h1 className="text-xl font-semibold text-foreground">Sign-in</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          This install signs people in with {waysText} (set in the server&apos;s settings). Invite a grown-up to sign in on
+          This install signs people in with {waysText} (set in Settings → Integrations). Invite a grown-up to sign in on
           their own{provider ? ` with a passkey or ${provider.name}` : " with a passkey"}: once they do, their tile opens only
           when they sign in themselves, not with a PIN. {microsoft ? "People who sign in with Microsoft are added and removed in Entra. " : ""}
           You aren&apos;t listed here: your passkeys are in My passkeys, and another admin can change your sign-in.

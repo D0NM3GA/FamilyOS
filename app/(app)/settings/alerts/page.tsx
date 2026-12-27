@@ -82,7 +82,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       <section className="space-y-3 rounded-lg bg-card p-4 shadow-sm ring-1 ring-border">
         <h2 className="text-base font-semibold">Teams for the family</h2>
         {!teamsApp ? (
-          <p className="text-sm text-muted-foreground">Teams alerts need Microsoft 365 sign-in set up on this install (see the admin guide).</p>
+          <p className="text-sm text-muted-foreground">Teams alerts need Microsoft 365 sign-in set up first, in Settings → Integrations.</p>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">

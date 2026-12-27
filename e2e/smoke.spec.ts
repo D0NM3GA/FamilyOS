@@ -189,6 +189,15 @@ test("an admin sets up an integration, and removes it again", async () => {
   await store.getByRole("button", { name: "Save Grocery order emails" }).click();
   await expect(store.getByRole("alert")).toContainText("name can be");
   await expect(store.getByRole("status")).toHaveCount(0);
+  // Microsoft's ids are checked here before Microsoft is asked, and the secret box stays a password's.
+  const microsoft = page.locator("section", { has: page.getByRole("heading", { name: "Microsoft 365" }) });
+  await expect(microsoft).toContainText("/api/auth/callback/microsoft");
+  await microsoft.getByLabel("Directory (tenant) ID").fill("common");
+  await microsoft.getByLabel("Application (client) ID").fill("11111111-2222-4333-8444-555555555555");
+  await expect(microsoft.getByLabel("Client secret")).toHaveAttribute("type", "password");
+  await microsoft.getByLabel("Client secret").fill("made-up");
+  await microsoft.getByRole("button", { name: "Save Microsoft 365" }).click();
+  await expect(microsoft.getByRole("alert")).toContainText("tenant ID");
   await page.goto("/settings/sign-in");
   await expect(page.getByText("changed an integration (Grocery order emails, removed)")).toBeVisible();
   problems.expectNone();

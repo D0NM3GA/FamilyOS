@@ -6,7 +6,7 @@ import { ConfirmAction, SubmitButton } from "@/components/submit";
 import { btnPrimary, field, fieldLabel } from "@/components/styles";
 import { removeIntegration, saveIntegration, type IntegrationState } from "./actions";
 
-export type ServiceField = { name: string; label: string; value: string; type?: "text" | "email" | "url"; placeholder?: string };
+export type ServiceField = { name: string; label: string; value: string; type?: "text" | "email" | "url" | "password"; placeholder?: string; optional?: boolean };
 
 /** One service's boxes and Save, and Remove once it's set up here. */
 export function ServiceForm({ service, title, fields, saved, removeQuestion }: { service: string; title: string; fields: ServiceField[]; saved: boolean; removeQuestion: string }) {
@@ -32,9 +32,9 @@ export function ServiceForm({ service, title, fields, saved, removeQuestion }: {
               type={f.type ?? "text"}
               defaultValue={f.value}
               placeholder={f.placeholder}
-              required
+              required={!f.optional}
               maxLength={300}
-              autoComplete="off"
+              autoComplete={f.type === "password" ? "new-password" : "off"}
               autoCapitalize="none"
               spellCheck={false}
               className={`${field} w-full`}

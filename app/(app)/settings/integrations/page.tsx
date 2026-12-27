@@ -3,14 +3,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { backupSignInState, isOwnSignIn, isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { appOn } from "@/lib/app-switches";
-import { microsoftEnabled, oidcSignIn } from "@/lib/auth";
+import { microsoftEnabled } from "@/lib/auth";
 import { isAdmin } from "@/lib/authz";
 import { NEW_WAY_IN_SECONDS } from "@/lib/fresh-sign-in";
-import { loadServices, SERVICES, type ServiceId, type ServiceSource } from "@/lib/integrations/settings";
+import { oidcPreflightFailed } from "@/lib/oidc-preflight";
+import { signInsWith } from "@/lib/integrations/provider-guard";
+import { canRestart, waitingForRestart } from "@/lib/integrations/restart";
+import { AT_START, loadServices, secretsOf, SERVICES, type ServiceId, type ServiceSource } from "@/lib/integrations/settings";
 import { prisma } from "@/lib/prisma";
 import { signedInWithin } from "@/lib/session";
 import { SignInAgain } from "@/components/sign-in-again";
 import { backLink, btn } from "@/components/styles";
+import { RestartNow } from "./restart-now";
 import { ServiceForm, type ServiceField } from "./service-form";
 
 export const metadata = { title: "Integrations" };
@@ -28,6 +32,26 @@ const STATUS: Record<ServiceSource, { text: string; tone: string }> = {
 type Copy = { about: ReactNode; fields: (Omit<ServiceField, "value"> & { name: string })[]; removeQuestion: string };
 
 const COPY: Record<ServiceId, Copy> = {
+  microsoft: {
+    about: "Sign-in with Microsoft, Outlook calendars, Teams, alert email and receipt reading, through your own app registration in Entra. Saving checks the three with Microsoft first. The admin guide has the steps in Entra.",
+    fields: [
+      { name: "MICROSOFT_TENANT_ID", label: "Directory (tenant) ID" },
+      { name: "MICROSOFT_CLIENT_ID", label: "Application (client) ID" },
+      { name: "MICROSOFT_CLIENT_SECRET", label: "Client secret (its Value)", type: "password" },
+    ],
+    removeQuestion: "Turn Microsoft 365 off? Outlook, Teams, alert email and receipt reading stop.",
+  },
+  oidc: {
+    about: "Google, Authentik, Pocket ID or any other OpenID Connect provider. It puts a second button on the sign-in page. Saving reads the provider's settings first; a wrong client ID or secret only shows at the first sign-in.",
+    fields: [
+      { name: "OIDC_NAME", label: "Its name, for the button", placeholder: "Google" },
+      { name: "OIDC_DISCOVERY_URL", label: "Discovery address", type: "url", placeholder: "https://accounts.google.com/.well-known/openid-configuration" },
+      { name: "OIDC_CLIENT_ID", label: "Client ID" },
+      { name: "OIDC_CLIENT_SECRET", label: "Client secret", type: "password" },
+      { name: "OIDC_SCOPES", label: "Scopes (empty: openid email profile)", optional: true },
+    ],
+    removeQuestion: "Turn this sign-in off?",
+  },
   receipts: {
     about: "Reads the prices off a photo of a receipt with your own Azure Document Intelligence. The app signs in with its Microsoft 365 registration, so there's no key to paste. Saving asks Azure first, and sends no photo.",
     fields: [{ name: "DOCINTEL_ENDPOINT", label: "Address of the Azure resource", type: "url", placeholder: "https://your-name.cognitiveservices.azure.com/" }],
@@ -84,17 +108,21 @@ export default async function IntegrationsPage() {
     );
   }
 
-  const [services, fresh, signIn, provider, money, school, calendar, own] = await Promise.all([
+  const [services, fresh, signIn, microsoftSignIns, oidcSignIns, money, school, calendar, own] = await Promise.all([
     loadServices(),
     signedInWithin(NEW_WAY_IN_SECONDS),
     backupSignInState(profile),
-    oidcSignIn(),
+    signInsWith("microsoft"),
+    signInsWith("oidc"),
     appOn(profile.householdId, "money"),
     appOn(profile.householdId, "school"),
     appOn(profile.householdId, "calendar"),
     isOwnSignIn(profile),
   ]);
   const microsoft = microsoftEnabled();
+  const waiting = waitingForRestart(services);
+  const restartable = canRestart();
+  const signIns = { microsoft: microsoftSignIns, oidc: oidcSignIns };
   // Only the viewer's own jars: being an admin says nothing about anyone else's (lib/finance/access.ts).
   const jars =
     money && own
@@ -105,6 +133,7 @@ export default async function IntegrationsPage() {
         })
       : [];
 
+  const appAddress = (process.env.BETTER_AUTH_URL || "http://localhost:3000").replace(/\/+$/, "");
   const elsewhere = [
     { href: "/settings/alerts", title: "Teams, email and phone alerts", about: "Who hears about store orders, and how." },
     ...(school ? [{ href: "/school/feeds", title: "School calendars", about: "A school's own calendar link." }] : []),
@@ -134,31 +163,38 @@ export default async function IntegrationsPage() {
         </div>
       )}
 
-      <section className={box}>
-        <Heading source={microsoft ? "server" : "none"}>Microsoft 365</Heading>
-        <p className={muted}>
-          Sign-in with Microsoft, Outlook calendars, Teams, alert email and receipt reading. It&apos;s set in the server&apos;s
-          settings file; the admin guide has the steps.
-        </p>
-      </section>
-
-      <section className={box}>
-        <Heading source={provider ? "server" : "none"}>{provider ? `Sign-in with ${provider.name}` : "Sign-in with another provider"}</Heading>
-        <p className={muted}>
-          Google, Authentik or any other OpenID Connect provider. It&apos;s set in the server&apos;s settings file; the admin guide
-          has the steps.
-        </p>
-      </section>
+      {waiting.length > 0 && (
+        <section className={box}>
+          <h2 className="text-base font-semibold">Waiting for a restart</h2>
+          <p className={muted}>
+            {waiting.map((id) => SERVICES[id].label).join(" and ")} changed. Sign-in settings are read when the app starts.
+            {!restartable && " Restart the app on the server to use the new ones."}
+          </p>
+          {restartable && fresh && <RestartNow />}
+        </section>
+      )}
 
       {(Object.keys(COPY) as ServiceId[]).map((id) => {
         const { source, values } = services[id];
         const { about, fields, removeQuestion } = COPY[id];
+        const secrets = secretsOf(id);
+        const people = id === "microsoft" || id === "oidc" ? signIns[id] : 0;
         const title = SERVICES[id].label;
         const needsMicrosoft = id === "receipts" && !microsoft;
         return (
           <section key={id} className={box}>
             <Heading source={source}>{title}</Heading>
             <p className={muted}>{about}</p>
+            {AT_START.includes(id) && source !== "server" && (
+              <p className={muted}>
+                Redirect address to register there: <code className="break-all text-foreground">{`${appAddress}/api/auth/callback/${id}`}</code>
+              </p>
+            )}
+            {id === "oidc" && oidcPreflightFailed() && (
+              <p role="alert" className="text-sm text-destructive">
+                It couldn&apos;t be reached when the app last started, so its button is hidden until the next restart.
+              </p>
+            )}
             {source === "unreadable" && (
               <p role="alert" className="text-sm text-destructive">
                 What was saved can&apos;t be read since the server&apos;s encryption key changed, so this is off. Save it again.
@@ -169,7 +205,7 @@ export default async function IntegrationsPage() {
                 {fields.map((f) => (
                   <div key={f.name}>
                     <dt className="text-muted-foreground">{f.label}</dt>
-                    <dd className="break-all font-medium text-foreground">{values[f.name] || "Missing"}</dd>
+                    <dd className="break-all font-medium text-foreground">{secrets.includes(f.name) ? (values[f.name] ? "Saved, not shown" : "Missing") : values[f.name] || (f.optional ? "The usual ones" : "Missing")}</dd>
                   </div>
                 ))}
               </dl>
@@ -182,9 +218,14 @@ export default async function IntegrationsPage() {
                 <ServiceForm
                   service={id}
                   title={title}
-                  fields={fields.map((f) => ({ ...f, value: values[f.name] ?? "" }))}
+                  // A secret never leaves the server: only whether there is one.
+                  fields={fields.map((f) =>
+                    secrets.includes(f.name)
+                      ? { ...f, value: "", optional: Boolean(values[f.name]), placeholder: values[f.name] ? "Saved. Leave empty to keep it" : undefined }
+                      : { ...f, value: values[f.name] ?? "" },
+                  )}
                   saved={source !== "none"}
-                  removeQuestion={removeQuestion}
+                  removeQuestion={people ? `${removeQuestion} ${people === 1 ? "1 person signs" : `${people} people sign`} in with it and won't get in that way.` : removeQuestion}
                 />
               )
             )}

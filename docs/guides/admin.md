@@ -112,14 +112,14 @@ that's what [break-glass](#14-break-glass-when-cloudflare-is-down) is for.
 ## 4. Microsoft 365 (optional)
 
 Skip this whole section if the family signs in with passkeys only. Everything here is in the
-[Entra admin center](https://entra.microsoft.com). Microsoft can be added after the first setup:
-`sudo familyos setup --reconfigure` asks again.
+[Entra admin center](https://entra.microsoft.com). Microsoft can be added after the first setup,
+in the app: **Settings → Integrations → Microsoft 365** (section 6).
 
 1. **The app registration**: single-tenant, a Web redirect URI of
    `<BETTER_AUTH_URL>/api/auth/callback/microsoft` (for example
    `https://familyos.example.com/api/auth/callback/microsoft`), a client secret, and the
-   `email` optional claim. The installer asks for its tenant ID, client ID and secret (the three
-   `MICROSOFT_*` settings).
+   `email` optional claim. Its tenant ID, client ID and secret go in
+   Settings → Integrations, or in the installer if you answer Yes to Microsoft there.
 2. **App roles** named exactly `Admin` and `Adult` (a `Kid` role is allowed but gives no access).
    Assign each grown-up one of them. A Microsoft sign-in with neither is turned away. **Give both
    parents `Admin`**: Teams and email alerts go to admins.
@@ -364,8 +364,8 @@ read a file by that name and bake it into the image.
 | `HOME_LAN_IP`, `DNS_PROVIDER` | The server's home-network address, and your DNS company's name in lego's list | Only with `ACCESS_MODE=home`. The DNS company's token goes in `secrets/dns.env` |
 | `PROXY_BIND` | Empty, or an address and port such as `192.168.1.20:3000` | Only with `ACCESS_MODE=proxy`: where your reverse proxy finds the app. Empty means `127.0.0.1:3000`. It's plain http, so use it only on a network you trust |
 | `BREAK_GLASS_LAN_IP` | The VM's home-network address | Section 14 |
-| `MICROSOFT_CLIENT_ID`, `_SECRET`, `_TENANT_ID` | From the Entra app registration | Optional; all three or none (a partial set stops the app at start) |
-| `OIDC_DISCOVERY_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` (and optional `OIDC_SCOPES`) | Your own identity provider | Optional; all four or none. Redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc` |
+| `MICROSOFT_CLIENT_ID`, `_SECRET`, `_TENANT_ID` | From the Entra app registration | Optional; all three or none (a partial set stops the app at start). Settings → Integrations can set them instead |
+| `OIDC_DISCOVERY_URL`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` (and optional `OIDC_SCOPES`) | Your own identity provider | Optional; all four or none. Settings → Integrations can set them instead. Redirect address `<BETTER_AUTH_URL>/api/auth/callback/oidc` |
 | `ALERT_MAILBOX` | The shared mailbox alert emails come from, if it isn't set in Settings → Alerts | Optional (section 11) |
 | `FAMILY_CALENDAR_NAME` | The exact name of a calendar Home shows by default | Optional; each Microsoft grown-up can pick their own in Settings → Calendar on Home |
 | `DOCINTEL_ENDPOINT` | Azure Document Intelligence custom-subdomain endpoint | Optional, for receipt prices (README "Receipts"). Settings → Integrations can set it instead |
@@ -374,15 +374,23 @@ read a file by that name and bake it into the image.
 
 ### Settings → Integrations
 
-Receipt reading, grocery order emails and the contact email can be set in the app instead of this
+Microsoft 365, another sign-in provider, receipt reading, grocery order emails and the contact email can be set in the app instead of this
 file: **Settings → Integrations** (the **Outside services** tile). It lists every outside service,
 says which are set up, and links to the ones with their own page. Bank feeds stay inside each
-money jar, and the page lists only the jars you're in. Microsoft 365 and another sign-in provider
-are still set in this file.
+money jar, and the page lists only the jars you're in.
 
 - **Who can change it:** an admin on their own sign-in from the last 5 minutes. Every admin gets a
   notice, and Settings → Sign-in lists it under **Recent changes**.
-- **Receipt reading is checked first:** the app asks your Azure resource before saving.
+- **Checked first:** the app asks Azure about receipt reading, asks Microsoft about its three
+  values, and reads the other provider's settings, before saving. A redirect address that isn't
+  registered, or a wrong client secret for the other provider, shows only at the first sign-in.
+- **Sign-in settings need a restart.** The page says one is waiting; **Restart now** takes the app
+  away for everyone for about 10 seconds and signs nobody out.
+- **An admin with a passkey comes first.** Without one, the page won't change Microsoft or the other
+  provider, so a mistake can't lock everyone out.
+- **Changing to a different Microsoft tenant or provider** is refused while anyone signs in with the
+  one you have. A new client secret is fine. Only this file can switch it.
+- **Secrets aren't shown again.** Leave the box empty to keep the saved one, or paste a new one.
 - **This file wins:** when it sets a service, the page says **Set on the server** and can't change
   it. To move one into the app, remove it here, run `sudo familyos apply`, then save it on the page.
 - **Where it's kept:** in the database, encrypted with `INTEGRATION_ENCRYPTION_KEY`. The nightly
@@ -493,9 +501,9 @@ whoever is importing can switch it for that file.
 ### How grown-ups sign in
 
 - **Passkeys** (always available): the device's own fingerprint, face or PIN. Nothing to remember.
-- **Microsoft** (when `MICROSOFT_*` is set): roles come from Entra's app roles and are re-checked
+- **Microsoft** (when it is set up): roles come from Entra's app roles and are re-checked
   on every request. People who use Microsoft use only Microsoft.
-- **Your own OIDC provider** (when `OIDC_*` is set): offered next to the passkey on an invite.
+- **Your own OIDC provider** (when it is set up): offered next to the passkey on an invite.
 
 Settings → Sign-in says which are on. Every sign-in lasts **30 days**, then each grown-up signs in
 again (Cloudflare asks about monthly too, separately).
@@ -1035,7 +1043,12 @@ sudo /opt/familyos/scripts/home-cert.sh
 `sudo familyos setup --reconfigure` changes the email or the token.
 
 **The app stopped at start with a settings error.** A partial set of `MICROSOFT_*` or `OIDC_*`,
-or `DEV_AUTH` set. The log names it.
+in `familyos.env`, or `DEV_AUTH` set. The log names it.
+
+**Microsoft or the other provider is off after a restart.** Look for `integrations.not_applied` in
+the app's log. Settings saved in the app that can't be read, or that belong to a different provider
+from the one people sign in with, are left off; passkeys still work. Save them again in Settings →
+Integrations.
 
 **"Today" is wrong.** Check the time zone in Settings → Household: the app follows it, not the
 server's `TZ`.

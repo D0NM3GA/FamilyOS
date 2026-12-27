@@ -342,7 +342,7 @@ ask_all() {
 
   "ask_$ACCESS"
 
-  ask_yesno MICROSOFT "Microsoft 365" "Do grown-ups sign in with Microsoft 365 (an Entra app registration, admin guide \"Microsoft 365\")?\n\nChoose No for passkeys only. You can add it later with --reconfigure." "${MICROSOFT:-no}"
+  ask_yesno MICROSOFT "Microsoft 365" "Do grown-ups sign in with Microsoft 365 (an Entra app registration, admin guide \"Microsoft 365\")?\n\nChoose No for passkeys only. You can set it up later in the app, in Settings → Integrations." "${MICROSOFT:-no}"
   if [ "$MICROSOFT" = yes ]; then
     ask_text MS_TENANT_ID "Microsoft: tenant ID" "Directory (tenant) ID, from the app registration's Overview." "$MS_TENANT_ID" v_guid
     ask_text MS_CLIENT_ID "Microsoft: client ID" "Application (client) ID, from the same page." "$MS_CLIENT_ID" v_guid
