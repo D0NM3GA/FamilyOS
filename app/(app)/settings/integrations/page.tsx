@@ -229,6 +229,9 @@ export default async function IntegrationsPage() {
                 />
               )
             )}
+            {/* Here too, right under what was just saved: the box at the top is off screen from here. */}
+            {waiting.includes(id) &&
+              (restartable ? fresh && <RestartNow /> : <p className={muted}>Restart the app on the server to use the change.</p>)}
           </section>
         );
       })}

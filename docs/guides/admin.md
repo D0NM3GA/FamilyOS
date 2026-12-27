@@ -384,8 +384,9 @@ money jar, and the page lists only the jars you're in.
 - **Checked first:** the app asks Azure about receipt reading, asks Microsoft about its three
   values, and reads the other provider's settings, before saving. A redirect address that isn't
   registered, or a wrong client secret for the other provider, shows only at the first sign-in.
-- **Sign-in settings need a restart.** The page says one is waiting; **Restart now** takes the app
-  away for everyone for about 10 seconds and signs nobody out.
+- **Sign-in settings need a restart.** The page says one is waiting, at the top and under the
+  service you changed; **Restart now** takes the app away for everyone for about 10 seconds and
+  signs nobody out.
 - **An admin with a passkey comes first.** Without one, the page won't change Microsoft or the other
   provider, so a mistake can't lock everyone out.
 - **Changing to a different Microsoft tenant or provider** is refused while anyone signs in with the
