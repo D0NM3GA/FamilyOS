@@ -28,9 +28,9 @@ export const SIGN_IN_CARD: TeamsCard = { heading: "🔐 Sign-in", linkText: "See
 const OWN_SIGN_IN_CARD: TeamsCard = { heading: "🔐 Your sign-in", linkText: "Open the app" };
 
 /** The kinds that tell the person themselves; their own, so always. */
-const TELLS_SUBJECT = new Set<SignInEventKind>(["PASSKEYS_RESET", "SIGN_IN_REMOVED", "ROLE_CHANGED", "PASSKEY_ADDED", "ENTRA_ACCESS_ENDED", "SIGNED_OUT_EVERYWHERE"]);
+const TELLS_SUBJECT = new Set<SignInEventKind>(["PASSKEYS_RESET", "SIGN_IN_REMOVED", "ROLE_CHANGED", "PASSKEY_ADDED", "ENTRA_ACCESS_ENDED", "SIGNED_OUT_EVERYWHERE", "SWITCHED_TO_MICROSOFT"]);
 /** The kinds the other admins hear about (if their switch is on). */
-const TELLS_ADMINS = new Set<SignInEventKind>(["PASSKEYS_RESET", "SIGN_IN_REMOVED", "ROLE_CHANGED", "ENTRA_ACCESS_ENDED", "SIGNED_OUT_EVERYWHERE", "PIN_LOCKED", "INTEGRATION_CHANGED"]);
+const TELLS_ADMINS = new Set<SignInEventKind>(["PASSKEYS_RESET", "SIGN_IN_REMOVED", "ROLE_CHANGED", "ENTRA_ACCESS_ENDED", "SIGNED_OUT_EVERYWHERE", "PIN_LOCKED", "INTEGRATION_CHANGED", "SWITCHED_TO_MICROSOFT"]);
 /**
  * Phase 67a: a lockout tells every admin, the device's grown-up and the locked person included:
  * a kid trying Mom's tile on Dad's tablet is news to both.
@@ -56,6 +56,8 @@ function subjectTitle(kind: SignInEventKind, actor: string, role?: string | null
       return "🔐 Your access to the app was ended in Entra (Microsoft 365). If that's a mistake, ask whoever looks after it.";
     case "SIGNED_OUT_EVERYWHERE":
       return `🔐 ${actor} signed you out on every device. Sign in again where you use the app.`;
+    case "SWITCHED_TO_MICROSOFT":
+      return "🔐 You sign in with Microsoft now, and your passkeys were removed. If that wasn't you, tell an admin.";
     default:
       return "🔐 A passkey was added to your sign-in. If that wasn't you, tell an admin.";
   }
@@ -73,6 +75,8 @@ function adminTitle(kind: SignInEventKind, actor: string, subject: string, role?
       return `🔐 ${actor} signed ${subject} out on every device.`;
     case "PIN_LOCKED":
       return `🔐 ${subject}'s profile locked after too many wrong PINs, on ${actor}'s sign-in.`;
+    case "SWITCHED_TO_MICROSOFT":
+      return `🔐 ${subject} signs in with Microsoft now, not a passkey.`;
     case "INTEGRATION_CHANGED":
       return `🔌 ${actor} changed an integration${detail ? `: ${detail}` : ""}. If nobody meant to, check Settings → Integrations.`;
     default:

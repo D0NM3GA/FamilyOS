@@ -3,10 +3,16 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
-import { getServerSession } from "@/lib/session";
+import { getServerSession, signedInWithin } from "@/lib/session";
+import { microsoftEnabled } from "@/lib/auth";
+import { NEW_WAY_IN_SECONDS } from "@/lib/fresh-sign-in";
+import { startMicrosoftLink } from "@/lib/microsoft-link";
+import { captureError } from "@/lib/observability";
+import type { SwitchErrorCode } from "@/lib/switch-to-microsoft";
 import {
   createAddPasskeyTicket,
   passkeyNameSchema,
+  passkeyPerson,
   PASSKEY_ERRORS,
   PasskeyError,
   removePasskey,
@@ -18,7 +24,7 @@ import {
 const PAGE = "/settings/passkeys";
 
 // A code, never words: the page looks the words up, so a link can't make it say anything else.
-function fail(code: PasskeyErrorCode): never {
+function fail(code: PasskeyErrorCode | SwitchErrorCode): never {
   redirect(`${PAGE}?error=${code}`);
 }
 
@@ -74,4 +80,25 @@ export async function removeMyPasskey(passkeyId: string) {
     throw e;
   }
   redirect(PAGE);
+}
+
+/**
+ * Moves your own sign-in to Microsoft: off to Microsoft to sign in, and only once that works do the
+ * passkeys go (lib/switch-to-microsoft.ts checks again there). A new way in, so it wants a sign-in
+ * from the last 5 minutes.
+ */
+export async function switchToMicrosoft() {
+  const session = await ownSession();
+  if (!session) fail("notOwn");
+  if (!microsoftEnabled() || !(await passkeyPerson(session.userId))) fail("switchNotYours");
+  if (!(await signedInWithin(NEW_WAY_IN_SECONDS))) fail("stale");
+  const email = (await getServerSession())?.user.email;
+  let url: string;
+  try {
+    url = await startMicrosoftLink({ callbackURL: PAGE, errorCallbackURL: `${PAGE}?switch=failed`, ...(email ? { loginHint: email } : {}) });
+  } catch (e) {
+    captureError(e);
+    fail("switchFailed");
+  }
+  redirect(url);
 }

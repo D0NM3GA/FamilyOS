@@ -3327,3 +3327,25 @@ are set up in the app.
 - **Changed 2026-12-27:** **Restart now** is also under the service that changed
   (`app/(app)/settings/integrations/page.tsx`). The box at the top of the page is off screen after a
   save further down.
+
+### After Phase 70: switching from a passkey to Microsoft
+
+Changed 2026-12-27 (the owner's request). Microsoft can be added after the first setup, but a person
+with a passkey was refused by the Microsoft button and had no way to move.
+
+- **The switch** is on Settings → My passkeys (`app/(app)/settings/passkeys/`), on the person's own
+  sign-in from the last 5 minutes. It uses Better Auth's link flow: a live session, the one tenant, a
+  matching email, and a Microsoft account nobody else here uses.
+- **Checked before the account is stored** (`beforeAccountStored` in `lib/switch-to-microsoft.ts`, a
+  Better Auth database hook): the browser is signed in as that person, within 15 minutes; Entra gives
+  the Admin or Adult role; the last working admin isn't made an Adult. An account stored without a
+  role would lock the person out (`entraAccess` in `lib/active-profile.ts`).
+- **After it's stored** (`afterAccountStored`), in one transaction: passkeys, waiting "add a passkey"
+  tickets and other sessions are deleted, the role follows Entra, and a `SWITCHED_TO_MICROSOFT` entry
+  and notices are written. Microsoft people keep no passkey (the owner's call, Phase 40.2a).
+  `afterPasskeySignIn` refuses a passkey left behind if that transaction fails.
+- **Fixed: the calendar, Teams publishing and Teams chat permission buttons.** They start the same
+  flow from a server action, where `auth.api` doesn't set cookies, so the signed `state` cookie never
+  reached the browser and Better Auth refuses Microsoft's answer without it. All four now use
+  `startMicrosoftLink` (`lib/microsoft-link.ts`), which sets it.
+- **Tests:** `lib/switch-to-microsoft.db.test.ts`.

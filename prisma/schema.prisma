@@ -823,6 +823,8 @@ enum SignInEventKind {
   /// An admin saved or removed an outside service's settings in Settings → Integrations (detail:
   /// the service, and "removed" when it was). Never the settings themselves.
   INTEGRATION_CHANGED
+  /// A grown-up moved their own sign-in from passkeys to Microsoft (Settings → My passkeys).
+  SWITCHED_TO_MICROSOFT
   /// 67a: someone signed one of their own devices out (detail "one device") or every other one
   /// ("everywhere else"); an admin signed someone out on every device.
   SIGNED_OUT_ELSEWHERE
