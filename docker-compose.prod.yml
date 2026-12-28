@@ -119,7 +119,7 @@ services:
   # ACCESS_MODE=cloudflare.
   tunnel:
     profiles: [tunnel]
-    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     restart: unless-stopped
     logging: *logging
     command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel_token"]
@@ -194,7 +194,7 @@ services:
   # Phase 42.7: keeps the break-glass certificate current by DNS challenge while things are
   # normal (scripts/break-glass-cert.sh, weekly from cron), so it still works during an outage.
   cert:
-    image: goacme/lego:v5.10.2@sha256:d8c8e7e1aa065077f9f8dedbf205219c637d29b727de25baf907eb2d112040f4
+    image: goacme/lego:v5.10.3@sha256:0fa29493509862be957ae838f71b1694dc62f57bd39deedad339b9d62d43bbf3
     profiles: [cert]
     restart: "no"
     logging: *logging
@@ -214,7 +214,7 @@ services:
   # ACCESS_MODE=home: the certificate, by DNS challenge with the family's own DNS company
   # (scripts/home-cert.sh, daily from cron). Its token is in dns.env, read by this container only.
   homecert:
-    image: goacme/lego:v5.10.2@sha256:d8c8e7e1aa065077f9f8dedbf205219c637d29b727de25baf907eb2d112040f4
+    image: goacme/lego:v5.10.3@sha256:0fa29493509862be957ae838f71b1694dc62f57bd39deedad339b9d62d43bbf3
     profiles: [homecert]
     restart: "no"
     logging: *logging
