@@ -28,13 +28,13 @@
     "dev:lan": "npm run predev && node scripts/dev-lan.mjs"
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.30",
+    "@better-auth/passkey": "1.7.31",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@sentry/nextjs": "11.28.0",
     "argon2": "0.45.1",
     "barcode-detector": "3.2.6",
-    "better-auth": "1.7.30",
+    "better-auth": "1.7.31",
     "ical.js": "2.2.1",
     "lucide-react": "1.94.0",
     "next": "16.5.3",
