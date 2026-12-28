@@ -2,9 +2,8 @@
 
 import { assertAppOn } from "@/lib/app-guard";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { startMicrosoftLink } from "@/lib/microsoft-link";
 import { Prisma } from "@/app/generated/prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -67,11 +66,7 @@ export async function grantCalendarAccess(): Promise<CalendarFormState> {
   if (!profile) return { error: "Only an admin signed in with Microsoft (not a switched profile) can connect the calendar." };
   let url: string;
   try {
-    const result = await auth.api.linkSocialAccount({
-      body: { provider: "microsoft", scopes: ["Calendars.ReadWrite"], callbackURL: "/calendar/outlook", errorCallbackURL: "/calendar/outlook?grant=failed" },
-      headers: await headers(),
-    });
-    url = result.url;
+    url = await startMicrosoftLink({ scopes: ["Calendars.ReadWrite"], callbackURL: "/calendar/outlook", errorCallbackURL: "/calendar/outlook?grant=failed" });
   } catch (err) {
     captureError(err);
     return { error: "Couldn't start the Microsoft sign-in. Try again." };

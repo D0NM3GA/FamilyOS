@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { NEW_WAY_IN_SECONDS, isFreshSession } from "@/lib/fresh-sign-in";
 import { consumeToken, findToken, storeToken } from "@/lib/one-time-tokens";
@@ -97,6 +98,11 @@ export async function createAddPasskeyTicket(session: SessionFacts, name?: strin
     await tx.verification.deleteMany({ where: { identifier: { startsWith: `${TICKET}:` }, value: { startsWith: sessionPart(session) } } });
     return storeToken(TICKET, JSON.stringify(ticket), new Date(now + TICKET_MINUTES * 60_000), tx);
   });
+}
+
+/** Drops every waiting ticket of someone who's switching away from passkeys (lib/switch-to-microsoft.ts). */
+export async function clearAddPasskeyTickets(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+  await tx.verification.deleteMany({ where: { identifier: { startsWith: `${TICKET}:` }, value: { contains: `"userId":${JSON.stringify(userId)}` } } });
 }
 
 /** Whether `token` is a live ticket for this session (registration's first step; not used up). */

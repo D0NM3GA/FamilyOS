@@ -1,13 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireAdult } from "@/lib/authz";
 import { isSessionOwner } from "@/lib/active-profile";
-import { auth } from "@/lib/auth";
+import { startMicrosoftLink } from "@/lib/microsoft-link";
 import { captureError } from "@/lib/observability";
 import { getGraphToken, GraphAuthError } from "@/lib/graph/client";
 import { buildFamilyPackage, familyTeamsAppId, recordPublished } from "@/lib/teams/family-app";
@@ -74,11 +73,7 @@ export async function allowTeamsPublishing(): Promise<AlertFormState> {
   if (error) return { error };
   let url: string;
   try {
-    const result = await auth.api.linkSocialAccount({
-      body: { provider: "microsoft", scopes: ["AppCatalog.ReadWrite.All"], callbackURL: "/settings/alerts?grant=teams", errorCallbackURL: "/settings/alerts?grant=failed" },
-      headers: await headers(),
-    });
-    url = result.url;
+    url = await startMicrosoftLink({ scopes: ["AppCatalog.ReadWrite.All"], callbackURL: "/settings/alerts?grant=teams", errorCallbackURL: "/settings/alerts?grant=failed" });
   } catch (err) {
     captureError(err);
     return { error: "Couldn't start the Microsoft sign-in. Try again." };

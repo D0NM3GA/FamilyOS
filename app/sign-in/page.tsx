@@ -22,7 +22,9 @@ function signInError(code: string | undefined): string | null {
   // Phase 40.3: one sentence for "not linked" and "not invited", so a provider account can't be
   // used to learn whether an email is known here.
   if (code === "account_not_linked" || code === "signup_disabled") {
-    return "That account isn't set up here. Ask an admin for an invite.";
+    return microsoftEnabled()
+      ? "That account isn't set up here. If you have a passkey here, sign in with it and switch in Settings → My passkeys. Otherwise, ask an admin for an invite."
+      : "That account isn't set up here. Ask an admin for an invite.";
   }
   return "Sign-in didn't work. Please try again.";
 }

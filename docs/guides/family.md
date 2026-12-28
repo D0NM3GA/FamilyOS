@@ -672,7 +672,8 @@ phone.
 
 - **My notifications**: phone alerts and which notices you get.
 - **My passkeys**: add a spare on another device, rename or remove one. Adding one asks you to
-  sign in again first (it's a new way in).
+  sign in again first (it's a new way in). If your family uses Microsoft, **Use Microsoft instead**
+  moves your sign-in there: sign in to Microsoft once, and your passkeys here are removed.
 - **Where I'm signed in**: every phone, tablet and computer signed in as you, and when each signed
   in. Lost a phone, or see one you don't know? **Sign out** that one, or **Sign out everywhere
   else** (this device stays signed in). It needs your sign-in again the next time it opens the app.
@@ -717,7 +718,8 @@ before you can try again.
 month. Some things, like backups, inviting someone, adding a passkey or changing your PIN, ask
 you to **Sign in again** if you haven't in the last few minutes.
 
-**It says "That account isn't set up here."** Ask an admin for an invite.
+**It says "That account isn't set up here."** If you already have a passkey here, sign in with it,
+then switch in Settings → My passkeys. Otherwise, ask an admin for an invite.
 
 **An app is missing.** It may be switched off for the family, or it's for grown-ups only.
 

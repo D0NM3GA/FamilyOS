@@ -16,6 +16,7 @@ import { microsoftConfigFrom } from "@/lib/microsoft-config";
 import { OIDC_PROVIDER_ID, oidcConfigFrom } from "@/lib/oidc-config";
 import { oidcPreflightFailed } from "@/lib/oidc-preflight";
 import { checkSocialSignIn, hideKnownEmail } from "@/lib/oidc-sign-up";
+import { afterAccountStored, beforeAccountStored } from "@/lib/switch-to-microsoft";
 
 export { FRESH_SIGN_IN_SECONDS };
 
@@ -164,6 +165,15 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  // A passkey person linking a Microsoft account switches to it (lib/switch-to-microsoft.ts).
+  databaseHooks: {
+    account: {
+      create: {
+        before: (account, ctx) => beforeAccountStored(account, ctx),
+        after: (account, ctx) => afterAccountStored(account, ctx),
+      },
+    },
+  },
   // This app only ever calls signIn.social, signOut, and the OAuth callback from the
   // client (grep confirms it), plus auth.api.getAccessToken/getSession server-side — those
   // server-side calls bypass HTTP routing entirely and are unaffected by disabledPaths.
@@ -228,7 +238,8 @@ export const auth = betterAuth({
     //
     // Microsoft is trusted for deliberate linking only: Entra ID tokens usually carry no
     // email_verified claim, and without trust Better Auth refuses the link flow, which is how
-    // the calendar grant records its extra permission (calendar/outlook/actions.ts). A link
+    // the calendar grant records its extra permission (calendar/outlook/actions.ts) and how a
+    // passkey person switches to Microsoft (lib/switch-to-microsoft.ts). A link
     // always attaches to the signed-in user, from our one pinned tenant, with a matching email;
     // implicit linking stays off whatever the trust.
     accountLinking: { disableImplicitLinking: true, trustedProviders: ["microsoft"] },

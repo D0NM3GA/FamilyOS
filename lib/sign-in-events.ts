@@ -108,6 +108,8 @@ export function describeSignInEvent(e: SignInEventRow, you: string): string {
       return `${actor} took ${e.subjectId === you ? "you" : e.subjectName} off the household`;
     case "ALERT_MAILBOX_SET":
       return e.detail ? `${actor} set the alert mailbox to ${e.detail}` : `${actor} cleared the alert mailbox (the server's setting applies)`;
+    case "SWITCHED_TO_MICROSOFT":
+      return `${actor} switched ${whose} sign-in to Microsoft`;
     case "INTEGRATION_CHANGED":
       return `${actor} changed an integration${label}`;
   }

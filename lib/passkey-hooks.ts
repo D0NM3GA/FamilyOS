@@ -147,7 +147,15 @@ async function afterInviteRegistration({ context }: RegistrationArgs): Promise<{
   }
 }
 
-/** The passkey's `authentication.afterVerification`: the device's own lock was used. */
+/**
+ * The passkey's `authentication.afterVerification`: the device's own lock was used, and the person
+ * isn't on Microsoft, who use that alone (switching removes their passkeys; one left behind by a
+ * failure must not get past Conditional Access: lib/switch-to-microsoft.ts).
+ */
 export async function afterPasskeySignIn({ verification }: AuthenticationArgs): Promise<void> {
   if (!verification.authenticationInfo.userVerified) throw new APIError("UNAUTHORIZED", { message: NEEDS_UNLOCK });
+  const onMicrosoft = await prisma.passkey.count({
+    where: { credentialID: verification.authenticationInfo.credentialID, user: { is: { accounts: { some: { providerId: "microsoft" } } } } },
+  });
+  if (onMicrosoft) throw new APIError("UNAUTHORIZED", { message: "You sign in with Microsoft now." });
 }

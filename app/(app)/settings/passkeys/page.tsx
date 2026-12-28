@@ -3,14 +3,18 @@ import { isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { getServerSession, signedInRecently, signedInWithin } from "@/lib/session";
 import { listPasskeys, passkeyPerson, PASSKEY_ERRORS } from "@/lib/my-passkeys";
 import { NEW_WAY_IN_SECONDS } from "@/lib/fresh-sign-in";
+import { microsoftEnabled } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { signInKind } from "@/lib/sign-in-kind";
+import { SWITCH_ERRORS } from "@/lib/switch-to-microsoft";
 import { describeSignInEvent, signInHistoryFor } from "@/lib/sign-in-events";
 import { formatRelative } from "@/lib/format";
 import { ConfirmSubmit } from "@/components/submit";
 import { SignInAgain } from "@/components/sign-in-again";
-import { btnDanger } from "@/components/styles";
+import { btn, btnDanger } from "@/components/styles";
 import { AddPasskey } from "./add-passkey";
 import { RenamePasskey } from "./rename-passkey";
-import { removeMyPasskey, renameMyPasskey } from "./actions";
+import { removeMyPasskey, renameMyPasskey, switchToMicrosoft } from "./actions";
 
 export const metadata = { title: "My passkeys" };
 
@@ -19,9 +23,9 @@ export const metadata = { title: "My passkeys" };
  * so losing a phone doesn't lock you out; rename them; remove one you don't use. Adding asks for
  * a sign-in from the last 5 minutes, removing from the last 15, and the last one can't go.
  * People on Microsoft or the install's OIDC provider sign in with that only (the owner's call), so
- * they don't come here.
+ * they don't come here, except back from switching to Microsoft (the last section).
  */
-export default async function MyPasskeysPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function MyPasskeysPage({ searchParams }: { searchParams: Promise<{ error?: string; switch?: string }> }) {
   const profile = await requireActiveProfile();
   const session = await getServerSession();
   const own = session !== null && (await isSessionOwner(profile));
@@ -31,6 +35,18 @@ export default async function MyPasskeysPage({ searchParams }: { searchParams: P
       ← Settings
     </Link>
   );
+  if (own && (await signInKind(profile)) === "microsoft") {
+    return (
+      <div className="max-w-3xl space-y-2 p-4 sm:p-6">
+        {back}
+        <h1 className="text-xl font-semibold text-foreground">You sign in with Microsoft</h1>
+        <p className="text-muted-foreground">
+          Use “Sign in with Microsoft” on every device. You don&apos;t have passkeys here; if your device still offers an old one,
+          you can delete it there.
+        </p>
+      </div>
+    );
+  }
   if (!person || !session) {
     return (
       <div className="max-w-3xl space-y-2 p-4 sm:p-6">
@@ -42,16 +58,23 @@ export default async function MyPasskeysPage({ searchParams }: { searchParams: P
   }
 
   // canAdd/canRemove: what the server allows right now; the actions and the passkey routes check again.
-  const [passkeys, history, canAdd, canRemove, { error: code }] = await Promise.all([
+  const canSwitch = microsoftEnabled();
+  const [passkeys, history, canAdd, canRemove, otherKeyAdmins, { error: code, switch: switching }] = await Promise.all([
     listPasskeys(session.user.id),
     signInHistoryFor(person.id),
     signedInWithin(NEW_WAY_IN_SECONDS),
     signedInRecently(),
+    canSwitch && person.role === "ADMIN"
+      ? prisma.person.count({
+          where: { householdId: person.householdId, id: { not: person.id }, isHouseholdMember: true, role: "ADMIN", authUser: { is: { passkeys: { some: {} } } } },
+        })
+      : null,
     searchParams,
   ]);
   const onlyOne = passkeys.length === 1;
   // Own keys only: "__proto__" and friends aren't codes.
-  const error = code && Object.hasOwn(PASSKEY_ERRORS, code) ? PASSKEY_ERRORS[code as keyof typeof PASSKEY_ERRORS] : null;
+  const words: Record<string, string> = { ...PASSKEY_ERRORS, ...SWITCH_ERRORS };
+  const error = code && Object.hasOwn(words, code) ? words[code] : switching === "failed" ? SWITCH_ERRORS.switchFailed : null;
 
   return (
     <div className="max-w-3xl space-y-6 p-4 sm:p-6">
@@ -115,6 +138,31 @@ export default async function MyPasskeysPage({ searchParams }: { searchParams: P
           </div>
         )}
       </section>
+
+      {canSwitch && (
+        <section className="space-y-3 rounded-lg bg-card p-4 shadow-sm ring-1 ring-border">
+          <h2 className="text-base font-semibold">Use Microsoft instead</h2>
+          <p className="text-sm text-muted-foreground">
+            Sign in with your Microsoft account from now on. You sign in to Microsoft first, and it has to have the same email as your
+            sign-in here. When that works, your passkeys are removed and your other devices are signed out. Everything else stays as it is.
+          </p>
+          {otherKeyAdmins === 0 && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+              You&apos;re the only admin with a passkey. After this, the Microsoft settings can only be changed in the server&apos;s settings file, and
+              if the client secret runs out, that&apos;s where to put the new one.
+            </p>
+          )}
+          {canAdd ? (
+            <form action={switchToMicrosoft}>
+              <ConfirmSubmit question="Sign in with Microsoft and stop using your passkeys here?" yes="Switch" className={btn}>
+                Switch to Microsoft
+              </ConfirmSubmit>
+            </form>
+          ) : (
+            <p className="text-sm text-muted-foreground">To switch, sign in again first, with the button above.</p>
+          )}
+        </section>
+      )}
 
       {history.length > 0 && (
         <section className="space-y-2 rounded-lg bg-card p-4 shadow-sm ring-1 ring-border">

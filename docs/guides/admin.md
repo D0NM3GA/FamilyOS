@@ -155,6 +155,19 @@ their copy on the next background run.
 People who sign in with Microsoft use Microsoft only (no passkey), so Conditional Access always
 applies to them.
 
+**Moving from a passkey to Microsoft.** Someone who already signs in with a passkey (you, if you
+added Microsoft after the first setup) can't just use the Microsoft button: the app says "That
+account isn't set up here". They switch themselves, in **Settings → My passkeys → Use Microsoft
+instead**:
+
+- Their Microsoft account needs the same email as their sign-in here, and the `Admin` or `Adult`
+  role in Entra. Without either, nothing changes. The role in Entra becomes their role here.
+- Their passkeys are removed and their other devices are signed out. The admins get a notice.
+- **If the last admin with a passkey switches,** the page can't change the Microsoft settings any
+  more, only the server's settings file can (section 6). That includes a new client secret when the old
+  one runs out, so note its end date. Another admin who keeps a passkey avoids this.
+- There is no switch back. An admin with a passkey can still be added with an invite.
+
 ## 5. The backup key
 
 The nightly backups are encrypted with `age` to a key the server never holds: the server can make
@@ -503,7 +516,8 @@ whoever is importing can switch it for that file.
 
 - **Passkeys** (always available): the device's own fingerprint, face or PIN. Nothing to remember.
 - **Microsoft** (when it is set up): roles come from Entra's app roles and are re-checked
-  on every request. People who use Microsoft use only Microsoft.
+  on every request. People who use Microsoft use only Microsoft. Someone with a passkey can switch
+  (section 4).
 - **Your own OIDC provider** (when it is set up): offered next to the passkey on an invite.
 
 Settings → Sign-in says which are on. Every sign-in lasts **30 days**, then each grown-up signs in

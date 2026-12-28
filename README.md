@@ -1504,7 +1504,9 @@ instead.
 spare, so losing a phone doesn't lock you out; it also renames and removes them. Adding one
 asks for a sign-in from the last 5 minutes (it's a new way in), removing one from the last 15;
 your last passkey can't be removed, and removing one signs you out on your other devices. People who sign in with Microsoft use
-Microsoft only (the owner's call), so Entra's Conditional Access always applies to them. Every
+Microsoft only (the owner's call), so Entra's Conditional Access always applies to them. A passkey
+person moves to Microsoft on the same page (**Use Microsoft instead**, `lib/switch-to-microsoft.ts`),
+which removes their passkeys once Microsoft has signed them in. Every
 change to a sign-in goes in the sign-in audit log (the page's "Recent changes").
 
 **Inviting a grown-up (Phase 40.2b).** Which ways in an install has (passkeys, and Microsoft when

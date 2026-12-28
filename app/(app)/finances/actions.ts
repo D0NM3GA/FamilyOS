@@ -24,8 +24,7 @@ import { matchOrder, retailerName } from "@/lib/finance/order-mail/orders";
 import { fingerprint } from "@/lib/crypto";
 import { sendJarChatTest } from "@/lib/finance/alerts";
 import { chooseJarChat } from "@/lib/teams/jar-chat";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { startMicrosoftLink } from "@/lib/microsoft-link";
 import { captureError } from "@/lib/observability";
 import { decimalToCents } from "@/lib/money";
 import { MAX_MANUAL_BILLS, addDays, anchorForEdit, dueDays, parseManualBillForm } from "@/lib/finance/manual-bills";
@@ -954,11 +953,7 @@ export async function allowChatList(jarId: string): Promise<FormState> {
   const { jar } = await requireJar(jarId);
   let url: string;
   try {
-    const result = await auth.api.linkSocialAccount({
-      body: { provider: "microsoft", scopes: ["Chat.ReadBasic"], callbackURL: `${jarPath(jar.id)}/settings?pick=1`, errorCallbackURL: `${jarPath(jar.id)}/settings?grant=failed` },
-      headers: await headers(),
-    });
-    url = result.url;
+    url = await startMicrosoftLink({ scopes: ["Chat.ReadBasic"], callbackURL: `${jarPath(jar.id)}/settings?pick=1`, errorCallbackURL: `${jarPath(jar.id)}/settings?grant=failed` });
   } catch (err) {
     captureError(err);
     return { error: "Couldn't start the Microsoft sign-in. Try again." };
