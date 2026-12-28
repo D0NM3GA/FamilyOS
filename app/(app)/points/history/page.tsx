@@ -13,6 +13,7 @@ import { appOn } from "@/lib/app-switches";
 import type { Metadata } from "next";
 import { getRewardWords } from "@/lib/household-settings";
 import { capitalized } from "@/lib/reward-words";
+import { BackLink } from "@/components/back-link";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: `${capitalized((await getRewardWords((await getActiveProfile())?.householdId)).one)} history` };
@@ -49,9 +50,7 @@ export default async function StickerHistoryPage({ searchParams }: { searchParam
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
-      <Link href="/points" className="inline-flex min-h-11 items-center text-sm font-bold text-muted-foreground hover:text-foreground sm:min-h-0">
-        ← {words.store}
-      </Link>
+      <BackLink href="/points">{words.store}</BackLink>
       <PageHeader title={mine ? `📜 My ${words.many}` : `📜 ${firstName}'s ${words.many}`} />
 
       {adult && members.length > 1 && (

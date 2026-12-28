@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { isAdmin } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
@@ -13,6 +12,7 @@ import { ThisDevice } from "./this-device";
 import { getVapidState } from "@/lib/alerts/vapid";
 import { RewardWord } from "@/components/family-look";
 import { microsoftEnabled } from "@/lib/auth";
+import { BackLink } from "@/components/back-link";
 
 export const metadata = { title: "Alerts" };
 
@@ -52,9 +52,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   return (
     <div className="max-w-3xl space-y-6 p-4 sm:p-6">
       <div>
-        <Link href="/settings" className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
-          ← Settings
-        </Link>
+        <BackLink href="/settings">Settings</BackLink>
         <h1 className="text-xl font-semibold text-foreground">Alerts</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           When a kid buys something in the <RewardWord form="store" />, every admin gets the bell. Set up Teams once for the whole family,

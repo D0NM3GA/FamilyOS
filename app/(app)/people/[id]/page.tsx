@@ -43,6 +43,7 @@ import { choreItem } from "@/lib/work-items/chore";
 import { personOpenSchoolwork } from "@/lib/work-items/person-open";
 import { resolveViewMode } from "@/lib/view-prefs";
 import { toCardInstance } from "@/lib/tasks/card";
+import { BackLink } from "@/components/back-link";
 
 export default async function PersonRecordPage({
   params,
@@ -158,6 +159,9 @@ export default async function PersonRecordPage({
 
   return (
     <div className="grid max-w-[90rem] grid-cols-1 gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)_minmax(0,280px)]">
+      <div className="-mb-4 lg:col-span-3">
+        <BackLink href="/people">People</BackLink>
+      </div>
       {/* Left column */}
       <div className="min-w-0 space-y-4">
         <div className="rounded-lg bg-card p-4 text-center shadow-sm ring-1 ring-border">

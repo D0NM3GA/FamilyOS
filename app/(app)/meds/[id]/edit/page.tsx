@@ -10,6 +10,7 @@ import { TaskDefinitionForm } from "../../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
 import { visibleMeds } from "@/lib/tasks/med-visibility";
 import { toISODate } from "@/lib/format";
+import { BackLink } from "@/components/back-link";
 
 export default async function EditMedPage({
   params,
@@ -22,6 +23,7 @@ export default async function EditMedPage({
   if (!isAdult(profile)) {
     return (
       <div className="max-w-2xl p-4 sm:p-6">
+        <BackLink href="/meds">Meds</BackLink>
         <p className="text-sm text-muted-foreground">Only adults can edit medications.</p>
       </div>
     );
@@ -50,6 +52,7 @@ export default async function EditMedPage({
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      <BackLink href="/meds/manage">Manage medications</BackLink>
       {/* Wraps rather than truncates: the name is the point of the heading, and one long
           drug name would otherwise push the page sideways on a phone. */}
       <PageHeader title={<span className="block break-words">Edit {definition.title}</span>} />

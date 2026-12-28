@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
@@ -7,8 +6,8 @@ import { toISODate } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { updateAssignment } from "../../../actions";
 import { AssignmentForm } from "../../../forms";
-import { backLink } from "@/components/styles";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 /** Adults: edit an assignment, including its grade. */
 export default async function EditAssignmentPage({ params }: { params: Promise<{ kidId: string; assignmentId: string }> }) {
@@ -24,9 +23,7 @@ export default async function EditAssignmentPage({ params }: { params: Promise<{
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
-      <Link href={`/school?kid=${kidId}`} className={backLink}>
-        ← School
-      </Link>
+      <BackLink href={`/school?kid=${kidId}`}>School</BackLink>
       <PageHeader className="mt-1" title={`${a.profile.person.firstName}: ${a.title}`} />
       <div className="mt-6">
         <AssignmentForm

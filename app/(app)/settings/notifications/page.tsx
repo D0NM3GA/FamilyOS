@@ -15,6 +15,7 @@ import { appOn } from "@/lib/app-switches";
 import { listedKinds, readReminderPrefs, reminderChannels } from "@/lib/reminders/prefs";
 import { clockText } from "@/lib/reminders/quiet";
 import { field, fieldLabel } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 
 export const metadata = { title: "My notifications" };
 
@@ -67,9 +68,7 @@ export default async function MyNotificationsPage({ searchParams }: { searchPara
   return (
     <div className="max-w-3xl space-y-6 p-4 sm:p-6">
       <div>
-        <Link href="/settings" className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
-          ← Settings
-        </Link>
+        <BackLink href="/settings">Settings</BackLink>
         <h1 className="text-xl font-semibold text-foreground">My notifications</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           The bell always has everything. Turn on this phone to get the important ones even when the app isn&apos;t open.

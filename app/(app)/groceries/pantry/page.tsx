@@ -9,8 +9,9 @@ import { isAdult } from "@/lib/authz";
 import { amountLabel, describeSize, needsSize } from "@/lib/groceries/size";
 import { describeEvery } from "@/lib/groceries/usual";
 import { ItemSheet } from "../item-sheet";
-import { backLink, btn, chip, chipRow } from "@/components/styles";
+import { btn, chip, chipRow } from "@/components/styles";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Pantry" };
 
@@ -70,9 +71,7 @@ export default async function PantryPage({
 
   return (
     <div className="p-4 pb-24 sm:p-6">
-      <Link href="/groceries" className={backLink}>
-        ← Back to the list
-      </Link>
+      <BackLink href="/groceries">Groceries</BackLink>
       <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-4xl font-extrabold">Pantry</h1>

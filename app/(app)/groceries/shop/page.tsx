@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { getOrCreateActiveList } from "@/lib/shopping-list";
@@ -9,9 +8,9 @@ import type { ShopRow } from "@/lib/groceries/shop";
 import { ShopView } from "./shop-view";
 import { SavedNote } from "./saved-note";
 import { OfflineWorker } from "../offline-worker";
-import { backLink } from "@/components/styles";
 import { PageZone } from "@/components/page-zone";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Shopping" };
 
@@ -50,9 +49,7 @@ export default async function ShopPage() {
     // still arrives as a 200, but never carries it.
     <PageZone>
     <div data-shop-saveable className="mx-auto max-w-2xl p-4 pb-28 sm:p-6">
-      <Link href="/groceries" className={backLink}>
-        ← Back to the list
-      </Link>
+      <BackLink href="/groceries">Groceries</BackLink>
       <OfflineWorker saveShop />
       <div className="mt-2 flex flex-col gap-3">
         {/* eslint-disable-next-line react-hooks/purity -- the page is rendered per request; the time is what it shows */}

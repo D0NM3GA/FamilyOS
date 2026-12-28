@@ -3,10 +3,11 @@ import type { Metadata } from "next";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
 import { describeTripWhen, getTrips, type Trip } from "@/lib/groceries/trips";
-import { backLink, btn, btnPrimary, card, pageTitle } from "@/components/styles";
+import { btn, btnPrimary, card, pageTitle } from "@/components/styles";
 import { tripCharges, type TripCharge } from "@/lib/finance/trip-links";
 import { requireAppOn } from "@/lib/app-guard";
 import { appOn } from "@/lib/app-switches";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Past trips" };
 
@@ -97,9 +98,7 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto max-w-2xl p-4 pb-28 sm:p-6">
-      <Link href="/groceries" className={backLink}>
-        ← Back to the list
-      </Link>
+      <BackLink href="/groceries">Groceries</BackLink>
       <h1 className={`mt-1 ${pageTitle}`}>Past trips</h1>
       <p className="text-muted-foreground">
         {adult ? "What came home, trip by trip. Missed a receipt? Snap it here." : "What came home, trip by trip."}

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { backupSignInState, isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { isAdmin } from "@/lib/authz";
@@ -19,6 +18,7 @@ import { ENTRA_OUTCOME_WORDS, entraCheckStatus } from "@/lib/entra-check";
 import { entraUsersAndGroupsUrl } from "@/lib/microsoft-admin";
 import { SubmitButton } from "@/components/submit";
 import { btn } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 
 export const metadata = { title: "Sign-in" };
 
@@ -45,9 +45,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
   const profile = await requireActiveProfile();
   if (!isAdmin(profile)) redirect("/settings");
   const back = (
-    <Link href="/settings" className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
-      ← Settings
-    </Link>
+    <BackLink href="/settings">Settings</BackLink>
   );
   if (!(await isSessionOwner(profile))) {
     return (

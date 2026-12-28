@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { isAdmin, isAdult } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
@@ -9,11 +8,12 @@ import { getDisabledApps } from "@/lib/app-switches";
 import { APPS, isAppOn } from "@/lib/apps";
 import { connectCalendar, disconnectCalendar, forgetCalendar, grantCalendarAccess, syncNow, updateCalendarOptions } from "./actions";
 import { PageHeader } from "@/components/page-header";
-import { backLink, sectionTitle } from "@/components/styles";
+import { sectionTitle } from "@/components/styles";
 import { ConnectForm, DisconnectForm, ForgetForm, GrantAccessButton, OptionsForm, SyncNowForm } from "./forms";
 import { requireAppOn } from "@/lib/app-guard";
 import { signInKind } from "@/lib/sign-in-kind";
 import { microsoftEnabled } from "@/lib/auth";
+import { BackLink } from "@/components/back-link";
 
 /**
  * Family calendar in Outlook (Phase 17): a dedicated calendar the app keeps filled with
@@ -28,9 +28,7 @@ export default async function OutlookSyncPage({ searchParams }: { searchParams: 
   if (!isAdult(profile)) {
     return (
       <div className="max-w-2xl p-4 sm:p-6">
-        <Link href="/calendar" className={backLink}>
-          ← Calendar
-        </Link>
+        <BackLink href="/calendar">Calendar</BackLink>
         <p className="text-sm text-muted-foreground">Ask a grown-up to set up the family calendar.</p>
       </div>
     );
@@ -53,9 +51,7 @@ export default async function OutlookSyncPage({ searchParams }: { searchParams: 
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
-      <Link href="/calendar" className={backLink}>
-        ← Calendar
-      </Link>
+      <BackLink href="/calendar">Calendar</BackLink>
       <PageHeader title="⚙️ Family calendar in Outlook" />
       <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
         The app keeps its own Outlook calendar filled in, so birthdays and car maintenance show up next to everything else on

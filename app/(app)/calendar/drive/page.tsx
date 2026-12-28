@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdult } from "@/lib/roles";
 import { requireActiveProfile } from "@/lib/active-profile";
@@ -7,7 +6,7 @@ import { getHouseholdSettings } from "@/lib/household-settings";
 import { formatEventWhen } from "@/lib/format";
 import { dayKey, weekStartOf } from "@/lib/calendar/agenda";
 import { getDriveTarget } from "@/lib/outlook-copy/drivers";
-import { backLink } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { DriverForm } from "./driver-form";
 
 export const metadata = { title: "Who's driving" };
@@ -28,9 +27,7 @@ export default async function DrivePage({ searchParams }: { searchParams: Promis
   return (
     <div className="max-w-xl space-y-4 p-4 sm:p-6">
       <div>
-        <Link href={week ? `/calendar?week=${week}` : "/calendar"} className={backLink}>
-          ← Calendar
-        </Link>
+        <BackLink href={week ? `/calendar?week=${week}` : "/calendar"}>Calendar</BackLink>
         <h1 className="text-xl font-semibold text-foreground">{target ? target.title : "Who's driving"}</h1>
         {target && <p className="mt-1 text-sm text-muted-foreground">{formatEventWhen({ startsAt: target.startsAt, endsAt: target.endsAt, allDay: false }, zone)}</p>}
       </div>

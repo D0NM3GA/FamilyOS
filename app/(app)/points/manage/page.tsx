@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
@@ -9,6 +8,7 @@ import { BucketForm, DeleteBucketButton, FamilyGoalForm, RewardForm } from "./fo
 import { requireAppOn } from "@/lib/app-guard";
 import { RewardWord } from "@/components/family-look";
 import { SubmitButton } from "@/components/submit";
+import { BackLink } from "@/components/back-link";
 
 export const metadata = { title: "Stock the store" };
 
@@ -41,9 +41,7 @@ export default async function ManageStorePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-4 sm:p-6">
       <div>
-        <Link href="/points" className="inline-flex min-h-11 items-center text-sm font-bold text-muted-foreground hover:text-foreground sm:min-h-9">
-          ← Back to the store
-        </Link>
+        <BackLink href="/points">The store</BackLink>
         <h1 className="text-4xl font-extrabold">Stock the store</h1>
         <p className="text-muted-foreground">Kids can only buy what&apos;s on these shelves.</p>
       </div>

@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { requireAppOn } from "@/lib/app-guard";
 import { getMyMemories } from "@/lib/pet/queries";
 import { SPECIES, STAGES, type DeathCause, type Species, type Stage } from "@/lib/pet/state";
 import { formName, memoryLine } from "@/lib/pet/words";
-import { backLink, card, pageTitle } from "@/components/styles";
+import { card, pageTitle } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { PetSprite } from "../pet-sprite";
 
 export const metadata = { title: "Memory book" };
@@ -17,9 +17,7 @@ export default async function MemoriesPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
-      <Link href="/pet" className={backLink}>
-        ← Back to your pet
-      </Link>
+      <BackLink href="/pet">Your pet</BackLink>
       <h1 className={pageTitle}>Memory book</h1>
       {memories.length === 0 ? (
         <p className="text-muted-foreground">No pages yet. Every pet you raise gets a page here.</p>

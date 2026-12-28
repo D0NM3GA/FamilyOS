@@ -721,6 +721,9 @@ you to **Sign in again** if you haven't in the last few minutes.
 **It says "That account isn't set up here."** If you already have a passkey here, sign in with it,
 then switch in Settings → My passkeys. Otherwise, ask an admin for an invite.
 
+**How do I get back?** Every page inside an app has a link at the top left, like **← Chores**, that
+goes up one level.
+
 **An app is missing.** It may be switched off for the family, or it's for grown-ups only.
 
 **A page says the app is "turned off for your family".** An admin switched that app off; nothing

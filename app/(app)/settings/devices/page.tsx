@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { getServerSession } from "@/lib/session";
 import { listMySessions } from "@/lib/my-sessions";
 import { formatRelative } from "@/lib/format";
 import { ConfirmSubmit } from "@/components/submit";
 import { btnDanger } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { signOutDevice, signOutEverywhereElse } from "./actions";
 
 export const metadata = { title: "Where I'm signed in" };
@@ -19,9 +19,7 @@ export default async function MyDevicesPage() {
   const session = await getServerSession();
   const own = session !== null && (await isSessionOwner(profile));
   const back = (
-    <Link href="/settings" className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
-      ← Settings
-    </Link>
+    <BackLink href="/settings">Settings</BackLink>
   );
   if (!own || !session) {
     return (

@@ -1,11 +1,10 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { requireJar } from "@/lib/finance/access";
 import { todayCivil } from "@/lib/finance/budget";
 import { jarHistory } from "@/lib/finance/history";
 import { HistoryList } from "../history";
-import { backLink } from "@/components/styles";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Jar history" };
 
@@ -17,9 +16,7 @@ export default async function JarHistoryPage({ params }: { params: Promise<{ jar
   const lines = await jarHistory(jar.id, viewer.id, todayCivil(), 100);
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 pb-24 sm:p-6">
-      <Link href={`/finances/${jar.id}`} className={`${backLink} self-start`}>
-        ← {jar.name}
-      </Link>
+      <BackLink href={`/finances/${jar.id}`} className="self-start">{jar.name}</BackLink>
       <h1 className="text-3xl font-extrabold">🕘 Who changed what</h1>
       <p className="text-sm text-muted-foreground">Changes people made in this jar over the last year. The automatic tidy-ups aren&apos;t listed.</p>
       <section className="ui-card rounded-2xl border-2 border-ink bg-card p-4 dark:border-white/20">

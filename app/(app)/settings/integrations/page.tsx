@@ -13,7 +13,8 @@ import { AT_START, loadServices, secretsOf, SERVICES, type ServiceId, type Servi
 import { prisma } from "@/lib/prisma";
 import { signedInWithin } from "@/lib/session";
 import { SignInAgain } from "@/components/sign-in-again";
-import { backLink, btn } from "@/components/styles";
+import { btn } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { RestartNow } from "./restart-now";
 import { ServiceForm, type ServiceField } from "./service-form";
 
@@ -94,9 +95,7 @@ export default async function IntegrationsPage() {
   const profile = await requireActiveProfile();
   if (!isAdmin(profile)) redirect("/settings");
   const back = (
-    <Link href="/settings" className={backLink}>
-      ← Settings
-    </Link>
+    <BackLink href="/settings">Settings</BackLink>
   );
   if (!(await isSessionOwner(profile))) {
     return (

@@ -14,11 +14,12 @@ import { FuelLogForm } from "@/components/vehicles/fuel-log-form";
 import { RecallsSection } from "@/components/vehicles/recalls-section";
 import { SmallActionButton } from "@/components/vehicles/small-action-button";
 import { PageHeader } from "@/components/page-header";
-import { backLink, btn, card, fieldLabel, sectionTitle } from "@/components/styles";
+import { btn, card, fieldLabel, sectionTitle } from "@/components/styles";
 import { deleteFuelLog, deleteRepair, logFuel, logMaintenanceDone, logRepair, undoLastService } from "../actions";
 import { RepairForm } from "@/components/vehicles/repair-form";
 import { toCardItem } from "../card-item";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getVehicleDetail>>>;
 type FuelLog = Detail["fuelLogs"][number];
@@ -97,9 +98,7 @@ export default async function VehicleDetailPage({
 
   return (
     <div className="p-4 sm:p-6">
-      <Link href="/vehicles" className={backLink}>
-        ← Cars
-      </Link>
+      <BackLink href="/vehicles">Cars</BackLink>
       <PageHeader
         className="mt-1"
         title={

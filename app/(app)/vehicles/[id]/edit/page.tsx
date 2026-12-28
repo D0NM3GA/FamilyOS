@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { lookUpVin, updateVehicle } from "../../actions";
 import { VehicleForm } from "../../vehicle-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export default async function EditVehiclePage({ params }: { params: Promise<{ id: string }> }) {
   const profile = await requireAppOn("cars");
@@ -14,6 +15,7 @@ export default async function EditVehiclePage({ params }: { params: Promise<{ id
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      <BackLink href="/vehicles/manage">Manage vehicles</BackLink>
       <PageHeader title={`Edit ${vehicle.name}`} />
       <p className="mt-1 text-xs text-muted-foreground">
         Correcting the mileage here overrides the odometer directly (unlike the board&apos;s quick update,

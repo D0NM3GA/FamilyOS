@@ -3349,3 +3349,18 @@ with a passkey was refused by the Microsoft button and had no way to move.
   reached the browser and Better Auth refuses Microsoft's answer without it. All four now use
   `startMicrosoftLink` (`lib/microsoft-link.ts`), which sets it.
 - **Tests:** `lib/switch-to-microsoft.db.test.ts`.
+
+### After Phase 70: a way back on every page
+
+Changed 2026-12-27 (the owner's request). Settings → Household, the three Manage pages, a medicine's
+history and each person's page had no way back; the add and edit forms had only their Cancel button.
+
+- **One component**, `components/back-link.tsx`, replaces 38 copies of the link and is on every page
+  below an app's main page. It goes one level up and names that page.
+- **No breadcrumb trail** (the owner's call): the app is rarely more than three levels deep, and a
+  trail takes a line or two on a phone.
+- **Settings → Household** links from your own row to My passkeys, as **Switch to Microsoft** when
+  Microsoft is on.
+- **Fixed: Settings → Household moved by 20 pixels** just after it opened, when the time zone's
+  "Matches this device." line appeared, so a quick click below it missed. The line's height is kept.
+- **Tests:** `lib/back-link-guard.test.ts` fails when a page below an app's main page has no link.

@@ -1,12 +1,11 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
 import { documentsConfigured, NOT_CONFIGURED } from "@/lib/documents/client";
 import { serviceEnv } from "@/lib/integrations/settings";
 import { ReceiptFlow } from "./receipt-flow";
-import { backLink } from "@/components/styles";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Snap the receipt" };
 
@@ -21,9 +20,7 @@ export default async function NewReceiptPage({ searchParams }: { searchParams: P
 
   return (
     <div className="mx-auto max-w-2xl p-4 pb-28 sm:p-6">
-      <Link href="/groceries" className={backLink}>
-        ← Back to the list
-      </Link>
+      <BackLink href="/groceries">Groceries</BackLink>
       <h1 className="mt-2 text-3xl font-extrabold">📸 Snap the receipt</h1>
       {!isAdult(profile) ? (
         <p className="mt-4 text-muted-foreground">Receipts are a grown-up job.</p>

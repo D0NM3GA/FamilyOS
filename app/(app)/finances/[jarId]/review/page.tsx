@@ -6,9 +6,10 @@ import { formatMoney } from "@/lib/money";
 import { todayCivil } from "@/lib/finance/budget";
 import { visibleIssueWhere } from "@/lib/finance/gifts";
 import { answerIssue } from "../../actions";
-import { backLink, btn } from "@/components/styles";
+import { btn } from "@/components/styles";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Needs a look" };
 
@@ -34,9 +35,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ jarId: 
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 pb-24 sm:p-6">
-      <Link href={`/finances/${jar.id}`} className={`${backLink} self-start`}>
-        ← {jar.name}
-      </Link>
+      <BackLink href={`/finances/${jar.id}`} className="self-start">{jar.name}</BackLink>
       <h1 className="text-3xl font-extrabold">🔎 Needs a look</h1>
       {issues.length === 0 && <p className="text-muted-foreground">Nothing to check. The jar adds up.</p>}
       <ul className="flex flex-col gap-3">

@@ -1,11 +1,11 @@
-import Link from "next/link";
 import { requireAppOn } from "@/lib/app-guard";
 import { getMyDiscoveries } from "@/lib/pet/queries";
 import { rngFor } from "@/lib/pet/random";
 import { FORMS_PER_STAGE, SPECIES, STAGES, type Species, type Stage } from "@/lib/pet/state";
 import { BOOK_HINT_LINES, pickLine } from "@/lib/pet/voice";
 import { formName, SPECIES_NAMES } from "@/lib/pet/words";
-import { backLink, card, pageTitle } from "@/components/styles";
+import { card, pageTitle } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { PetSprite } from "../pet-sprite";
 
 export const metadata = { title: "Collection book" };
@@ -37,9 +37,7 @@ export default async function BookPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <Link href="/pet" className={backLink}>
-        ← Back to your pet
-      </Link>
+      <BackLink href="/pet">Your pet</BackLink>
       <h1 className={pageTitle}>Collection book</h1>
       <p className="text-muted-foreground">
         {found.length === 0

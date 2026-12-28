@@ -6,6 +6,7 @@ import { createTaskDefinition } from "../actions";
 import { TaskDefinitionForm } from "../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
 import { toISODate } from "@/lib/format";
+import { BackLink } from "@/components/back-link";
 
 export default async function NewChorePage() {
   await requireAppOn("chores");
@@ -14,6 +15,7 @@ export default async function NewChorePage() {
   if (!isAdult(profile)) {
     return (
       <div className="max-w-2xl p-4 sm:p-6">
+        <BackLink href="/chores">Chores</BackLink>
         <p className="text-sm text-muted-foreground">Only adults can create chores.</p>
       </div>
     );
@@ -25,6 +27,7 @@ export default async function NewChorePage() {
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      <BackLink href="/chores">Chores</BackLink>
       <PageHeader title="New chore" />
       <div className="mt-6">
         <TaskDefinitionForm

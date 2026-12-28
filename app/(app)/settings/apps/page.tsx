@@ -1,14 +1,13 @@
-import Link from "next/link";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdmin } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { getDisabledApps } from "@/lib/app-switches";
 import { isAppOn } from "@/lib/apps";
 import { PageHeader } from "@/components/page-header";
-import { backLink } from "@/components/styles";
 import { AppSwitchList } from "./app-switch-list";
 import { getCareHours } from "@/lib/pet/queries";
 import { getHouseholdRow } from "@/lib/household-settings";
+import { BackLink } from "@/components/back-link";
 import { PetCareHours } from "./pet-care-hours";
 
 export const metadata = { title: "Apps" };
@@ -36,9 +35,7 @@ export default async function AppsSettingsPage() {
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
-      <Link href="/settings" className={backLink}>
-        ← Settings
-      </Link>
+      <BackLink href="/settings">Settings</BackLink>
       <PageHeader title="Apps" />
       <p className="mt-2 text-sm text-muted-foreground">
         Turn off what your family doesn&apos;t use. It disappears for everyone, and its background work pauses. Nothing in

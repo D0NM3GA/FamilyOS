@@ -158,7 +158,7 @@ applies to them.
 **Moving from a passkey to Microsoft.** Someone who already signs in with a passkey (you, if you
 added Microsoft after the first setup) can't just use the Microsoft button: the app says "That
 account isn't set up here". They switch themselves, in **Settings → My passkeys → Use Microsoft
-instead**:
+instead** (your own row in Settings → Household links there too):
 
 - Their Microsoft account needs the same email as their sign-in here, and the `Admin` or `Adult`
   role in Entra. Without either, nothing changes. The role in Entra becomes their role here.

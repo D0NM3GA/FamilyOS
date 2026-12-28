@@ -7,6 +7,7 @@ import { createTaskDefinition } from "../actions";
 import { TaskDefinitionForm } from "../task-definition-form";
 import { requireAppOn } from "@/lib/app-guard";
 import { toISODate } from "@/lib/format";
+import { BackLink } from "@/components/back-link";
 
 export default async function NewMedPage() {
   await requireAppOn("meds");
@@ -15,6 +16,7 @@ export default async function NewMedPage() {
   if (!isAdult(profile)) {
     return (
       <div className="max-w-2xl p-4 sm:p-6">
+        <BackLink href="/meds">Meds</BackLink>
         <p className="text-sm text-muted-foreground">Only adults can add medications.</p>
       </div>
     );
@@ -34,6 +36,7 @@ export default async function NewMedPage() {
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      <BackLink href="/meds">Meds</BackLink>
       <PageHeader title="New medication" />
       <div className="mt-6">
         <TaskDefinitionForm
