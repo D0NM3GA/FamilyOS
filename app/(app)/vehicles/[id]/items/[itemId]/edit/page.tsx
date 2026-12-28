@@ -6,6 +6,7 @@ import { updateMaintenanceItem } from "../../../../actions";
 import { MaintenanceItemForm } from "../../../../item-form";
 import { requireAppOn } from "@/lib/app-guard";
 import { toISODate } from "@/lib/format";
+import { BackLink } from "@/components/back-link";
 
 export default async function EditMaintenanceItemPage({
   params,
@@ -28,6 +29,7 @@ export default async function EditMaintenanceItemPage({
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      {item.kind === "PAPERWORK" ? <BackLink href={`/vehicles/${item.vehicleId}#paperwork`}>{item.vehicle.name}</BackLink> : <BackLink href="/vehicles/manage">Manage vehicles</BackLink>}
       <PageHeader title={`Edit ${item.title} — ${item.vehicle.name}`} />
       <div className="mt-6">
         <MaintenanceItemForm

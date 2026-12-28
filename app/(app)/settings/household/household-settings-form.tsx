@@ -84,7 +84,9 @@ export function HouseholdSettingsForm({
           placeholder="Type a city, like Chicago"
           className="mt-1 w-full"
         />
-        <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
+        {/* The device's zone is known only once the page has loaded: the line's height is kept, so
+            what's below doesn't move under a tap. */}
+        <p className="mt-1 min-h-4 text-xs text-muted-foreground" aria-live="polite">
           {device && timezone === device
             ? "Matches this device. "
             : device

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { requireActiveProfile } from "@/lib/active-profile";
@@ -8,10 +7,11 @@ import { sectionsWithCounts } from "@/lib/groceries/section-edits";
 import { itemCount, MAX_SECTIONS } from "@/lib/groceries/sections";
 import { PageHeader } from "@/components/page-header";
 import { AddRow, RemoveAndMove, RenameFields } from "@/components/list-editing";
-import { backLink, card } from "@/components/styles";
+import { card } from "@/components/styles";
 import { addSection, moveSection, removeSection, renameSection } from "./actions";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Store sections" };
 
@@ -36,9 +36,7 @@ export default async function StoreSectionsPage() {
   if (!isAdult(profile)) {
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6">
-        <Link href="/groceries/pantry" className={backLink}>
-          ← Pantry
-        </Link>
+        <BackLink href="/groceries/pantry">Pantry</BackLink>
         <p className="mt-2 text-muted-foreground">Store sections are a grown-up job.</p>
       </div>
     );
@@ -49,9 +47,7 @@ export default async function StoreSectionsPage() {
 
   return (
     <div className="mx-auto max-w-2xl p-4 pb-24 sm:p-6">
-      <Link href="/groceries/pantry" className={backLink}>
-        ← Pantry
-      </Link>
+      <BackLink href="/groceries/pantry">Pantry</BackLink>
       <PageHeader title="🗂️ Store sections" className="mt-1" />
       <p className="text-muted-foreground">The order you walk the store. Shop view lists each store&apos;s items in this order.</p>
 

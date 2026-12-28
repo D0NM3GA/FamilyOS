@@ -9,12 +9,13 @@ import { leftOutAccountIds } from "@/lib/finance/left-out";
 import { whatGoes } from "@/lib/finance/approvals";
 import { StatementImport } from "./statement-import";
 import { ActionForm, ConfirmSubmit, Submit, SyncButton } from "../../forms";
-import { backLink, btn, card, field } from "@/components/styles";
+import { btn, card, field } from "@/components/styles";
 import { centsToInput, formatMoney } from "@/lib/money";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
 import { serviceEnv } from "@/lib/integrations/settings";
 import { groceryStore } from "@/lib/finance/order-mail/parse";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Jar settings" };
 
@@ -94,9 +95,7 @@ export default async function JarSettingsPage({
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 pb-24 sm:p-6">
-      <Link href={`/finances/${jar.id}`} className={`${backLink} self-start`}>
-        ← {jar.name}
-      </Link>
+      <BackLink href={`/finances/${jar.id}`} className="self-start">{jar.name}</BackLink>
       <h1 className="text-3xl font-extrabold">⚙️ Jar settings</h1>
 
       <section className={card}>

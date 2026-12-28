@@ -1,11 +1,11 @@
-import Link from "next/link";
 import { isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
 import { signInKind } from "@/lib/sign-in-kind";
 import { listMyCalendars } from "@/lib/graph/calendar";
 import { hasOutlookCopy } from "@/lib/outlook-copy/view";
 import { SubmitButton } from "@/components/submit";
-import { backLink, btnPrimary } from "@/components/styles";
+import { btnPrimary } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { chooseHomeCalendar } from "./actions";
 
 export const metadata = { title: "Calendar on Home" };
@@ -32,9 +32,7 @@ export default async function CalendarOnHomePage({ searchParams }: { searchParam
   return (
     <div className="max-w-2xl space-y-4 p-4 sm:p-6">
       <div>
-        <Link href="/settings" className={backLink}>
-          ← Settings
-        </Link>
+        <BackLink href="/settings">Settings</BackLink>
         <h1 className="text-xl font-semibold text-foreground">Calendar on Home</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Only changes things for you. Pick which of your Outlook calendars shows on Home and in Calendar, like a family

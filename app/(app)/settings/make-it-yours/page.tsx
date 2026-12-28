@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdmin } from "@/lib/authz";
 import { PageHeader } from "@/components/page-header";
-import { backLink } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { LookForm } from "./look-form";
 import { lookFormDefaults } from "./defaults";
 
@@ -18,9 +17,7 @@ export default async function MakeItYoursPage() {
 
   return (
     <div className="max-w-3xl p-4 sm:p-6">
-      <Link href="/settings" className={backLink}>
-        ← Settings
-      </Link>
+      <BackLink href="/settings">Settings</BackLink>
       <PageHeader title="Make it yours" />
       <p className="mb-4 mt-1 max-w-2xl text-sm text-muted-foreground">
         Admins only. These change the app for everyone in the family, on every device. They live with your family&apos;s data

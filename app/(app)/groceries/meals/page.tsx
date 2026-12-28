@@ -8,7 +8,8 @@ import { addDays, atMidnight } from "@/lib/tasks/schedule";
 import { toISODate } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { ConfirmSubmit } from "@/components/submit";
-import { backLink, btn, sectionTitle } from "@/components/styles";
+import { btn, sectionTitle } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { addWeekToList, deleteMeal, saveMeal, saveWeek } from "./actions";
 import { AddWeekButton, MealForm, WeekForm } from "./meal-forms";
 
@@ -34,9 +35,7 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="max-w-3xl p-4 sm:p-6">
-      <Link href="/groceries" className={backLink}>
-        ← Groceries
-      </Link>
+      <BackLink href="/groceries">Groceries</BackLink>
       <PageHeader className="mt-1" title="🍽️ Meals" />
 
       <nav aria-label="Weeks" className="mt-4 flex items-center justify-between gap-2">

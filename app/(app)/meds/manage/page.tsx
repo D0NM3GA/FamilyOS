@@ -14,6 +14,7 @@ import { setDefinitionActive, addStock } from "../actions";
 import { requireAppOn } from "@/lib/app-guard";
 import { visibleMeds } from "@/lib/tasks/med-visibility";
 import { SubmitButton } from "@/components/submit";
+import { BackLink } from "@/components/back-link";
 
 type ManagedDef = {
   frequencyType: string;
@@ -44,6 +45,7 @@ export default async function ManageMedsPage() {
   if (!isAdult(profile)) {
     return (
       <div className="p-4 sm:p-6">
+        <BackLink href="/meds">Meds</BackLink>
         <p className="text-sm text-muted-foreground">Only adults can manage medications.</p>
       </div>
     );
@@ -57,6 +59,7 @@ export default async function ManageMedsPage() {
 
   return (
     <div className="p-4 sm:p-6">
+      <BackLink href="/meds">Meds</BackLink>
       <PageHeader title="Manage medications">
         <Link href="/meds/new" className={btnPrimary}>
           + New medication

@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { updateSupply } from "../../actions";
 import { SupplyForm } from "../../supply-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export default async function EditSupplyPage({ params }: { params: Promise<{ supplyId: string }> }) {
   const profile = await requireAppOn("cars");
@@ -13,6 +14,7 @@ export default async function EditSupplyPage({ params }: { params: Promise<{ sup
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      <BackLink href="/vehicles/supplies">Garage</BackLink>
       <PageHeader title={`Edit ${supply.name}`} />
       <div className="mt-6">
         <SupplyForm action={updateSupply.bind(null, supply.id)} submitLabel="Save changes" defaults={supply} />

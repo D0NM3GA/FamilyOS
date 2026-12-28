@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
 import { getHouseholdMembers } from "@/lib/people";
 import { resolveViewMode } from "@/lib/view-prefs";
-import { backLink } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { StartingViews } from "../starting-views";
 
 export const metadata = { title: "Starting views" };
@@ -18,9 +17,7 @@ export default async function StartingViewsPage() {
   return (
     <div className="max-w-2xl space-y-4 p-4 sm:p-6">
       <div>
-        <Link href="/settings" className={backLink}>
-          ← Settings
-        </Link>
+        <BackLink href="/settings">Settings</BackLink>
         <h1 className="text-xl font-semibold text-foreground">Starting views</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           What each person sees when they open the app. Big buttons shows just their own chores and rewards, extra large:

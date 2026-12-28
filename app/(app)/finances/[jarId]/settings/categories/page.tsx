@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { requireJar } from "@/lib/finance/access";
 import { todayCivil } from "@/lib/finance/budget";
@@ -6,9 +5,10 @@ import { chargeCount, keyNote, removalNote } from "@/lib/finance/categories";
 import { categoriesForEditing } from "@/lib/finance/category-edits";
 import { PageHeader } from "@/components/page-header";
 import { AddRow, RemoveAndMove, RenameFields } from "@/components/list-editing";
-import { backLink, card, sectionTitle } from "@/components/styles";
+import { card, sectionTitle } from "@/components/styles";
 import { addCategory, removeCategory, renameCategory } from "./actions";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Categories" };
 
@@ -53,9 +53,7 @@ export default async function JarCategoriesPage({ params }: { params: Promise<{ 
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 pb-24 sm:p-6">
-      <Link href={`/finances/${jar.id}/settings`} className={`${backLink} self-start`}>
-        ← Jar settings
-      </Link>
+      <BackLink href={`/finances/${jar.id}/settings`} className="self-start">Jar settings</BackLink>
       <div>
         <PageHeader title="🏷️ Categories" />
         <p className="mt-1 text-muted-foreground">

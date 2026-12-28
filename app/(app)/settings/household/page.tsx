@@ -15,6 +15,8 @@ import { btnDanger } from "@/components/styles";
 import { canRemoveFromHousehold } from "@/lib/household-members";
 import type { PersonRole } from "@/app/generated/prisma/enums";
 import { microsoftLinkedUserIds, signInKindOf, type SignInKind } from "@/lib/sign-in-kind";
+import { BackLink } from "@/components/back-link";
+import { microsoftEnabled } from "@/lib/auth";
 
 export const metadata = { title: "Household and people" };
 
@@ -62,8 +64,12 @@ export default async function HouseholdSettingsPage({
     ).map((p) => p.id),
   );
 
+  // Your own row links to where your sign-in is changed.
+  const ownPasskeys = profile.authUserId ? await prisma.passkey.count({ where: { userId: profile.authUserId } }) : 0;
+
   return (
     <div className="p-4 sm:p-6">
+      <BackLink href="/settings">Settings</BackLink>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
           <h1 className="text-xl font-semibold text-foreground">Household</h1>
@@ -144,6 +150,11 @@ export default async function HouseholdSettingsPage({
                   </td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">
                     {SIGN_IN_LABEL[kind]}
+                    {isSelf && ownPasskeys > 0 && (
+                      <Link href="/settings/passkeys" className="ml-2 inline-flex min-h-11 items-center font-medium text-brand-text underline sm:min-h-0">
+                        {microsoftEnabled() ? "Switch to Microsoft" : "My passkeys"}
+                      </Link>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {person.authUserId ? (

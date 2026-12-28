@@ -8,7 +8,8 @@ import { getHouseholdMembers, shortNames } from "@/lib/people";
 import { COPY_ERRORS, listMailboxCalendars } from "@/lib/graph/app-calendar";
 import { householdMailboxes } from "@/lib/outlook-copy/mailbox";
 import { ConfirmSubmit, SubmitButton } from "@/components/submit";
-import { backLink, btn, btnPrimary } from "@/components/styles";
+import { btn, btnPrimary } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { chooseFamilyCalendar, copyAllNow, copyPersonCalendar, stopFamilyCalendar, stopPersonCalendar } from "./actions";
 
 export const metadata = { title: "Outlook calendars" };
@@ -52,9 +53,7 @@ export default async function OutlookCalendarsPage({ searchParams }: { searchPar
   if (!isAdmin(profile)) {
     return (
       <div className="max-w-2xl space-y-4 p-4 sm:p-6">
-        <Link href="/settings" className={backLink}>
-          ← Settings
-        </Link>
+        <BackLink href="/settings">Settings</BackLink>
         <p className="rounded-lg bg-card p-4 text-sm text-muted-foreground shadow-sm ring-1 ring-border">Only admins choose which Outlook calendars the app copies.</p>
       </div>
     );
@@ -79,9 +78,7 @@ export default async function OutlookCalendarsPage({ searchParams }: { searchPar
   return (
     <div className="max-w-2xl space-y-5 p-4 sm:p-6">
       <div>
-        <Link href="/settings" className={backLink}>
-          ← Settings
-        </Link>
+        <BackLink href="/settings">Settings</BackLink>
         <h1 className="text-xl font-semibold text-foreground">Outlook calendars</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           The app copies these again once they&apos;re 15 minutes old (on a visit to Home or Calendar, or its half-hourly

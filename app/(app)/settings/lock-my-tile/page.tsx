@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { backupSignInState, requireActiveProfile } from "@/lib/active-profile";
 import { prisma } from "@/lib/prisma";
 import { isAdult } from "@/lib/authz";
 import { SignInAgain } from "@/components/sign-in-again";
-import { backLink } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { MyPin } from "../my-pin";
 
 export const metadata = { title: "Lock my tile" };
@@ -24,9 +23,7 @@ export default async function LockMyTilePage() {
   return (
     <div className="max-w-2xl space-y-4 p-4 sm:p-6">
       <div>
-        <Link href="/settings" className={backLink}>
-          ← Settings
-        </Link>
+        <BackLink href="/settings">Settings</BackLink>
         <h1 className="text-xl font-semibold text-foreground">Lock my tile</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Only changes things for you. On a shared tablet anyone can tap your tile on the profile picker; a PIN keeps the

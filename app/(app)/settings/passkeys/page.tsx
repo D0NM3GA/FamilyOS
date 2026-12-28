@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { isSessionOwner, requireActiveProfile } from "@/lib/active-profile";
 import { getServerSession, signedInRecently, signedInWithin } from "@/lib/session";
 import { listPasskeys, passkeyPerson, PASSKEY_ERRORS } from "@/lib/my-passkeys";
@@ -12,6 +11,7 @@ import { formatRelative } from "@/lib/format";
 import { ConfirmSubmit } from "@/components/submit";
 import { SignInAgain } from "@/components/sign-in-again";
 import { btn, btnDanger } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { AddPasskey } from "./add-passkey";
 import { RenamePasskey } from "./rename-passkey";
 import { removeMyPasskey, renameMyPasskey, switchToMicrosoft } from "./actions";
@@ -31,9 +31,7 @@ export default async function MyPasskeysPage({ searchParams }: { searchParams: P
   const own = session !== null && (await isSessionOwner(profile));
   const person = own ? await passkeyPerson(session.user.id) : null;
   const back = (
-    <Link href="/settings" className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
-      ← Settings
-    </Link>
+    <BackLink href="/settings">Settings</BackLink>
   );
   if (own && (await signInKind(profile)) === "microsoft") {
     return (

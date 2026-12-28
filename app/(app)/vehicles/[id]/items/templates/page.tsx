@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { addTemplateItems } from "../../../actions";
 import { TemplatesForm } from "./templates-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export default async function MaintenanceTemplatesPage({ params }: { params: Promise<{ id: string }> }) {
   const profile = await requireAppOn("cars");
@@ -27,6 +28,7 @@ export default async function MaintenanceTemplatesPage({ params }: { params: Pro
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      <BackLink href={`/vehicles/${vehicle.id}`}>{vehicle.name}</BackLink>
       <PageHeader title={`Common maintenance for ${vehicle.name}`} />
       <p className="mt-2 max-w-lg text-sm text-muted-foreground">
         Pick what to track. These are typical intervals, not your car&apos;s — check the owner&apos;s manual and

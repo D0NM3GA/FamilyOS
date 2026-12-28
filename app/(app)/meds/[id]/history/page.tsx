@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireActiveProfile } from "@/lib/active-profile";
+import { isAdult } from "@/lib/authz";
 import { requireAppOn } from "@/lib/app-guard";
 import { doseHistory, HISTORY_DAYS } from "@/lib/meds/history";
 import { PageHeader } from "@/components/page-header";
 import { btn, sectionTitle } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 
 export const metadata: Metadata = { title: "Dose history" };
 
@@ -25,6 +27,7 @@ export default async function DoseHistoryPage({
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      {isAdult(profile) ? <BackLink href="/meds/manage">Manage medications</BackLink> : <BackLink href="/meds">Meds</BackLink>}
       <PageHeader
         title={<span className="block break-words">{definition.title}</span>}
       >

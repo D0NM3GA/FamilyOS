@@ -1,14 +1,14 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdult } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/page-header";
-import { backLink, sectionTitle } from "@/components/styles";
+import { sectionTitle } from "@/components/styles";
 import { ConfirmSubmit } from "@/components/submit";
 import { addSchoolContact, removeSchoolContact, saveProfile } from "../../actions";
 import { ContactForm, ProfileForm } from "../../forms";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export default async function EditSchoolProfilePage({ params }: { params: Promise<{ kidId: string }> }) {
   await requireAppOn("school");
@@ -41,9 +41,7 @@ export default async function EditSchoolProfilePage({ params }: { params: Promis
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
-      <Link href={`/school?kid=${person.id}`} className={backLink}>
-        ← School
-      </Link>
+      <BackLink href={`/school?kid=${person.id}`}>School</BackLink>
       <PageHeader className="mt-1" title={`🎒 ${person.firstName}'s school`} />
       <div className="mt-6">
         <ProfileForm action={saveProfile.bind(null, person.id)} defaults={school ?? undefined} />

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { requireAppOn } from "@/lib/app-guard";
@@ -6,7 +5,7 @@ import { getHouseholdSettings } from "@/lib/household-settings";
 import { formatRelative } from "@/lib/format";
 import { atMidnight } from "@/lib/tasks/schedule";
 import { swapChoices } from "@/lib/chores/swaps";
-import { backLink } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { SwapForm } from "./swap-form";
 
 export const metadata = { title: "Ask to swap" };
@@ -26,9 +25,7 @@ export default async function SwapPage() {
   return (
     <div className="max-w-xl space-y-4 p-4 sm:p-6">
       <div>
-        <Link href="/chores" className={backLink}>
-          ← Chores
-        </Link>
+        <BackLink href="/chores">Chores</BackLink>
         <h1 className="text-xl font-semibold text-foreground">Ask to swap a chore</h1>
         <p className="mt-1 text-sm text-muted-foreground">Ask your brother or sister to take one of yours. It&apos;s theirs once they say yes.</p>
       </div>

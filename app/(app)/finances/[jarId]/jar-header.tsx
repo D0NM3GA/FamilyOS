@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/page-header";
 import { btn } from "@/components/styles";
+import { BackLink } from "@/components/back-link";
 import { syncNow } from "../actions";
 import { SyncButton } from "../forms";
 import { JarTabs, type JarTab } from "./tabs";
@@ -15,9 +16,7 @@ export async function JarHeader({ jar, active }: { jar: { id: string; name: stri
   const feeds = await prisma.jarConnection.count({ where: { jarId: jar.id } });
   return (
     <>
-      <Link href="/finances" className="inline-flex min-h-11 items-center text-sm font-bold text-muted-foreground hover:underline sm:min-h-9">
-        ← Your jars
-      </Link>
+      <BackLink href="/finances">Your jars</BackLink>
       <PageHeader
         className="mt-1"
         title={

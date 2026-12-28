@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { createMaintenanceItem } from "../../../actions";
 import { MaintenanceItemForm } from "../../../item-form";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 export default async function NewMaintenanceItemPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ kind?: string }> }) {
   const profile = await requireAppOn("cars");
@@ -18,6 +19,7 @@ export default async function NewMaintenanceItemPage({ params, searchParams }: {
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      {paperwork ? <BackLink href={`/vehicles/${vehicle.id}#paperwork`}>{vehicle.name}</BackLink> : <BackLink href="/vehicles">Cars</BackLink>}
       <PageHeader title={paperwork ? `New paperwork for ${vehicle.name}` : `New item for ${vehicle.name}`} />
       <div className="mt-6">
         <MaintenanceItemForm

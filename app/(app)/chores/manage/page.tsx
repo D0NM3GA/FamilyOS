@@ -9,6 +9,7 @@ import { describeRecurrence } from "@/lib/tasks/format";
 import { setDefinitionActive } from "../actions";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { BackLink } from "@/components/back-link";
 
 export default async function ManageChoresPage() {
   await requireAppOn("chores");
@@ -17,6 +18,7 @@ export default async function ManageChoresPage() {
   if (!isAdult(profile)) {
     return (
       <div className="p-4 sm:p-6">
+        <BackLink href="/chores">Chores</BackLink>
         <p className="text-sm text-muted-foreground">Only adults can manage chores.</p>
       </div>
     );
@@ -30,6 +32,7 @@ export default async function ManageChoresPage() {
 
   return (
     <div className="p-4 sm:p-6">
+      <BackLink href="/chores">Chores</BackLink>
       <PageHeader title="Manage chores">
         <Link href="/chores/new" className={btnPrimary}>
           + New chore

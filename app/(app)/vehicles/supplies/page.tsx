@@ -2,11 +2,12 @@ import Link from "next/link";
 import { getSupplies } from "@/lib/vehicles/queries";
 import { formatQuantity, isSupplyLow } from "@/lib/vehicles/supplies";
 import { PageHeader } from "@/components/page-header";
-import { backLink, btn, btnPrimary } from "@/components/styles";
+import { btn, btnPrimary } from "@/components/styles";
 import { addSupplyStock, setSupplyActive } from "./actions";
 import { StockForm } from "./stock-form";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { BackLink } from "@/components/back-link";
 
 /**
  * Garage supplies (Phase 12.5): oil, filters, wipers, shared by every vehicle. Logging a
@@ -19,9 +20,7 @@ export default async function SuppliesPage() {
 
   return (
     <div className="max-w-3xl p-4 sm:p-6">
-      <Link href="/vehicles" className={backLink}>
-        ← Cars
-      </Link>
+      <BackLink href="/vehicles">Cars</BackLink>
       <PageHeader className="mt-1" title="🧰 Garage">
         <Link href="/vehicles/supplies/new" className={btnPrimary}>
           + New supply

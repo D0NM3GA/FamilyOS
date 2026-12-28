@@ -62,6 +62,12 @@ stranger about the family that runs it.
   `ConfirmAction` outside one. `lib/forms-guard.test.ts` enforces both; a deliberate one-tap
   exception goes in its list with the reason.
 
+# Ways back
+
+- **Every page below an app's main page starts with `<BackLink>`** (`components/back-link.tsx`), above
+  its title (the owner's call): one level up, named for where it leads ("← Manage chores"), never a
+  bare "Back". A form keeps its Cancel button too. `lib/back-link-guard.test.ts` enforces it.
+
 # Settings screens
 
 - **Lists show only what can be changed** (the owner's call). No "Always on" or "Always

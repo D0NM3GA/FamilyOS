@@ -9,6 +9,7 @@ import { updatePerson } from "../../actions";
 import { PersonForm } from "../../person-form";
 import { DeletePersonButton } from "./delete-person-button";
 import { signInKind } from "@/lib/sign-in-kind";
+import { BackLink } from "@/components/back-link";
 
 export default async function EditPersonPage({
   params,
@@ -20,6 +21,7 @@ export default async function EditPersonPage({
   if (!isAdult(profile)) {
     return (
       <div className="max-w-2xl p-4 sm:p-6">
+        <BackLink href="/people">People</BackLink>
         <p className="text-sm text-muted-foreground">Only adults can edit people.</p>
       </div>
     );
@@ -32,6 +34,7 @@ export default async function EditPersonPage({
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
+      <BackLink href={`/people/${person.id}`}>{person.firstName}</BackLink>
       <PageHeader title={`Edit ${person.firstName}`} />
       <div className="mt-6">
         <PersonForm

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { FEED_WHO, feedForWords } from "@/lib/school/feeds/scope";
 import { requireActiveProfile } from "@/lib/active-profile";
 import { isAdmin } from "@/lib/authz";
@@ -6,13 +5,14 @@ import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/format";
 import { listStudents } from "@/lib/school/queries";
 import { PageHeader } from "@/components/page-header";
-import { backLink, btn, card } from "@/components/styles";
+import { btn, card } from "@/components/styles";
 import { ConfirmSubmit, SubmitButton } from "@/components/submit";
 import { addFeed, addFoundCalendar, findSchoolCalendars, refreshFeedNow, removeFeed, setFeedWho } from "./actions";
 import { FindCalendarsForm } from "./find-calendars-form";
 import { AddFeedForm } from "./add-feed-form";
 import { RefreshButton } from "./refresh-button";
 import { requireAppOn } from "@/lib/app-guard";
+import { BackLink } from "@/components/back-link";
 
 /** What removing a feed takes with it: its upcoming events leave School and Home. */
 function removeFeedQuestion(name: string, events: number): string {
@@ -52,9 +52,7 @@ export default async function SchoolFeedsPage() {
 
   return (
     <div className="max-w-2xl p-4 sm:p-6">
-      <Link href="/school" className={backLink}>
-        ← School
-      </Link>
+      <BackLink href="/school">School</BackLink>
       <PageHeader className="mt-1" title="🗓️ School calendars" />
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
         Subscribe to the school&apos;s calendar feed and no-school days, early release and events show up on School and Home.

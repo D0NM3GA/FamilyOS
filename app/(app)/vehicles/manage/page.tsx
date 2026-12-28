@@ -6,6 +6,7 @@ import { btn, btnPrimary } from "@/components/styles";
 import { setVehicleActive, setMaintenanceItemActive } from "../actions";
 import { requireAppOn } from "@/lib/app-guard";
 import { SubmitButton } from "@/components/submit";
+import { BackLink } from "@/components/back-link";
 
 export default async function ManageVehiclesPage() {
   const profile = await requireAppOn("cars");
@@ -18,6 +19,7 @@ export default async function ManageVehiclesPage() {
 
   return (
     <div className="p-4 sm:p-6">
+      <BackLink href="/vehicles">Cars</BackLink>
       <PageHeader title="Manage vehicles">
         <Link href="/vehicles/new" className={btnPrimary}>
           + New vehicle
