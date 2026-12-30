@@ -28,6 +28,11 @@
 # After Phase 70: with it, nothing here deletes or overwrites anything off site (every name
 # carries the time), so it works on a bucket with object lock on (README
 # "Off-site copies the server can't remove").
+#
+# docs/design/backups.md, part 1: the whole dump is read back, not only its table of contents; the
+# row counts come from the same database snapshot as the dump; and the NAS and the off-site copy
+# each succeed or fail on their own. Exit codes: 0 everything worked, 3 the backup is on this server
+# but a copy elsewhere failed (scripts/deploy.sh goes on with that), anything else no backup.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
@@ -66,7 +71,7 @@ step="starting"
 finished=""
 on_exit() {
   local status=$?
-  [ -z "${tmp:-}" ] || rm -f "$tmp" "$tmp.age"
+  [ -z "${tmp:-}" ] || rm -f "$tmp" "$tmp.age" "$tmp.counts" "$tmp.ask" "$tmp.answer"
   if [ "$status" -ne 0 ] && [ -z "$finished" ]; then
     heartbeat failed "Failed while $step"
     ping failed
@@ -87,32 +92,83 @@ counts="$final.counts"
 tmp="$dir/.familyos-$stamp.dump.tmp"
 
 step="dumping the database"
-"${compose[@]}" exec -T db pg_dump -U familyos -d familyos -Fc > "$tmp"
-# A dump that pg_restore can't read is no backup: fail loudly instead of keeping it.
-"${compose[@]}" exec -T db pg_restore --list < "$tmp" > /dev/null
+# One psql session holds a snapshot open: the counts are read in it and pg_dump uses it, so an edit
+# made meanwhile can't make the two disagree. Named pipes, since bash 3.2 (a Mac) has no coproc.
+mkfifo "$tmp.ask" "$tmp.answer"
+"${compose[@]}" exec -T db psql -U familyos -d familyos -qAt -F ' ' -v ON_ERROR_STOP=1 < "$tmp.ask" > "$tmp.answer" &
+session=$!
+exec 3> "$tmp.ask" 4< "$tmp.answer"
+# If psql couldn't start, writing to it is an error to stop on, not a signal that ends the script.
+trap '' PIPE
+{
+  echo "SET idle_in_transaction_session_timeout = 0;"
+  echo "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;"
+  echo "SELECT 'snapshot', pg_export_snapshot();"
+  # Phase 42.6: row counts of the family's own tables, which the restore drill
+  # (scripts/restore-drill.sh) compares a restored copy with. Table names and numbers only.
+  cat scripts/drill-tables.sql
+  printf '%s\n' '\echo done'
+} >&3
+trap - PIPE
+snapshot="" counted=""
+: > "$tmp.counts"
+while IFS= read -r -t 120 line <&4; do
+  case "$line" in
+    "snapshot "*) snapshot="${line#snapshot }" ;;
+    done) counted=1; break ;;
+    *) printf '%s\n' "$line" >> "$tmp.counts" ;;
+  esac
+done
+if [ -z "$snapshot" ] || [ -z "$counted" ]; then
+  echo "couldn't read the database" >&2
+  exit 1
+fi
+"${compose[@]}" exec -T db pg_dump -U familyos -d familyos -Fc --snapshot="$snapshot" > "$tmp"
+exec 3>&- 4<&-
+wait "$session"
+# Reads every table's data, not only the list at the start: --list passes a file cut in half.
+step="reading the dump back"
+"${compose[@]}" exec -T db pg_restore -f /dev/null < "$tmp"
 
 step="encrypting it"
 age -R "$recipients" -o "$tmp.age" "$tmp"
 rm -f "$tmp"
 # What age writes starts with its header; anything else is not an encrypted backup.
 [ "$(head -c 21 "$tmp.age")" = "age-encryption.org/v1" ] || { echo "the encrypted file doesn't look like age's" >&2; exit 1; }
+mv "$tmp.counts" "$counts"
 mv "$tmp.age" "$final"
-chmod 600 "$final"
+chmod 600 "$final" "$counts"
 
-step="counting rows"
-# Phase 42.6: row counts of the family's own tables beside each dump, which the restore drill
-# (scripts/restore-drill.sh) compares a restored copy with. Table names and numbers only.
-"${compose[@]}" exec -T db psql -U familyos -d familyos -At -F ' ' -c "$(cat scripts/drill-tables.sql)" > "$counts"
-chmod 600 "$counts"
-expire() { find "$1" -maxdepth 1 \( -name 'familyos-*.dump' -o -name 'familyos-*.dump.age' -o -name 'familyos-*.counts' \) -mtime +"${2:-$keep}" -delete; }
+step="keeping it on this server"
+# limit <seconds> <command>: a share whose NAS has stopped answering can hold a command for good.
+# (No `timeout` on a Mac, where only tests run.)
+limit() {
+  local seconds="$1"
+  shift
+  if command -v timeout > /dev/null; then timeout -k 10 "$seconds" "$@"; else "$@"; fi
+}
+# Copies tonight's two files into a folder, under a name that isn't a backup's until they compare
+# equal, so a copy cut short is never mistaken for one.
+put_copies() {
+  local file part
+  for file in "$counts" "$final"; do
+    part="$1/.$(basename "$file").part"
+    if ! limit 1800 cp "$file" "$part" || ! limit 1800 cmp -s "$file" "$part"; then
+      limit 60 rm -f "$part" || true
+      echo "the copy in $1 failed or doesn't match" >&2
+      return 1
+    fi
+    limit 60 mv "$part" "$1/$(basename "$file")"
+  done
+}
+expire() { limit 600 find "$1" -maxdepth 1 \( -name 'familyos-*.dump' -o -name 'familyos-*.dump.age' -o -name 'familyos-*.counts' -o -name '.familyos-*.part' \) -mtime +"${2:-$keep}" -delete; }
 # Tonight's copy (and its counts) into the longer-kept folders of one place, then each folder's
 # own expiry. Folders that exist are expired every night, so a weekly copy goes on time.
 keep_tiers() {
   local place="$1" tier
   for tier in ${tiers[@]+"${tiers[@]}"}; do
     mkdir -p "$place/$tier"
-    cp "$final" "$counts" "$place/$tier/"
-    cmp -s "$final" "$place/$tier/$(basename "$final")" || { echo "the $tier copy in $place doesn't match" >&2; exit 1; }
+    put_copies "$place/$tier"
   done
   for tier in weekly monthly; do
     [ -d "$place/$tier" ] && expire "$place/$tier" "$(tier_days "$tier")"
@@ -124,27 +180,24 @@ expire "$dir"
 keep_tiers "$dir"
 size="$(du -h "$final" | cut -f1)"
 log "backed up $size (encrypted) to $final"
-copies=("this server")
 
-if [ -n "${BACKUP_NAS_DIR:-}" ]; then
-  step="copying to the NAS"
+copy_to_nas() {
   # An unmounted share is an empty folder on the VM's own disk: copying there would look like a
   # backup on the NAS and isn't. (Permissions on a NAS share are the share's, not chmod's.)
-  if [ -z "${BACKUP_NAS_NOT_A_MOUNT:-}" ] && ! mountpoint -q "$BACKUP_NAS_DIR"; then
+  if [ -z "${BACKUP_NAS_NOT_A_MOUNT:-}" ] && ! limit 60 mountpoint -q "$BACKUP_NAS_DIR"; then
     echo "$BACKUP_NAS_DIR isn't mounted: the NAS copy was NOT made" >&2
-    exit 1
+    return 1
   fi
-  cp "$final" "$counts" "$BACKUP_NAS_DIR/"
-  cmp -s "$final" "$BACKUP_NAS_DIR/$(basename "$final")" || { echo "the NAS copy doesn't match" >&2; exit 1; }
+  limit 60 ls "$BACKUP_NAS_DIR" > /dev/null || { echo "$BACKUP_NAS_DIR doesn't answer: the NAS copy was NOT made" >&2; return 1; }
+  put_copies "$BACKUP_NAS_DIR"
   expire "$BACKUP_NAS_DIR"
   keep_tiers "$BACKUP_NAS_DIR"
   log "copied to $BACKUP_NAS_DIR"
-  copies+=("the NAS")
-fi
+}
 
-if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
-  step="copying off site"
+copy_off_site() {
   command -v rclone > /dev/null || { echo "rclone isn't installed (README \"Nightly backups\")" >&2; exit 1; }
+  local remote tier existing
   remote="${BACKUP_RCLONE_REMOTE%/}"
   rclone copyto "$final" "$remote/$(basename "$final")"
   rclone copyto "$counts" "$remote/$(basename "$counts")"
@@ -170,11 +223,30 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
     done
   fi
   log "copied to $remote"
-  copies+=("off site")
-fi
+}
+
+# Each place on its own (docs/design/backups.md, R6): one that fails is reported at the end, and
+# doesn't stop the next. The function runs in a subshell with -e, which `if` or `||` would turn off.
+copies=("this server") missed=()
+to_place() {
+  local name="$1" status
+  set +e
+  (set -e; "$2")
+  status=$?
+  set -e
+  if [ "$status" = 0 ]; then copies+=("$name"); else missed+=("$name"); log "the copy to $name FAILED"; fi
+}
+[ -z "${BACKUP_NAS_DIR:-}" ] || to_place "the NAS" copy_to_nas
+[ -z "${BACKUP_RCLONE_REMOTE:-}" ] || to_place "off site" copy_off_site
 
 finished=1
-detail="$size, kept on $(IFS=,; echo "${copies[*]}" | sed 's/,/, /g')"
+list() { local all; all="$(printf ', %s' "$@")"; echo "${all#, }"; }
+detail="$size, kept on $(list "${copies[@]}")"
 for tier in ${tiers[@]+"${tiers[@]}"}; do detail="$detail, $tier copy"; done
+if [ "${#missed[@]}" -gt 0 ]; then
+  heartbeat failed "$detail. NOT copied to: $(list "${missed[@]}")"
+  ping failed
+  exit 3
+fi
 heartbeat ok "$detail"
 ping ok

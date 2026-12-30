@@ -133,7 +133,15 @@ compose=(docker compose -f docker-compose.prod.yml)
 running="$("${compose[@]}" ps --status running --services)" || fail "couldn't ask Docker what's running"
 if grep -qx db <<< "$running"; then
   log "backing up the database before anything changes"
-  scripts/backup-prod.sh || fail "the backup failed: nothing was changed"
+  # 3: the backup is on this server but a copy elsewhere failed. That's enough to undo an update with,
+  # and a NAS that's off shouldn't hold back a security fix.
+  backed_up=0
+  scripts/backup-prod.sh || backed_up=$?
+  case "$backed_up" in
+    0) ;;
+    3) log "WARNING: the backup is on this server, but a copy to another place failed (named above). Going on" ;;
+    *) fail "the backup failed: nothing was changed" ;;
+  esac
 else
   log "no database running (a first start): nothing to back up"
 fi

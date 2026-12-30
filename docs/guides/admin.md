@@ -676,13 +676,13 @@ There are three kinds. Use all three.
 
 ### Nightly, on the server (everything)
 
-`scripts/backup-prod.sh` dumps the whole database through the running database container, checks
-the dump can be read, **encrypts it** with `age`, keeps 14 days in `/var/backups/familyos` (with a
+`scripts/backup-prod.sh` dumps the whole database through the running database container, reads the
+whole dump back, **encrypts it** with `age`, keeps 14 days in `/var/backups/familyos` (with a
 `.counts` file beside each for the restore drill: table names and row counts only), and copies each
 to the NAS and, when one is set up, off site (OneDrive or another rclone remote): three copies, two
-kinds of storage, one away from the house. If the NAS
-share isn't mounted, or a copy doesn't check out, it stops with an error. Only the encrypted file
-is ever kept. Sunday's backup is also kept for 8 weeks (in `weekly/`) and the 1st of the month's
+kinds of storage, one away from the house. If one
+copy fails (the NAS is off, say), the others are still made, and System and the admins' reminder say
+so. Only the encrypted file is ever kept. Sunday's backup is also kept for 8 weeks (in `weekly/`) and the 1st of the month's
 for a year (in `monthly/`), in all three places, so a problem noticed weeks later still has a good
 copy to go back to.
 
@@ -1071,8 +1071,9 @@ server's `TZ`.
 **Someone signed in with Microsoft lands on "not provisioned".** Their account has no `Admin` or
 `Adult` app role in Entra.
 
-**The backup log says the NAS copy was NOT made.** The share isn't mounted. Mount it; the local
-copy was still made.
+**The backup log says the NAS copy was NOT made.** The share isn't mounted, or the NAS doesn't answer.
+Turn the NAS on and mount the share (`sudo mount /mnt/nas/familyos`), then run `sudo familyos backup`.
+The copy on the server and the off-site copy were still made, and updates still work meanwhile.
 
 **Phone alerts stopped for everyone.** The keys couldn't be read (usually a changed
 `INTEGRATION_ENCRYPTION_KEY`): Settings → Alerts offers an admin new keys, then each phone turns

@@ -137,7 +137,14 @@ cmd_backup() {
   backup_env
   STEP_NO=0
   step_start "Backup (encrypt, check, copy)"
-  in_app env "${BACKUP_ENV[@]}" scripts/backup-prod.sh >> "$SETUP_LOG" 2>&1
+  local code=0
+  in_app env "${BACKUP_ENV[@]}" scripts/backup-prod.sh >> "$SETUP_LOG" 2>&1 || code=$?
+  if [ "$code" = 3 ]; then
+    step_warn "Backed up on this server, but a copy failed. The reason is in $SETUP_LOG:"
+    tail -n 5 "$SETUP_LOG" | sed 's/^/      /' >&7
+    exit 3
+  fi
+  [ "$code" = 0 ] || die "The backup failed. The end of $SETUP_LOG:" "$(tail -n 5 "$SETUP_LOG")"
   step_done "Backup made: $(find "$BACKUP_DIR" -maxdepth 1 -name '*.dump.age' -printf '%T@ %f\n' | sort -n | tail -n1 | cut -d' ' -f2)"
 }
 

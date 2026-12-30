@@ -518,7 +518,8 @@ scripts/deploy.sh
 For that commit it looks up both images' digests in the registry, checks each one's signed build
 record (signed by this repository's `container.yml` workflow on a GitHub-hosted runner, on
 `main`, from that very commit), backs up the
-database with `scripts/backup-prod.sh` (when one is running; `BACKUP_*` settings pass through),
+database with `scripts/backup-prod.sh` (when one is running; `BACKUP_*` settings pass through; a
+failed NAS or off-site copy is a warning, a failed backup stops it),
 writes `FAMILYOS_VERSION`, `FAMILYOS_APP_DIGEST` and `FAMILYOS_MIGRATE_DIGEST` into `.env`
 (keeping the old one as `.env.previous`), pulls, runs the migrations and starts everything,
 waiting for the app to be healthy. A digest is the real pin: re-running CI pushes a `sha-` tag
@@ -716,10 +717,15 @@ A host cron job, as the owner, which the installer writes in `/etc/cron.d/family
 Running the installer again rewrites the job lines and keeps setting lines (`NAME=value`) added
 below `PATH=`, such as `BACKUP_PING_URL` or `BACKUP_RCLONE_PRUNE=0`.
 
-It dumps the database (`pg_dump -Fc` through the running database container), checks the file
-with `pg_restore --list`, keeps 14 days in `/var/backups/familyos` (600 files in a 700 folder),
-and copies each one to the NAS share mounted at `BACKUP_NAS_DIR` (it stops with an error if
+It dumps the database (`pg_dump -Fc` through the running database container), reads the whole file
+back (`pg_restore -f /dev/null`), keeps 14 days in `/var/backups/familyos` (600 files in a 700
+folder), and copies each one to the NAS share mounted at `BACKUP_NAS_DIR` (it makes no copy there if
 the share isn't mounted, rather than filling the VM's own disk, and compares the copy).
+
+The NAS and the off-site copy each succeed or fail on their own. The script ends with exit code 0 when
+everything worked, 3 when the backup is on this server but a copy elsewhere failed, and anything
+else when there is no backup. `scripts/deploy.sh` goes on after 3 and stops after any other failure.
+What's planned next for backups is in [docs/design/backups.md](docs/design/backups.md).
 
 Phase 61 (the owner's call: three copies, two kinds of storage, one off site): each dump is
 encrypted with `age` to the public key in `/etc/familyos/backup-recipients.txt`
