@@ -119,7 +119,10 @@ while IFS= read -r -t 120 line <&4; do
     *) printf '%s\n' "$line" >> "$tmp.counts" ;;
   esac
 done
-[ -n "$snapshot" ] && [ -n "$counted" ] || { echo "couldn't read the database" >&2; exit 1; }
+if [ -z "$snapshot" ] || [ -z "$counted" ]; then
+  echo "couldn't read the database" >&2
+  exit 1
+fi
 "${compose[@]}" exec -T db pg_dump -U familyos -d familyos -Fc --snapshot="$snapshot" > "$tmp"
 exec 3>&- 4<&-
 wait "$session"
