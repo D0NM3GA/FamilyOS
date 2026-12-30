@@ -3364,3 +3364,22 @@ history and each person's page had no way back; the add and edit forms had only 
 - **Fixed: Settings → Household moved by 20 pixels** just after it opened, when the time zone's
   "Matches this device." line appeared, so a quick click below it missed. The line's height is kept.
 - **Tests:** `lib/back-link-guard.test.ts` fails when a page below an app's main page has no link.
+
+### After Phase 70: backups, part 1 (copies that don't stop each other)
+
+Changed 2026-12-30 (the owner's request). The design for all seven parts, with its threat model,
+requirements and the owner's decisions, is [docs/design/backups.md](design/backups.md).
+
+- **Each place on its own** (`scripts/backup-prod.sh`): a NAS that was off used to end the script before
+  the off-site copy, and stopped `familyos update`, which runs the same script. Now each place is
+  tried, the System card names the ones that failed, and exit code 3 means "on this server, but a
+  copy failed". `scripts/deploy.sh` goes on after 3.
+- **Time limits on the NAS:** a share whose NAS stopped answering could hold `cp` with no end.
+- **The whole dump is read back** with `pg_restore -f /dev/null`. `pg_restore --list` reads only the
+  table of contents and passed a file cut in half.
+- **The dump and the row counts use one database snapshot**, so an edit made in between can't make a
+  later drill fail.
+- **A copy gets its backup name only after it compares equal**, so one cut short isn't mistaken for a
+  backup.
+- **Tests:** `lib/backup-script.test.ts` runs the script with stand-ins for docker, `age` and rclone;
+  `scripts/container-test.sh` runs it on real Postgres, with a missing NAS.

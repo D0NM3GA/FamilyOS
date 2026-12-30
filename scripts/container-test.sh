@@ -115,6 +115,18 @@ for tier in weekly monthly; do
   ls "$work"/backups/$tier/familyos-*.dump.age > /dev/null 2>&1 && ls "$work"/backups/$tier/familyos-*.dump.age.counts > /dev/null 2>&1 \
     || { echo "no $tier copy (with its counts) was kept" >&2; exit 1; }
 done
+# docs/design/backups.md, part 1: a place that fails is reported (exit code 3, and on the System card),
+# and the backup is still made here.
+missed=0
+COMPOSE_PROJECT=familyos-test BACKUP_DIR="$work/backups-missed" BACKUP_AGE_RECIPIENTS="$work/backup-recipients.txt" BACKUP_NAS_DIR="$work/no-nas" scripts/backup-prod.sh || missed=$?
+test "$missed" = 3 || { echo "a failed NAS copy ended with $missed, not 3" >&2; exit 1; }
+ls "$work"/backups-missed/familyos-*.dump.age > /dev/null || { echo "a failed NAS copy left no backup on the server" >&2; exit 1; }
+"${compose[@]}" exec -T db psql -U familyos -d familyos -At -c "SELECT \"lastError\" FROM system_heartbeat WHERE name = 'backup'" | grep -q "NOT copied to: the NAS" \
+  || { echo "the System card wasn't told about the failed NAS copy" >&2; exit 1; }
+# What the script relies on to notice a dump cut short, asked of the Postgres that ships.
+"${compose[@]}" exec -T db sh -c 'pg_dump -U familyos -d familyos -Fc > /tmp/whole && head -c "$(($(stat -c %s /tmp/whole) / 2))" /tmp/whole > /tmp/half
+  pg_restore -f /dev/null < /tmp/whole && ! pg_restore -f /dev/null < /tmp/half 2> /dev/null; code=$?; rm -f /tmp/whole /tmp/half; exit $code' \
+  || { echo "pg_restore didn't tell a whole dump from half of one" >&2; exit 1; }
 AGE_IDENTITY_FILE="$work/backup-key.txt" RESTORE_DRILL_LOG="$work/backups/restore-drills.log" scripts/restore-drill.sh "$(ls "$work"/backups/familyos-*.dump.age | head -n1)"
 # After Phase 70: a drill that passes leaves its record.
 grep -q '"event":"restore_drill.ok"' "$work/backups/restore-drills.log" || { echo "the drill passed but left no record" >&2; exit 1; }

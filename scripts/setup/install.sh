@@ -944,7 +944,12 @@ step_backup() {
   local env=()
   [ "$NAS_TYPE" = none ] || env+=("BACKUP_NAS_DIR=$NAS_DIR")
   [ -z "$RCLONE_REMOTE" ] || env+=("BACKUP_RCLONE_REMOTE=$RCLONE_REMOTE")
-  if (cd "$APP_DIR" && as_owner env "${env[@]}" scripts/backup-prod.sh) >> "$SETUP_LOG" 2>&1; then
+  local code=0
+  (cd "$APP_DIR" && as_owner env "${env[@]}" scripts/backup-prod.sh) >> "$SETUP_LOG" 2>&1 || code=$?
+  if [ "$code" = 3 ]; then
+    step_warn "The first backup is on this server, but a copy to another place failed: see /var/log/familyos-setup.log, then: familyos backup"
+    WARNINGS=$((${WARNINGS:-0} + 1))
+  elif [ "$code" = 0 ]; then
     step_done "First backup made$([ "$NAS_TYPE" = none ] && [ -z "$RCLONE_REMOTE" ] || echo " and copied")"
   else
     step_warn "The first backup failed: see /var/log/familyos-setup.log, then: familyos backup"
