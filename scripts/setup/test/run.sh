@@ -17,6 +17,8 @@
 #   2. checks the doctor's problems are only the ones those test values cause;
 #   3. runs the installer again and checks every step says "already done";
 #   4. restores the installer's first backup with scripts/restore-drill.sh;
+#   4b. adds a second key holder with this checkout's `familyos backup-key`, checks each key opens the
+#      next backup alone, that a private key and a second kind of key are refused, and removes one;
 #   5. runs scripts/break-glass-cert.sh against Let's Encrypt's staging server and checks lego
 #      accepted its options (the request itself fails: the test token and address aren't real).
 # No GitHub sign-in is needed. GH_TOKEN, when set (the workflow sets it), goes to GitHub's API only,
@@ -29,7 +31,7 @@ name=familyos-setup-test
 # shellcheck source=scripts/setup/test/vm.sh
 . scripts/setup/test/vm.sh
 boot_vm
-make_backup_key
+make_backup_key -pq
 tunnel_token="$(tunnel_token)"
 lan_ip="$(address_of "$name")"
 in_vm sh -c 'umask 077; cat > /root/answers.env' << ANSWERS
@@ -131,6 +133,7 @@ total="$(grep -oE '\[[0-9]+/([0-9]+)\]' "$out/second" | head -n1 | sed -E 's#.*/
 # break-glass certificate can't be made here.
 [ "$done_steps" -ge $((total - 3)) ] || { echo "only $done_steps of $total steps were already done"; exit 1; }
 grep -q 'keys kept' "$out/second"
+in_vm test ! -e /usr/bin/age || { echo "Debian's age was installed"; exit 1; }
 in_vm grep -qx 'BACKUP_KEEP_WEEKS=8' /etc/cron.d/familyos || { echo "the added setting line in /etc/cron.d/familyos was dropped"; exit 1; }
 
 log "4. the first backup restores"
@@ -138,6 +141,29 @@ in_vm bash -c 'cp /root/backup-key.txt /home/admin/key.txt && chown admin /home/
 dump="$(in_vm bash -c 'ls -t /var/backups/familyos/*.dump.age | head -n1')"
 in_vm runuser -u admin -- env HOME=/home/admin AGE_IDENTITY_FILE=/home/admin/key.txt bash -c "cd /opt/familyos && scripts/restore-drill.sh $dump" 2>&1 | tail -n 5 | tee "$out/drill"
 grep -q 'drill: ok' "$out/drill"
+
+log "4b. a second key holder, who opens a backup alone; then the first is removed"
+in_vm test "$(in_vm readlink -f /usr/local/bin/age)" = /usr/local/bin/age
+familyos_here backup-key add Grandma /root/second-key.pub
+both="$(newest_backup)"
+if [ "$both" = "$dump" ]; then echo "adding a key made no backup"; exit 1; fi
+opens /root/backup-key.txt "$both" || { echo "the first key doesn't open a backup made for both"; exit 1; }
+opens /root/second-key.txt "$both" || { echo "the second key doesn't open a backup made for both"; exit 1; }
+if opens /root/second-key.txt "$dump"; then echo "the second key opens a backup from before it was added"; exit 1; fi
+# A private key given by mistake, and the older kind beside the new one: refused, and nothing changes.
+keys_before="$(in_vm sha256sum /etc/familyos/backup-recipients.txt)"
+if familyos_here backup-key add Mom /root/second-key.txt > "$out/private" 2>&1; then echo "it took a private key"; exit 1; fi
+grep -q "That's the private key" "$out/private"
+in_vm bash -c 'cd /root && own-computer/age-keygen -pq=false 2> /dev/null | own-computer/age-keygen -y -o old-kind.pub -'
+if familyos_here backup-key add Mom /root/old-kind.pub > "$out/mixed" 2>&1; then echo "it took a second kind of key"; exit 1; fi
+grep -q 'older kind of key' "$out/mixed"
+[ "$keys_before" = "$(in_vm sha256sum /etc/familyos/backup-recipients.txt)" ] || { echo "a refused key changed the file"; exit 1; }
+if in_vm grep -rl AGE-SECRET-KEY- /etc/familyos /var/log/familyos-setup.log /var/log/familyos-admin.log; then echo "a private key was written down"; exit 1; fi
+familyos_here backup-key remove 1
+if familyos_here backup-key remove Grandma > "$out/last" 2>&1; then echo "it removed the only key"; exit 1; fi
+familyos_here backup-key > "$out/holders"
+grep -q '1. Grandma' "$out/holders"
+[ "$(in_vm stat -c '%U %a' /etc/familyos/backup-recipients.txt)" = "admin 644" ] || { echo "the key file's owner or mode is wrong"; exit 1; }
 
 log "5. lego accepts the certificate script's options"
 in_vm bash -c 'printf test-token-not-real > /etc/familyos/secrets/cf_dns_token'

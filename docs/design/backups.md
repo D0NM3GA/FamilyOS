@@ -1,6 +1,6 @@
 # Backups and restore: design
 
-Status: **agreed by the owner, 2026-12-30** (section 11). Part 1 is built; section 10 has the rest.
+Status: **agreed by the owner, 2026-12-30** (section 11). Parts 1 and 2 are built; section 10 has the rest.
 Section 2 describes the state before part 1, and sections 6 to 9 the finished design.
 
 This covers the server's backups of the whole database: `scripts/backup-prod.sh`,
@@ -157,7 +157,10 @@ checksums, sizes, version ── signed ────────> familyos-<time
 **Encryption keys.** The installer adds `age` 1.4.0 from its GitHub release, pinned by a SHA-256
 checksum in this repository, because Debian 13 has 1.2.1. The new public key is 1,959 characters, so
 the installer also accepts it from a file. `age` refuses to encrypt one file to both kinds of key, so
-a server changes all its key holders at once.
+a server changes all its key holders at once (`sudo familyos backup-key change`). A key of the older
+kind is still accepted, after a question, for rebuilding a server whose backups use one. The keys file
+is the only record of the holders: the installer keeps the keys it finds there, so an old answers file
+can't undo a change.
 
 **Off-site storage.** The recommended kind is an S3-compatible bucket with object lock, with 13 months'
 retention in compliance mode and a server key that cannot delete (README "Off-site copies the server
@@ -224,7 +227,7 @@ current faults first.
 | Part | What | Fixes |
 |---|---|---|
 | 1 (built) | Independent places, updates that need only the local copy, full read-back, one snapshot | P2, P3, P5 |
-| 2 | `age` 1.4.0 pinned, post-quantum keys, several key holders, change of key on an existing server | P1 |
+| 2 (built) | `age` 1.4.0 pinned, post-quantum keys, several key holders, change of key on an existing server | P1 |
 | 3 | `familyos restore` and `--undo`; the drill uses the same code and never writes the key to disk | P4, P6, P10 |
 | 4 | `backup.conf`, the installer's choice, `familyos backups`, updates without backups | P11 |
 | 5 | Streaming, encrypted row counts, the settings file in each backup, signed manifest | P7, P8, P9, P12 |

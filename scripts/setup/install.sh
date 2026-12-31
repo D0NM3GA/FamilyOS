@@ -28,6 +28,8 @@ fi
 here="$FAMILYOS_SETUP_COPY"
 # shellcheck source=scripts/setup/lib.sh
 . "$here/lib.sh"
+# shellcheck source=scripts/setup/backup-keys.sh
+. "$here/backup-keys.sh"
 
 APP_DIR="${FAMILYOS_DIR:-/opt/familyos}"
 ETC=/etc/familyos
@@ -35,6 +37,7 @@ ENV_FILE="$ETC/familyos.env"
 SECRETS="$ETC/secrets"
 SAVED="$ETC/setup.conf"
 BACKUP_DIR=/var/backups/familyos
+KEYS_FILE="$ETC/backup-recipients.txt"
 VERSION_LABEL="setup 1.0"
 
 reconfigure=""
@@ -99,10 +102,11 @@ fi
 # The names below are the answers file's and setup.conf's.
 
 ANSWER_NAMES=(OWNER ACCESS APP_URL CONTACT_EMAIL TIME_ZONE DNS_PROVIDER PROXY_BIND PROXY_ADDRESS CF_TEAM_DOMAIN CF_AUD MICROSOFT MS_CLIENT_ID MS_TENANT_ID
-  BACKUP_RECIPIENT NAS_TYPE NAS_SOURCE NAS_USER NAS_DIR BACKUP_TIME RCLONE_REMOTE BREAK_GLASS LAN_IP)
+  NAS_TYPE NAS_SOURCE NAS_USER NAS_DIR BACKUP_TIME RCLONE_REMOTE BREAK_GLASS LAN_IP)
 # Read from an answers file, never kept: secrets live in familyos.env and secrets/, and RELEASE is
-# for the first start only (familyos update after that).
-SECRET_NAMES=(TUNNEL_TOKEN MS_CLIENT_SECRET NAS_PASSWORD DNS_TOKEN DNS_ENV RELEASE)
+# for the first start only (familyos update after that). BACKUP_RECIPIENT isn't secret, but once the
+# keys are in KEYS_FILE that file says who can open the backups (sudo familyos backup-key).
+SECRET_NAMES=(BACKUP_RECIPIENT TUNNEL_TOKEN MS_CLIENT_SECRET NAS_PASSWORD DNS_TOKEN DNS_ENV RELEASE)
 
 load_answers() {
   local file="$1" name value
@@ -142,6 +146,10 @@ fi
 }
 # Answers from before the question about reaching the app: every install went through Cloudflare.
 if [ -z "$ACCESS" ] && [ -n "$CF_TEAM_DOMAIN$CF_AUD" ]; then ACCESS=cloudflare; fi
+
+# Keys already there are never replaced here: an old answers file would undo a change of key.
+KEEP_KEYS=""
+if [ -s "$KEYS_FILE" ] && [ -z "$(backup_keys_problem "$KEYS_FILE")" ]; then KEEP_KEYS=1; fi
 
 # Validators: print why a value is refused, or nothing.
 v_url() { [[ "$1" =~ ^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || echo "Use https:// and a hostname in lower case, with no path, for example https://home.example.com"; }
@@ -201,7 +209,6 @@ v_aud() { [[ "$1" =~ ^[0-9a-f]{64}$ ]] || echo "The Application Audience (AUD) t
 v_token() { { [ -z "$1" ] && secret_file_set tunnel_token; } || [[ "$1" =~ ^eyJ[A-Za-z0-9+/=_-]{47,}$ ]] || echo "Paste the whole token (Cloudflare shows it after --token in the install command)."; }
 v_guid() { [[ "$1" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]] || echo "Enter the ID as Entra shows it: 8-4-4-4-12 characters."; }
 v_secret() { [ ${#1} -ge 8 ] && [[ "$1" != *'"'* ]] && [[ "$1" != *\\* ]] || echo "Paste the client secret's Value (not its ID)."; }
-v_age() { [[ "$1" =~ ^age1[a-z0-9]{58}$ ]] || echo "The public key starts with age1 and is 62 characters long (age-keygen prints it)."; }
 v_nfs() { [[ "$1" =~ ^[A-Za-z0-9.-]+:/[^[:space:]]*$ ]] || echo "An NFS export looks like nas.example.lan:/share/familyos (no spaces)."; }
 v_smb() { [[ "$1" =~ ^//[A-Za-z0-9.-]+/[^[:space:]]+$ ]] || echo "An SMB share looks like //nas.example.lan/familyos (no spaces)."; }
 v_dir() { [[ "$1" =~ ^/[A-Za-z0-9._/-]+$ ]] && [ "$1" != / ] || echo "A folder like /mnt/nas/familyos (letters, digits, . _ - and /)."; }
@@ -293,6 +300,21 @@ ask_cloudflare() {
   fi
 }
 
+ask_backup_key() {
+  msgbox "The backup key" "Backups are encrypted to a key the server never holds. On your own computer (not this server), with age $AGE_VERSION or newer (https://github.com/FiloSottile/age/releases):\n\n    age-keygen -o backup-key.txt\n    age-keygen -y -o backup-key.pub backup-key.txt\n\nPut the AGE-SECRET-KEY-... line of backup-key.txt in the password manager, then delete that file. The next question asks for the public key, in backup-key.pub.\n\nOther grown-ups can have a key of their own, so each can open the backups alone. Add them after setup: sudo familyos backup-key add" 21
+  local old_kind
+  while :; do
+    ask_text BACKUP_RECIPIENT "Backup public key" "Paste the public key, starting age1pq1. It's one line of 1959 characters. Or copy backup-key.pub to this server and enter its path, for example /home/$OWNER/backup-key.pub" "$BACKUP_RECIPIENT" backup_keys_problem
+    if [ -z "$INTERACTIVE" ] || [ "$(backup_keys_kind "$BACKUP_RECIPIENT")" != classic ]; then break; fi
+    # Rebuilding a server whose backups use one is a reason to say yes.
+    old_kind=""
+    ask_yesno old_kind "The older kind of key" "This key is from an older version of age. Backups made with it are encrypted, but not against a future quantum computer, which could open copies somebody took today.\n\nMake a new key with age $AGE_VERSION or newer unless you're rebuilding a server that already used this one.\n\nUse this key anyway?" no
+    [ "$old_kind" != yes ] || break
+    BACKUP_RECIPIENT=""
+    # Asked again even in a run that asks only what's missing: it's empty now.
+  done
+}
+
 ask_all() {
   local mode="${SETUP_MODE:-default}" advanced=""
   [ "$mode" = advanced ] && advanced=1
@@ -351,8 +373,7 @@ ask_all() {
     fi
   fi
 
-  msgbox "The backup key" "Backups are encrypted to a key the server never holds. On your own computer (not this server), with age installed:\n\n    age-keygen -o backup-key.txt\n\nPut the AGE-SECRET-KEY-... line in the password manager, then delete the file. The next question asks for the public key it printed (age1...)." 16
-  ask_text BACKUP_RECIPIENT "Backup public key" "The public key, starting age1." "$BACKUP_RECIPIENT" v_age
+  [ -n "$KEEP_KEYS" ] || ask_backup_key
 
   ask_menu NAS_TYPE "Backup copies on a NAS" "Where the nightly backup copies go, besides this server. The share is mounted at boot; the backup checks it's mounted before copying." "${NAS_TYPE:-nfs}" \
     nfs "An NFS export" smb "An SMB (Windows) share" none "No NAS for now"
@@ -383,7 +404,8 @@ ask_all() {
 
 confirm_all() {
   [ -n "$INTERACTIVE" ] || return 0
-  local nas="none" ms="no (passkeys)" how
+  local nas="none" ms="no (passkeys)" how keys
+  keys="$(backup_keys_count "$([ -n "$KEEP_KEYS" ] && echo "$KEYS_FILE" || echo "$BACKUP_RECIPIENT")")"
   [ "$NAS_TYPE" = none ] || nas="$NAS_SOURCE at $NAS_DIR"
   case "$ACCESS" in
     home) how="at home, https on $LAN_IP
@@ -400,7 +422,7 @@ Contact        $CONTACT_EMAIL
 Time zone      $TIME_ZONE
 Reached        $how
 Microsoft      $ms
-Backups        daily at $BACKUP_TIME ($(clock_zone)), encrypted to ${BACKUP_RECIPIENT:0:16}...
+Backups        daily at $BACKUP_TIME ($(clock_zone)), encrypted to $keys key$([ "$keys" = 1 ] || echo s)
 NAS copy       $nas
 Off-site copy  ${RCLONE_REMOTE:-none}
 Version        ${RELEASE:-newest on main}
@@ -463,15 +485,19 @@ apt_install() { DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-instal
 
 step_packages() {
   step_start "System packages"
-  local want=(ca-certificates curl git gnupg openssl age jq whiptail cron logrotate)
+  local want=(ca-certificates curl git gnupg openssl jq whiptail cron logrotate)
   [ "$NAS_TYPE" = nfs ] && want+=(nfs-common)
   [ "$NAS_TYPE" = smb ] && want+=(cifs-utils)
   [ -n "$RCLONE_REMOTE" ] && want+=(rclone)
   local missing=() p
   for p in "${want[@]}"; do installed "$p" || missing+=("$p"); done
-  if ((${#missing[@]} == 0)); then step_skip "System packages"; return; fi
-  apt-get update -q >> "$SETUP_LOG" 2>&1
-  apt_install "${missing[@]}" >> "$SETUP_LOG" 2>&1
+  if ((${#missing[@]} == 0)) && age_ready; then step_skip "System packages"; return; fi
+  if ((${#missing[@]})); then
+    apt-get update -q >> "$SETUP_LOG" 2>&1
+    apt_install "${missing[@]}" >> "$SETUP_LOG" 2>&1
+  fi
+  # Encrypts the backups. Not Debian's, which can't use today's keys.
+  install_age /usr/local/bin 2>> "$SETUP_LOG" || die "Couldn't install age $AGE_VERSION from github.com, which encrypts the backups." "The end of $SETUP_LOG says why. Then run this again."
   step_done "System packages (${#missing[@]} added)"
 }
 
@@ -592,6 +618,25 @@ write_cloudflare_secrets() {
   fi
 }
 
+step_settings_keys() {
+  local list key _
+  if [ -z "$KEEP_KEYS" ]; then
+    list="$(backup_keys_list "$BACKUP_RECIPIENT")"
+    write_backup_keys "$KEYS_FILE" "$OWNER" "$list" 2>> "$SETUP_LOG" \
+      || die "age refused the backup's public key: a character in it is wrong." "Copy the whole line again (age-keygen -y prints it), then run this again."
+    [ "$(backup_keys_kind "$KEYS_FILE")" = pq ] \
+      || say_warn "      The backup key is the older kind. To change it: sudo familyos backup-key change"
+    return
+  fi
+  [ -n "${FAMILYOS_SETUP_ANSWERS:-}" ] && [ -n "$BACKUP_RECIPIENT" ] || return 0
+  while read -r key _; do
+    if ! backup_keys_list "$KEYS_FILE" | cut -d' ' -f1 | has -Fx -- "$key"; then
+      say_warn "      Kept the backup keys already here, not the answers file's. To change them: sudo familyos backup-key change"
+      return
+    fi
+  done < <(backup_keys_list "$BACKUP_RECIPIENT")
+}
+
 step_settings() {
   step_start "Settings and keys"
   SETTINGS_BEFORE="$(settings_sum)"
@@ -680,9 +725,7 @@ step_settings() {
     write_secret dns.env "$lines" root:root 600
   fi
   if [ "$ACCESS" = cloudflare ]; then write_cloudflare_secrets; fi
-  printf '%s\n' "$BACKUP_RECIPIENT" > "$ETC/backup-recipients.txt"
-  chown "$OWNER:$OWNER" "$ETC/backup-recipients.txt"
-  chmod 644 "$ETC/backup-recipients.txt"
+  step_settings_keys
   save_answers
 
   if ((${#made[@]})); then

@@ -35,13 +35,24 @@ boot_vm() {
   log "systemd: $state"
 }
 
-# Sets recipient, the backup key's public half; the key stays in /root/backup-key.txt.
+# make_backup_key [age-keygen option]: sets recipient, the backup key's public half; the key stays in
+# /root/backup-key.txt and a second person's in /root/second-key.txt, with their public halves in
+# .pub files. age goes in a folder of its own, so the installer still has to install its own.
 make_backup_key() {
-  log "a backup key, as the owner would make on their own computer"
-  in_vm bash -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age > /dev/null && age-keygen -o /root/backup-key.txt 2>&1' > "$out/key"
+  log "two backup keys, as their holders would make on their own computers"
+  # shellcheck disable=SC2016 # expanded on the test machine
+  in_vm bash -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates curl > /dev/null
+    . /src/scripts/setup/backup-keys.sh && install_age /root/own-computer && cd /root || exit 1
+    for who in backup second; do own-computer/age-keygen "$@" -o $who-key.txt 2> /dev/null && own-computer/age-keygen -y -o $who-key.pub $who-key.txt || exit 1; done' make-keys "$@"
   # shellcheck disable=SC2034 # the script that sources this reads it
-  recipient="$(sed -n 's/^Public key: //p' "$out/key")"
+  recipient="$(in_vm cat /root/backup-key.pub)"
 }
+# This checkout's familyos command, on the installed app (which is main's, without this change).
+familyos_here() { in_vm env FAMILYOS_DIR=/opt/familyos NO_COLOR=1 bash /src/scripts/familyos "$@" < /dev/null; }
+newest_backup() { in_vm bash -c 'ls -t /var/backups/familyos/*.dump.age | head -n1'; }
+# opens <private key file> <backup>
+# shellcheck disable=SC2016 # expanded on the test machine
+opens() { in_vm bash -c '/root/own-computer/age -d -i "$1" "$2" 2> /dev/null | head -c 5 | grep -q PGDMP' opens "$1" "$2"; }
 
 address_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
 

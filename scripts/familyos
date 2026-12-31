@@ -10,6 +10,7 @@
 #   sudo familyos setup-code           # the one-time code a new install's setup page asks for
 #   sudo familyos backup               # a backup now (scripts/backup-prod.sh)
 #   sudo familyos drill [file]         # a restore drill on the newest backup, or that file
+#   sudo familyos backup-key           # who can open the backups; add, remove or change their keys
 #   sudo familyos break-glass on [hours] | off | status
 #   sudo familyos logs [service]       # follows the app's log (or db, migrate, tunnel)
 #   sudo familyos setup [--reconfigure]  # runs the installer again
@@ -23,23 +24,26 @@ if [ -z "${FAMILYOS_CMD_COPY:-}" ]; then
   self="$(readlink -f "${BASH_SOURCE[0]}")"
   copy="$(mktemp -d /tmp/familyos-cmd.XXXXXX)"
   cp "$self" "$copy/familyos"
-  cp "$(dirname "$self")/setup/lib.sh" "$copy/lib.sh"
+  cp "$(dirname "$self")/setup/lib.sh" "$(dirname "$self")/setup/backup-keys.sh" "$copy/"
   FAMILYOS_CMD_COPY="$copy" FAMILYOS_DIR="${FAMILYOS_DIR:-$(cd "$(dirname "$self")/.." && pwd)}" exec bash "$copy/familyos" "$@"
 fi
 # shellcheck source=scripts/setup/lib.sh
 . "$FAMILYOS_CMD_COPY/lib.sh"
+# shellcheck source=scripts/setup/backup-keys.sh
+. "$FAMILYOS_CMD_COPY/backup-keys.sh"
 
 APP_DIR="$FAMILYOS_DIR"
 ETC=/etc/familyos
 SAVED="$ETC/setup.conf"
 BACKUP_DIR=/var/backups/familyos
+KEYS_FILE="$ETC/backup-recipients.txt"
 SETUP_LOG=/var/log/familyos-admin.log
 
 ui_setup
 trap 'ui_on_exit; rm -rf "$FAMILYOS_CMD_COPY"' EXIT
 WT_TITLE="FamilyOS"
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1:-}" in -h | --help | help) usage; exit 0 ;; esac
 [ "$(id -u)" = 0 ] || die "Run it with sudo: sudo familyos $*"
 OWNER="$(get_setting OWNER "$SAVED")"
@@ -157,6 +161,172 @@ cmd_drill() {
   in_app scripts/restore-drill.sh "$file" || exit 1
 }
 
+# ---- The backup's keys (scripts/setup/backup-keys.sh, docs/design/backups.md part 2)
+
+v_holder() {
+  [ -n "$1" ] || { echo "Whose key is it? A first name will do."; return 0; }
+  case "$1" in *[[:cntrl:]]* | "#"*) echo "Use letters, for example Grandma."; return 0 ;; esac
+  [ ${#1} -le 40 ] || echo "Use 40 characters or fewer."
+}
+v_new_holder() {
+  local reason
+  reason="$(v_holder "$1")"
+  if [ -n "$reason" ]; then echo "$reason"
+  elif backup_keys_list "$KEYS_FILE" | cut -d' ' -f2- | has -Fxi -- "$1"; then echo "$1 already has a key. Remove it first, or use another name."
+  fi
+}
+
+# A checked value from the command line, or asked for at a terminal.
+key_answer() {
+  local var="$1" title="$2" text="$3" check="$4" reason
+  if [ -n "$INTERACTIVE" ] && [ -z "${!var}" ]; then ask_text "$var" "$title" "$text" "" "$check"; return; fi
+  reason="$($check "${!var}")"
+  [ -z "$reason" ] || die "$reason"
+}
+KEY_QUESTION="Paste the public key, starting age1pq1 (one line of 1959 characters), or enter the path of a file on this server that holds it. The private key stays off this server."
+
+# save_keys <list> [earlier lines]
+save_keys() {
+  install_age /usr/local/bin 2>> "$SETUP_LOG" || die "Couldn't install age $AGE_VERSION, which encrypts the backups. Nothing was changed." "$(tail -n 1 "$SETUP_LOG")"
+  write_backup_keys "$KEYS_FILE" "$OWNER" "$1" "${2:-}" 2>> "$SETUP_LOG" \
+    || die "age refused a key, so nothing was changed: a character in it is wrong." "Copy the whole line again (age-keygen -y prints it)."
+  # Where older installers kept it.
+  if [ -n "$(get_setting BACKUP_RECIPIENT "$SAVED")" ]; then set_setting BACKUP_RECIPIENT "" "$SAVED"; fi
+}
+
+# A backup only the new keys open, then the drill, which is what shows the saved private key works.
+backup_after_key_change() {
+  local code=0
+  (cmd_backup) || code=$?
+  [ "$code" = 0 ] || [ "$code" = 3 ] || die "The new keys are saved, but the backup failed. Fix what it says, then: sudo familyos backup"
+  if [ -n "$INTERACTIVE" ] && whiptail --backtitle "$WT_TITLE" --title "Try the key" --yesno "Run a restore drill now? It asks for the private key, restores the backup just made into a throwaway copy, and deletes that copy. It takes a few minutes.\n\nWithout it, nothing shows that the private key you saved opens the backups." 13 72; then
+    cmd_drill ""
+  else
+    say_warn "Check the private key opens it: ${C_B}sudo familyos drill${C_0}"
+  fi
+}
+
+list_keys() {
+  local key name n=0 line
+  [ -s "$KEYS_FILE" ] || { say_warn "No backup key yet: sudo familyos backup-key change"; return 0; }
+  say_title "Who can open the backups"
+  while read -r key name; do
+    n=$((n + 1))
+    say "$n. ${name:-(no name)}  ${C_DIM}$(backup_key_short "$key")$([ "$(backup_key_kind "$key")" = pq ] || echo ", older kind")${C_0}"
+  done < <(backup_keys_list "$KEYS_FILE")
+  while IFS= read -r line; do say_dim "Keep until ${line#"#: until "}"; done < <(backup_keys_earlier "$KEYS_FILE")
+}
+
+add_key() {
+  local HOLDER="${1:-}" NEW_KEY="${2:-}" list
+  [ -s "$KEYS_FILE" ] || die "There's no backup key yet: sudo familyos backup-key change"
+  [ -z "$(backup_keys_problem "$KEYS_FILE")" ] || die "The keys in $KEYS_FILE can't be used:" "$(backup_keys_problem "$KEYS_FILE")" "To replace them: sudo familyos backup-key change"
+  key_answer HOLDER "Add a key holder" "Whose key is it? They make it on their own computer (admin guide, \"The backup key\")." v_new_holder
+  key_answer NEW_KEY "$HOLDER's public key" "$KEY_QUESTION" backup_keys_problem
+  [ "$(backup_keys_count "$NEW_KEY")" = 1 ] || die "Add one key at a time."
+  NEW_KEY="$(backup_keys_list "$NEW_KEY" | cut -d' ' -f1)"
+  ! backup_keys_list "$KEYS_FILE" | cut -d' ' -f1 | has -Fx -- "$NEW_KEY" || die "That key is already there. Each person needs their own."
+  if [ "$(backup_key_kind "$NEW_KEY")" != "$(backup_keys_kind "$KEYS_FILE")" ]; then
+    if [ "$(backup_key_kind "$NEW_KEY")" = pq ]; then
+      die "The key already here is the older kind, and a backup can't be encrypted to both." "Change everyone to the new kind at once: sudo familyos backup-key change"
+    fi
+    die "That's the older kind of key, and a backup can't be encrypted to both." "Make it again with age $AGE_VERSION or newer (https://github.com/FiloSottile/age/releases)."
+  fi
+  list="$(backup_keys_list "$KEYS_FILE")"$'\n'"$NEW_KEY $HOLDER"
+  save_keys "$list" "$(backup_keys_earlier "$KEYS_FILE")"
+  say_ok "$HOLDER can open every backup from now on, but none made before."
+  backup_after_key_change
+}
+
+remove_key() {
+  local who="${1:-}" key name n=0 list="" gone=""
+  [ -n "$who" ] || die "Whose? sudo familyos backup-key remove <name or number>"
+  while read -r key name; do
+    n=$((n + 1))
+    if [ -z "$gone" ] && { [ "$who" = "$n" ] || [ "$(tr '[:upper:]' '[:lower:]' <<< "$who")" = "$(tr '[:upper:]' '[:lower:]' <<< "$name")" ]; }; then
+      gone="${name:-key $n}"
+    else
+      list+="${list:+$'\n'}$key $name"
+    fi
+  done < <(backup_keys_list "$KEYS_FILE")
+  [ -n "$gone" ] || die "No key holder $who. sudo familyos backup-key shows them."
+  [ -n "$list" ] || die "That's the only key. To use another one: sudo familyos backup-key change"
+  if [ -n "$INTERACTIVE" ]; then
+    whiptail --backtitle "$WT_TITLE" --title "Remove a key holder" --defaultno --yesno "Remove $gone? Their key still opens the backups made until now, for as long as those are kept (up to 13 months)." 10 70 || return 0
+  fi
+  save_keys "$list" "$(backup_keys_earlier "$KEYS_FILE")"
+  say_ok "$gone can't open backups made from now on."
+  say_info "Their key still opens the ones made before, which are kept up to 13 months."
+}
+
+# Every key at once: the only way from the older kind to the new one.
+change_keys() {
+  local input="${1:-}" list="" earlier key name HOLDER NEW_KEY MORE reason keep_until replaced=""
+  if [ -n "$input" ]; then
+    reason="$(backup_keys_problem "$input")"
+    [ -z "$reason" ] || die "$reason"
+    list="$(backup_keys_list "$input")"
+  else
+    [ -n "$INTERACTIVE" ] || die "Name a file with the new public keys: sudo familyos backup-key change <file>"
+    msgbox "Change the backup keys" "Every key is replaced, so have each person's new public key ready. Each makes theirs on their own computer with age $AGE_VERSION or newer:\n\n    age-keygen -o backup-key.txt\n    age-keygen -y -o backup-key.pub backup-key.txt\n\nKeep the old private keys too: they're the only way to open the backups made until now, which are kept up to 13 months." 17
+    while :; do
+      HOLDER="" NEW_KEY=""
+      key_answer HOLDER "Key holder" "Whose key is it?" v_holder
+      key_answer NEW_KEY "$HOLDER's public key" "$KEY_QUESTION" backup_keys_problem
+      key="$(backup_keys_list "$NEW_KEY" | head -n1 | cut -d' ' -f1)"
+      reason="$(backup_keys_problem "$(cut -d' ' -f1 <<< "$list") $key")"
+      if [ -n "$reason" ]; then
+        whiptail --backtitle "$WT_TITLE" --title "Key holder" --msgbox "$reason" 10 70
+      else
+        list+="${list:+$'\n'}$key $HOLDER"
+      fi
+      MORE=""
+      ask_yesno MORE "Another key holder" "Add another person's key? With one key, losing it loses every backup." no
+      [ "$MORE" = yes ] || [ -z "$list" ] || break
+    done
+  fi
+  # What's replaced, on record until the last backup it opens has expired.
+  earlier="$(backup_keys_earlier "$KEYS_FILE")"
+  keep_until="$(date -u -d '+13 months' +%F)"
+  if [ -s "$KEYS_FILE" ]; then
+    while read -r key name; do
+      [ -n "$(backup_key_kind "$key")" ] || continue
+      ! cut -d' ' -f1 <<< "$list" | has -Fx -- "$key" || continue
+      replaced=1
+      earlier+="${earlier:+$'\n'}#: until $keep_until: ${name:-the private key} for $(backup_key_short "$key"), which opens backups made until $(date -u +%F)"
+    done < <(backup_keys_list "$KEYS_FILE")
+  fi
+  save_keys "$list" "$earlier"
+  say_ok "Backups made from now on are encrypted to $(backup_keys_count "$KEYS_FILE") key$([ "$(backup_keys_count "$KEYS_FILE")" = 1 ] || echo s)."
+  [ "$(backup_keys_kind "$KEYS_FILE")" = pq ] || say_warn "These are the older kind of key. age $AGE_VERSION and newer make the kind that also resists a future quantum computer."
+  [ -z "$replaced" ] || say_warn "Keep the old private key until $keep_until: it's the only way to open the backups made until now."
+  backup_after_key_change
+}
+
+cmd_backup_key() {
+  local what="${1:-list}"
+  [ $# -eq 0 ] || shift
+  # Only the known words reach the log: a private key could have been typed here by mistake.
+  case "$what" in list | add | remove | change) ui_log_open "familyos backup-key $what" ;; esac
+  case "$what" in
+    list) list_keys ;;
+    add) add_key "$@" ;;
+    remove) remove_key "$@" ;;
+    change) change_keys "$@" ;;
+    *) die "Use: familyos backup-key [list | add <name> [key or file] | remove <name> | change [file]]" ;;
+  esac
+}
+
+menu_backup_key() {
+  local choice who
+  list_keys
+  choice="$(whiptail --backtitle "$WT_TITLE" --title "Who can open the backups" --cancel-button Back --menu "$(backup_keys_list "$KEYS_FILE" | awk '{ $1 = ""; print NR "." ($0 == "" || $0 == " " ? " (no name)" : $0) }')" 18 72 3 \
+    add "Add a person's key" remove "Remove a person's key" change "Replace every key" 3>&1 1>&2 2>&3)" || return 0
+  who=""
+  [ "$choice" != remove ] || ask_text who "Remove a key holder" "Their name, or the number in the list." "" v_holder
+  cmd_backup_key "$choice" ${who:+"$who"}
+}
+
 cmd_break_glass() { (cd "$APP_DIR" && scripts/break-glass.sh "$@"); }
 
 # stack-mode.sh says what's wrong or that it's running; no error report on top.
@@ -173,7 +343,7 @@ cmd_logs() { (cd "$APP_DIR" && docker compose -f docker-compose.prod.yml logs -f
 cmd_setup() { exec bash "$APP_DIR/scripts/setup/install.sh" "$@"; }
 
 menu() {
-  [ -n "$INTERACTIVE" ] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+  [ -n "$INTERACTIVE" ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
   local choice bg
   while :; do
     bg="$(cd "$APP_DIR" && scripts/break-glass.sh status 2> /dev/null || echo off)"
@@ -183,12 +353,13 @@ menu() {
       glass=(break-glass "Break-glass on or off") about=" Break-glass: $bg."
     fi
     choice="$(whiptail --backtitle "$WT_TITLE" --title "FamilyOS on $(hostname)" --cancel-button Exit \
-      --menu "Running $(running_version | cut -c1-12).$about" 21 72 10 \
+      --menu "Running $(running_version | cut -c1-12).$about" 22 72 11 \
       check "Check everything" \
       update "Update to the newest version" \
       rollback "Roll back to the version before" \
       backup "Back up now" \
       drill "Restore drill" \
+      backup-key "Who can open the backups" \
       "${glass[@]}" \
       logs "Follow the app's log (Ctrl-C to stop)" \
       setup-code "Make the setup code for a new install" \
@@ -200,6 +371,7 @@ menu() {
         ;;
       setup) cmd_setup --reconfigure ;;
       setup-code) (cmd_setup_code) || true ;;
+      backup-key) (menu_backup_key) || true ;;
       logs) cmd_logs app || true ;;
       *) "cmd_$choice" || true ;;
     esac
@@ -213,5 +385,6 @@ case "${1:-}" in
   check | update | rollback | backup | drill | apply | logs | setup) c="$1"; shift; "cmd_$c" "$@" ;;
   break-glass) shift; cmd_break_glass "$@" ;;
   setup-code) cmd_setup_code ;;
+  backup-key) shift; cmd_backup_key "$@" ;;
   *) die "No command $1 (familyos --help)" ;;
 esac

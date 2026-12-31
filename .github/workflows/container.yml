@@ -91,8 +91,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: npx playwright install --with-deps --no-shell chromium
         if: steps.changes.outputs.build == 'true'
-      # Phase 61: the nightly backup encrypts with age, and the drill decrypts.
-      - run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends age
+      # Phase 61: the nightly backup encrypts with age, and the drill decrypts. The same pinned,
+      # checksummed release the installer puts on a server: Ubuntu's can't use today's keys.
+      - run: sudo bash -c '. scripts/setup/backup-keys.sh && install_age'
         if: steps.changes.outputs.build == 'true'
       - name: Build the image and run the browser tests against it
         if: steps.changes.outputs.build == 'true'

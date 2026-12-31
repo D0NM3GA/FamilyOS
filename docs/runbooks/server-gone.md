@@ -25,7 +25,9 @@ From the password manager (names only here, never the values):
   `INTEGRATION_ENCRYPTION_KEY` (and `INTEGRATION_ENCRYPTION_KEY_PREVIOUS`, or any older key, if
   the backup was made before a key change). **A backup can't be used without the keys it was
   made with.**
-- The **backup key** (the line starting `AGE-SECRET-KEY-`), and its public key (`age1…`).
+- The **backup key** (the line starting `AGE-SECRET-KEY-`). Its public key comes from it: on your own
+  computer, with `age` 1.4 or newer, put that line in a file and run `age-keygen -y <file>`, then delete the
+  file. If the keys were changed since the backup was made, use the key from before the change.
 - The database password (`db_password`, the same one as in `MIGRATE_DATABASE_URL`).
 - Access to the off-site backups: the bucket's or OneDrive's sign-in, or the rclone remote's
   settings and key.
