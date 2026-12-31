@@ -22,8 +22,9 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 function sh(script: string, ...args: string[]) {
-  // The path goes in as an argument, so nothing in it is read as shell.
-  const r = spawnSync("bash", ["-c", `set -Eeuo pipefail; . "$1"; shift; ${script}`, "test", path.join(ROOT, "scripts/setup/backup-keys.sh"), ...args], {
+  // The repository's path stays out of the command: it's where bash starts.
+  const r = spawnSync("bash", ["-c", `set -Eeuo pipefail; . scripts/setup/backup-keys.sh; ${script}`, "test", ...args], {
+    cwd: ROOT,
     encoding: "utf8",
     env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
   });
