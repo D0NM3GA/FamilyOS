@@ -82,6 +82,8 @@ trap on_exit EXIT
 step="checking the encryption key"
 command -v age > /dev/null || { echo "age isn't installed (README \"Nightly backups\")" >&2; exit 1; }
 [ -s "$recipients" ] || { echo "No public key at $recipients: refusing to make a backup that isn't encrypted (README \"Nightly backups\")" >&2; exit 1; }
+# Before the dump, not after: a damaged key, two kinds of key, or an age too old for them.
+echo test | age -R "$recipients" > /dev/null || { echo "age can't encrypt to the keys in $recipients (sudo familyos check)" >&2; exit 1; }
 
 mkdir -p "$dir" && chmod 700 "$dir"
 # A plain dump from a run that was killed outright (power cut, SIGKILL) never outlives one night.

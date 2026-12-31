@@ -103,6 +103,10 @@ E2E_BASE_URL=http://localhost:3100 npx playwright test "$@"
 mkdir -p "$work/backups"
 age-keygen -o "$work/backup-key.txt" 2> /dev/null
 age-keygen -y "$work/backup-key.txt" > "$work/backup-recipients.txt"
+# docs/design/backups.md, part 2: two key holders; the drill below opens the backup with the second's.
+age-keygen -o "$work/second-key.txt" 2> /dev/null
+age-keygen -y "$work/second-key.txt" >> "$work/backup-recipients.txt"
+test "$(grep -c '^age1pq1' "$work/backup-recipients.txt")" = 2 || { echo "age-keygen made the older kind of key: install the age pinned in scripts/setup/backup-keys.sh" >&2; exit 1; }
 if COMPOSE_PROJECT=familyos-test BACKUP_DIR="$work/backups" BACKUP_AGE_RECIPIENTS="$work/none.txt" scripts/backup-prod.sh 2> /dev/null; then
   echo "backup-prod.sh made a backup without a public key" >&2
   exit 1
@@ -127,6 +131,6 @@ ls "$work"/backups-missed/familyos-*.dump.age > /dev/null || { echo "a failed NA
 "${compose[@]}" exec -T db sh -c 'pg_dump -U familyos -d familyos -Fc > /tmp/whole && head -c "$(($(stat -c %s /tmp/whole) / 2))" /tmp/whole > /tmp/half
   pg_restore -f /dev/null < /tmp/whole && ! pg_restore -f /dev/null < /tmp/half 2> /dev/null; code=$?; rm -f /tmp/whole /tmp/half; exit $code' \
   || { echo "pg_restore didn't tell a whole dump from half of one" >&2; exit 1; }
-AGE_IDENTITY_FILE="$work/backup-key.txt" RESTORE_DRILL_LOG="$work/backups/restore-drills.log" scripts/restore-drill.sh "$(ls "$work"/backups/familyos-*.dump.age | head -n1)"
+AGE_IDENTITY_FILE="$work/second-key.txt" RESTORE_DRILL_LOG="$work/backups/restore-drills.log" scripts/restore-drill.sh "$(ls "$work"/backups/familyos-*.dump.age | head -n1)"
 # After Phase 70: a drill that passes leaves its record.
 grep -q '"event":"restore_drill.ok"' "$work/backups/restore-drills.log" || { echo "the drill passed but left no record" >&2; exit 1; }

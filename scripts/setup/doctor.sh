@@ -10,6 +10,8 @@ set -Euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=scripts/setup/lib.sh
 . "$here/lib.sh"
+# shellcheck source=scripts/setup/backup-keys.sh
+. "$here/backup-keys.sh"
 
 APP_DIR="${FAMILYOS_DIR:-/opt/familyos}"
 ETC=/etc/familyos
@@ -78,7 +80,7 @@ else
   fail "GitHub CLI ${ghv:-missing} (needs 2.102 or newer)" "Run the installer again: it installs gh from cli.github.com."
 fi
 check "jq (reads GitHub's answers about versions and signed records)" "apt-get install jq" command -v jq
-check "age (encrypts the backups)" "apt-get install age" command -v age
+check "age (encrypts the backups)" "Run the installer again: it installs age $AGE_VERSION." command -v age
 [ -z "$RCLONE_REMOTE" ] || check "rclone (the off-site copy)" "apt-get install rclone" command -v rclone
 
 # ---- Who can do what
@@ -144,7 +146,23 @@ if [ -r "$ENV_FILE" ]; then
 else
   fail "Can't read $ENV_FILE" "Run this with sudo, or as $OWNER."
 fi
-if grep -Eq '^age1[a-z0-9]{58}$' "$ETC/backup-recipients.txt" 2> /dev/null; then pass "Backup public key"; else fail "No backup public key in $ETC/backup-recipients.txt" "The age1... key from age-keygen; the nightly backup refuses to run without it."; fi
+keys_file="$ETC/backup-recipients.txt"
+keys_problem="$(backup_keys_problem "$keys_file")"
+if [ ! -s "$keys_file" ]; then
+  fail "No backup public key in $keys_file" "sudo familyos backup-key change; the nightly backup refuses to run without one."
+elif [ -n "$keys_problem" ]; then
+  fail "The backup keys in $keys_file can't be used" "$keys_problem"
+elif ! echo test | age -R "$keys_file" > /dev/null 2>&1; then
+  fail "age can't encrypt to the backup keys in $keys_file" "A key is wrong, or this age is too old for it: sudo familyos backup-key change"
+else
+  keys="$(backup_keys_count "$keys_file")"
+  if [ "$(backup_keys_kind "$keys_file")" = pq ]; then
+    pass "Backups encrypted to $keys key holder$([ "$keys" = 1 ] || echo s)"
+  else
+    warn "The backup key is the older kind" "It still works. The newer kind also resists a future quantum computer: sudo familyos backup-key change"
+  fi
+  [ "$keys" != 1 ] || say_info "One key opens the backups. Another grown-up can have their own: sudo familyos backup-key add"
+fi
 
 # ---- The app
 say_title "The app"

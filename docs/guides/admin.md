@@ -171,17 +171,62 @@ instead** (your own row in Settings → Household links there too):
 ## 5. The backup key
 
 The nightly backups are encrypted with `age` to a key the server never holds: the server can make
-backups but can't read them. Make the key on your own computer (not the server), with `age`
-installed:
+backups but can't read them. Make the key on your own computer (not the server).
+
+**Install `age` 1.4 or newer first:** `brew install age` on a Mac, `winget install FiloSottile.age` on
+Windows, or the file for your computer from [age's releases](https://github.com/FiloSottile/age/releases).
+On Debian and Ubuntu, `apt install age` gives an older version that can't make or open today's keys.
+Then:
 
 ```bash
-age-keygen -o backup-key.txt        # prints "Public key: age1…"
+age-keygen --version                                    # 1.4.0 or newer
+age-keygen -o backup-key.txt                            # the private key
+age-keygen -y -o backup-key.pub backup-key.txt          # the public key, from it
 ```
 
-Put the line starting `AGE-SECRET-KEY-` from `backup-key.txt` in the password manager (that one
-line is what a restore asks you to paste), then delete the file. The installer asks for the
-**public** key (`age1…`) and writes it to `/etc/familyos/backup-recipients.txt`. Without that file
-the backup script refuses to run.
+1. Put the line starting `AGE-SECRET-KEY-` from `backup-key.txt` in the password manager (that one
+   line is what a restore asks you to paste), then delete that file.
+2. Give the installer the **public** key, in `backup-key.pub`. It starts `age1pq1` and is one line of
+   1,959 characters. Paste it, or copy the file to the server
+   (`scp backup-key.pub <you>@<server>:`) and enter its path, for example `/home/<you>/backup-key.pub`.
+
+The installer writes it to `/etc/familyos/backup-recipients.txt`. Without that file the backup script
+refuses to run.
+
+### A key for a second grown-up
+
+Each person can have their own key, and any one of them opens a backup alone. The other person makes
+theirs with the same commands, on their own computer, and keeps the private key in their own password
+manager. With their public key on the server:
+
+```bash
+sudo familyos backup-key add Grandma /home/<you>/grandma.pub
+```
+
+Without a name and file it asks for them. It makes a backup straight away. A new key opens backups from
+then on, not older ones. `sudo familyos backup-key` lists who has one, and
+`sudo familyos backup-key remove Grandma` takes one off. A removed key still opens the backups made
+before, which are kept up to 13 months.
+
+### Changing the keys
+
+When a private key may have been seen by someone else, or to move from the older kind of key:
+
+```bash
+sudo familyos backup-key change
+```
+
+- It replaces **every** key, so have each person's new public key ready.
+- **Keep the old private keys for 13 months.** They're the only way to open the backups made before
+  the change. `sudo familyos backup-key` shows until when.
+- It makes a backup and offers a restore drill (section 13). Do it: that's what shows the new
+  private key was saved correctly.
+
+**The older kind of key** starts `age1` without `pq1` and is 62 characters. It still works, and
+`sudo familyos check` mentions it. The newer kind also resists a future quantum computer, which could
+open copies somebody took today. A backup can't be encrypted to both kinds, so everyone changes at once.
+
+### Where to keep the keys
 
 **Keys where a second adult can reach them.** The backup key, `familyos.env` and the off-site
 sign-in also go in a shared vault (or a sealed envelope) another grown-up can open without you.
@@ -332,6 +377,7 @@ is also a command:
 | `sudo familyos update [commit]` | Moves to the newest version published from `main`, or that commit (section 15) |
 | `sudo familyos rollback` | Goes back to the version that ran before the last update |
 | `sudo familyos backup` | Makes a backup now |
+| `sudo familyos backup-key` | Shows who can open the backups; `add`, `remove` and `change` their keys (section 5) |
 | `sudo familyos drill [file]` | Runs the restore drill on the newest backup, or that file (section 13) |
 | `sudo familyos apply` | Restarts the app after you edit `familyos.env`. It checks how people reach the app first, and stops the Cloudflare tunnel if you've moved away from it |
 | `sudo familyos break-glass on [hours]`, `off`, `status` | Section 14 |
@@ -1137,7 +1183,7 @@ The steps the installer takes, for a server set up without it or to check its wo
 `<you>` unless a line says `sudo`.
 
 1. **Docker** from Docker's own packages (docs.docker.com, "Install Docker Engine on Debian";
-   that brings the `docker compose` plugin), and `git`, `age`, `openssl`, `jq` and `cron`. For
+   that brings the `docker compose` plugin), and `git`, `openssl`, `jq` and `cron`. For
    NFS add `nfs-common`, for SMB `cifs-utils`, and `rclone` for an off-site copy.
 2. **The GitHub CLI**, version 2.102 or newer, from cli.github.com ("Installation", Debian), and
    `curl` and `jq`. It checks the images' signed build records and needs no sign-in. Debian's own
@@ -1155,6 +1201,12 @@ The steps the installer takes, for a server set up without it or to check its wo
    ```bash
    sudo install -d -o <you> /opt/familyos
    git clone https://github.com/D0NM3GA/FamilyOS.git /opt/familyos
+   ```
+
+   Then `age`, which encrypts the backups, in the version the app is tested with:
+
+   ```bash
+   sudo bash -c '. /opt/familyos/scripts/setup/backup-keys.sh && install_age'
    ```
 
 5. **Folders and log files.** The nightly backup runs as you, and Debian only lets root write in
@@ -1184,7 +1236,7 @@ The steps the installer takes, for a server set up without it or to check its wo
    sudo chown 65532:65532 tunnel_token && sudo chmod 400 tunnel_token
    # paste the DNS-only API token into cf_dns_token (empty without break-glass), then:
    chmod 600 cf_dns_token
-   echo age1… > /etc/familyos/backup-recipients.txt
+   cp ~/backup-key.pub /etc/familyos/backup-recipients.txt           # section 5
    ```
 
 8. **Mount the NAS share**, for example at `/mnt/nas/familyos`, with an `/etc/fstab` entry so

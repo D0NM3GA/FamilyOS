@@ -39,7 +39,14 @@ beforeEach(() => {
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac`,
   );
-  stub("age", `while [ $# -gt 1 ]; do [ "$1" != -o ] || out="$2"; shift; done\n{ echo age-encryption.org/v1; cat "$1"; } > "$out"`);
+  // With no -o it's the script trying the keys on a test word.
+  stub(
+    "age",
+    `[ -z "\${KEYS_REFUSED:-}" ] || exit 1
+case " $* " in *" -o "*) ;; *) cat; exit ;; esac
+while [ $# -gt 1 ]; do [ "$1" != -o ] || out="$2"; shift; done
+{ echo age-encryption.org/v1; cat "$1"; } > "$out"`,
+  );
   stub(
     "rclone",
     `[ -z "\${REMOTE_DOWN:-}" ] || exit 1
@@ -126,6 +133,7 @@ describe("no backup is made, and nothing is copied, when", () => {
     ["the dump was cut short", { CUT: "1" }, "Failed while reading the dump back"],
     ["pg_dump fails", { DUMP_FAILS: "1" }, "Failed while dumping the database"],
     ["the database doesn't answer", { DB_DOWN: "1" }, "Failed while dumping the database"],
+    ["age can't use the keys", { KEYS_REFUSED: "1" }, "Failed while checking the encryption key"],
     ["there's no public key", { BACKUP_AGE_RECIPIENTS: "/nonexistent" }, "Failed while checking the encryption key"],
   ])("%s", (_, env, says) => {
     const { code, beats } = run({ ...everywhere(), ...env });

@@ -13,7 +13,9 @@
 #   3. a second run changes nothing;
 #   4. answers it must refuse;
 #   5. the same server moved to a reverse proxy, to Cloudflare and back home, with its keys kept, one
-#      entrance running each time, and the settings in use without another command.
+#      entrance running each time, and the settings in use without another command;
+#   6. a backup key of the older kind changed for the new kind with this checkout's `familyos
+#      backup-key`: each key opens its own backups, and an old answers file doesn't bring the old one back.
 # Not covered: a certificate from Let's Encrypt itself. KEEP=1 leaves the containers running.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -27,7 +29,8 @@ test_cleanup
 docker run -d --name "$name-acme" -e PEBBLE_VA_ALWAYS_VALID=1 -e PEBBLE_WFE_NONCEREJECT=0 "$pebble" > /dev/null
 docker run -d --name "$name-dns" "$caddy" caddy respond --listen :3000 ok > /dev/null
 boot_vm
-make_backup_key
+# The older kind of key, as a server from before 2026-12-30 has.
+make_backup_key -pq=false
 lan_ip="$(address_of "$name")"
 host=home.example.com
 fail() { echo "FAIL: $*"; in_vm tail -n 40 /var/log/familyos-setup.log; exit 1; }
@@ -165,4 +168,23 @@ answers "${home[@]}"
 moved back
 [ "$(running)" = "app db home " ] || fail "back home: the tunnel should be gone: $(running)"
 [ "$(at_home)" = 200 ] || fail "back home: https answers $(at_home)"
+log "6. the older kind of backup key, changed for the new one"
+grep -q 'older kind' "$out/second" || fail "the doctor didn't mention the older kind of key"
+old="$(newest_backup)"
+opens /root/backup-key.txt "$old" || fail "the older key doesn't open the first backup"
+in_vm bash -c 'cd /root && own-computer/age-keygen -o new-key.txt 2> /dev/null && own-computer/age-keygen -y -o new-key.pub new-key.txt'
+if familyos_here backup-key add Mom /root/new-key.pub > "$out/mixed" 2>&1; then fail "it took a second kind of key"; fi
+grep -q 'Change everyone to the new kind' "$out/mixed" || fail "it refused the second kind for another reason"
+familyos_here backup-key change /root/new-key.pub > "$out/changed" 2>&1 || { cat "$out/changed"; fail "the key didn't change"; }
+new="$(newest_backup)"
+[ "$new" != "$old" ] || fail "changing the key made no backup"
+opens /root/new-key.txt "$new" || fail "the new key doesn't open the new backup"
+if opens /root/backup-key.txt "$new"; then fail "the old key still opens new backups"; fi
+opens /root/backup-key.txt "$old" || fail "the old key no longer opens the old backup"
+familyos_here backup-key > "$out/holders"
+grep -q 'Keep until' "$out/holders" || fail "the old key isn't on record"
+# An old answers file doesn't bring the old key back.
+install kept || true
+grep -q 'Kept the backup keys already here' "$out/kept" || fail "it didn't say it kept the keys"
+in_vm grep -q '^age1pq1' /etc/familyos/backup-recipients.txt || fail "the old key came back"
 log "home setup test passed"

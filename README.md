@@ -315,6 +315,13 @@ in `.npmrc` and `package.json`:
 - **npm 11.19+ only** (`engine-strict=true`, `engines` in `package.json`): older npm doesn't
   know the two rules above and would run every install script.
 
+**`age` on the server** isn't an npm package and Dependabot doesn't follow it. Its version and the
+SHA-256 of its two release files are at the top of `scripts/setup/backup-keys.sh`; the installer, CI and
+`familyos backup-key` install that one. To update it, read the
+[release notes](https://github.com/FiloSottile/age/releases), change the three lines together (GitHub
+shows each file's SHA-256 on the release page), and run `scripts/setup/test/run.sh`. Set 2026-12-30: 1.4.0,
+because Debian 13's 1.2.1 can't encrypt to post-quantum keys.
+
 **Updating a package:** check what it is and how old (`npm view <pkg> time --json`), read
 its changelog, `npm install <pkg>@<version>` (saved exact, cooldown applied), then
 `npm run deps:check`, `npm audit`, `npm audit signatures` (every package must have a
@@ -727,9 +734,14 @@ everything worked, 3 when the backup is on this server but a copy elsewhere fail
 else when there is no backup. `scripts/deploy.sh` goes on after 3 and stops after any other failure.
 What's planned next for backups is in [docs/design/backups.md](docs/design/backups.md).
 
+**The keys** (`scripts/setup/backup-keys.sh`): one public key per key holder, each of whom can open a
+backup alone. `sudo familyos backup-key` lists, adds, removes and changes them. New keys are `age`'s
+post-quantum kind (`age1pq1…`, 1,959 characters); servers with the older kind keep it until
+`sudo familyos backup-key change`. The installer never replaces keys that are there.
+
 Phase 61 (the owner's call: three copies, two kinds of storage, one off site): each dump is
-encrypted with `age` to the public key in `/etc/familyos/backup-recipients.txt`
-(`BACKUP_AGE_RECIPIENTS`), and only the `.dump.age` is kept; the private key lives in the
+encrypted with `age` to the public keys in `/etc/familyos/backup-recipients.txt`
+(`BACKUP_AGE_RECIPIENTS`), and only the `.dump.age` is kept; the private keys live in the
 password manager, never on the server, and without the public key the script refuses to run. It
 also copies to `BACKUP_RCLONE_REMOTE` (an rclone remote the owner sets up, OneDrive here) and
 checks the copy arrived. It records each run for Data & backups → **System** and calls

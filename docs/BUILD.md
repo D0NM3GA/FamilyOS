@@ -3383,3 +3383,24 @@ requirements and the owner's decisions, is [docs/design/backups.md](design/backu
   backup.
 - **Tests:** `lib/backup-script.test.ts` runs the script with stand-ins for docker, `age` and rclone;
   `scripts/container-test.sh` runs it on real Postgres, with a missing NAS.
+
+### After Phase 70: backups, part 2 (today's keys, and more than one)
+
+Changed 2026-12-30 (the owner's request; [docs/design/backups.md](design/backups.md), problem P1).
+
+- **`age` 1.4.0 from its GitHub release**, pinned by SHA-256 in `scripts/setup/backup-keys.sh`, replaces
+  Debian 13's 1.2.1, which can't encrypt to the post-quantum keys `age-keygen` makes since 1.4.0. The
+  installer refused those keys. CI (`.github/workflows/container.yml`) installs the same one.
+- **`sudo familyos backup-key`** (`scripts/familyos`): `list`, `add`, `remove` and `change`. `add` and
+  `change` make a backup and offer the restore drill. `age` tries new keys on a test word before the old
+  file is replaced. After a change, the old keys stay listed for 13 months, as long as a backup
+  they open can exist.
+- **A private key given by mistake is refused** and not repeated on the screen or in a log.
+- **The installer keeps keys that are already there.** `BACKUP_RECIPIENT` is read on a first install only
+  and no longer saved in `setup.conf`, where it would have brought an old key back.
+- **`scripts/backup-prod.sh` tries the keys before the dump**, so a damaged key fails in the first second.
+- **Existing servers:** nothing changes until `sudo familyos backup-key change`. `familyos check` warns
+  about the older kind of key.
+- **Tests:** `lib/backup-keys.test.ts`; `scripts/setup/test/run.sh` (two holders, removing one),
+  `scripts/setup/test/home.sh` (from the older kind to the new), `scripts/container-test.sh` (a drill
+  with the second holder's key).
